@@ -347,9 +347,6 @@
 "Skip the tour" = "Salta il tour";
 "Next" = "Avanti";
 "Back" = "Indietro";
-"These switches change the comparison: the most important is the line-by-line comparison (off by default), which counts every changed line as a difference of its own. Then whitespace, wrapping, line numbers, hiding unchanged lines and invisible characters." = "Questi interruttori cambiano il confronto: il più importante è il confronto riga per riga (disattivato di serie), che conta ogni riga cambiata come una differenza a sé. Poi spazi, a capo automatico, numeri di riga, righe uguali compresse e caratteri invisibili.";
-"That's all" = "È tutto";
-"Every shortcut can be changed in Settings › Shortcuts (%@). This tour is in the Help menu." = "Ogni scorciatoia si può cambiare in Impostazioni › Scorciatoie (%@). Questo tour è nel menu Aiuto.";
 
 /* Save choice sheet */
 "Save comparison" = "Salva confronto";
@@ -423,3 +420,6 @@
 "Read, correct, edit" = "Leggi, correggi, modifica";
 "At first the files are read-only ({lock.fill}). Click the open lock or press %@ to switch to semi-manual mode. Click {pencil} or press %@ to enter free editing. %@ always confirms the changes. With the buttons beside a difference, or %@ %@, you copy A's version into B or the other way round." = "All'inizio i file sono in sola lettura ({lock.fill}). Con un clic sul lucchetto aperto o %@ passi alla modalità semi-manuale. Con un clic su {pencil} o %@ entri in modalità modifica libera. %@ conferma sempre le modifiche. Con i pulsanti contestuali o %@ %@ copi la versione di A in B o viceversa.";
 "Switches" = "Interruttori";
+"If you want several consecutive different lines to count each as a change of its own instead of one block, turn on the line-by-line comparison. You can also choose how to treat trailing spaces, whether to show line numbers, whether to collapse long runs of equal lines in the view, and whether long lines wrap." = "Se vuoi che più righe diverse consecutive contino ciascuna come una modifica a sé anziché come un blocco unico, attiva il confronto riga per riga. Puoi anche decidere come valutare gli spazi in fondo, se mostrare i numeri di riga, se comprimere nella vista molte righe uguali, se le righe lunghe devono andare a capo.";
+"All set!" = "Tutto pronto!";
+"One last tip: customize the keyboard shortcuts, or add a second key combination, in Settings. To see this welcome tour again, you'll find it in the Help menu." = "Ultimo consiglio: personalizza le scorciatoie da tastiera o aggiungi una seconda combinazione di tasti dalle impostazioni. Se vuoi rivedere questo tour di benvenuto, lo trovi nel menu Aiuto.";

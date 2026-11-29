@@ -25,9 +25,9 @@ enum Tour {
                          text: LF("At first the files are read-only ({lock.fill}). Click the open lock or press %@ to switch to semi-manual mode. Click {pencil} or press %@ to enter free editing. %@ always confirms the changes. With the buttons beside a difference, or %@ %@, you copy A's version into B or the other way round.",
                                   key(.editSelected), key(.editWholeFiles), key(.editWholeFiles), key(.copyToRight), key(.copyToLeft))),
             TourStepInfo(area: .toggles, title: L("Switches"),
-                         text: L("These switches change the comparison: the most important is the line-by-line comparison (off by default), which counts every changed line as a difference of its own. Then whitespace, wrapping, line numbers, hiding unchanged lines and invisible characters.")),
-            TourStepInfo(area: .whole, title: L("That's all"),
-                         text: LF("Every shortcut can be changed in Settings › Shortcuts (%@). This tour is in the Help menu.", "`⌘,`")),
+                         text: L("If you want several consecutive different lines to count each as a change of its own instead of one block, turn on the line-by-line comparison. You can also choose how to treat trailing spaces, whether to show line numbers, whether to collapse long runs of equal lines in the view, and whether long lines wrap.")),
+            TourStepInfo(area: .whole, title: L("All set!"),
+                         text: L("One last tip: customize the keyboard shortcuts, or add a second key combination, in Settings. To see this welcome tour again, you'll find it in the Help menu.")),
         ]
     }
 }
@@ -128,10 +128,13 @@ struct TourOverlay: View {
                 .foregroundStyle(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
-                Button(L("Skip the tour")) { model.tourStep = nil }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.secondaryText)
+                // On the last step there is nothing left to skip.
+                if index + 1 < count {
+                    Button(L("Skip the tour")) { model.tourStep = nil }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.secondaryText)
+                }
                 Spacer()
                 if index > 0 {
                     Button(L("Back")) { model.tourStep = index - 1 }.buttonStyle(AppButtonStyle(compact: true))
