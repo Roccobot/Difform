@@ -112,6 +112,8 @@ struct GeneralSettings: View {
                 }
             }
             Section {
+                // One row for the two menus: no separator between them.
+                VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .center, spacing: 16) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(L("Dragging more than two files"))
@@ -133,8 +135,7 @@ struct GeneralSettings: View {
                 if prefs.multiDrop == .firstTwo {
                     HStack(alignment: .center, spacing: 16) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(L("Which two"))
-                            KeyCaps.text(L("`Selection`: the first two as the Finder hands them over. `Name`: the first two in alphabetical order. `Date`: the two modified most recently. Either way the A / B choice above then places them."), boxed: false)
+                            KeyCaps.text(L("`Selection`: the first two as the Finder hands them over. `Name`: the first two in alphabetical order. `Date`: the two modified most recently. Either way the A / B choice then places them."), boxed: false)
                                 .font(.callout)
                                 .foregroundStyle(Theme.secondaryText)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -148,6 +149,7 @@ struct GeneralSettings: View {
                         .fixedSize()
                         .tint(Theme.secondaryText)
                     }
+                }
                 }
             }
             Section {
