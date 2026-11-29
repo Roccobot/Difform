@@ -1,0 +1,108 @@
+# Rules.md: regole del progetto Difform (repo `Roccobot/Difform`)
+
+> **Versione**: 1.0
+>
+> **Cos'è questo file.** Il testo completo delle regole di **Difform**. Vale per **tutti gli
+> agenti**: il nucleo, cioè ogni regola in una riga, vive in `AGENTS.md`, e questo file ne dà il
+> perché. Nessun agente lo carica da sé: si legge per intero prima di lavorare su una cosa di cui
+> parla. Le regole trasversali vivono nell'hub `Roccobot/roccobot.github.io` (`AGENTS.md` e
+> `Rules.md`), quelle universali in `rules/Roccobot.md` di `Roccobot/tools`.
+
+## 🧭 Che cos'è
+
+- **Un'app per macOS nativa che confronta file di testo e cartelle**, scritta in Swift e SwiftUI,
+  per Apple Silicon e macOS 26 o successivo. Le funzioni sono elencate nel `README.md`.
+- **La 1.0 è pubblicata il 2026-11-29**: release `v1.0` del repo, con `Difform-1.0.zip` firmato
+  Developer ID e notarizzato da Apple.
+- **Licenza PolyForm Noncommercial 1.0.0** (`LICENSE.md`): gratuita per l'uso personale e non
+  commerciale, codice pubblico.
+- **Il clone vive in `~/Developer/Difform`**, accanto agli altri (richiesta di Rocco del
+  2026-11-29). Il progetto di Craft Anything (`~/Developer/Craft Anything`) lo trova ancora in
+  `app/`, che da quel giorno è un collegamento al clone: è nato là, e Craft Anything ci lavora
+  come prima. I comandi qui sotto si lanciano dalla radice del clone.
+- **Sessione titolare**: `Difform | Aomidori`, locale sul Mac di Rocco (registro del brief).
+
+## 🔒 Che cosa non entra mai nel repo
+
+- ⚠️⚠️ **`MECHANICS.md` e `mechanics.json` restano fuori, e non si pubblicano mai**: sono la scheda
+  del comportamento che Craft Anything tiene per l'app, e citano i materiali studiati all'inizio.
+  Vivono nella cartella, esclusi da `.gitignore`, e si aggiornano a ogni modifica di una funzione.
+  Per lo stesso motivo nessun file del repo, regole comprese, nomina quei materiali.
+- Fuori dal repo anche `Assets/Mockups` (le prove di disegno, circa 30 MB), `build/`, `.build/` e
+  `.build-appstore/`, e i file `.DS_Store`.
+
+## 🧰 Build e prove
+
+Dalla radice del clone:
+
+| comando | che cosa fa |
+|---|---|
+| `make` | la versione completa in `build/Difform.app`, col comando `difform`, la configurazione di Git e il connettore MCP |
+| `make appstore` | l'edizione del Mac App Store in `build/AppStore/Difform.app` (bundle id `com.roccobot.macos.difform`, sandbox, senza MCP, comando e Git) |
+| `make release` | firma Developer ID, notarizzazione col profilo `difform-notary` del Portachiavi, timbro, zip in `build/Release` (procedura in `Release.md`) |
+| `make test` | le prove del motore, `DifformCore` |
+| `make glyph`, `make doc-icons` | l'icona dell'app e le icone dei documenti `.dre` e `.difform`, disegnate con Core Graphics |
+
+- **Dopo ogni modifica**: `make`, `make appstore`, `swift test` e la verifica di Craft Anything
+  (`rebuild_check`).
+- **Due edizioni, un codice solo**: le parti escluse dallo Store dipendono da `Edition.isAppStore`,
+  vero con `-D APPSTORE`. Mai un secondo file che fa la stessa cosa.
+
+## 🧪 Prove sull'app senza disturbare Rocco
+
+Il Mac è il computer personale di Rocco, e le istanze di prova compaiono sul suo schermo.
+
+- **Si avviano in background**: `open -n -g build/Difform.app --env DIFFORM_DEBUG_KEYS=1`, e non si
+  aprono avvisi modali (una volta li ha chiusi lui mentre lavorava).
+- **Con `DIFFORM_DEBUG_KEYS=1` il server locale** (porta e token in
+  `~/Library/Application Support/Difform/agent-endpoint.json`) accetta i metodi `debug_snapshot`,
+  `debug_settings`, `debug_key`, `debug_about`, `debug_file_menu`, `debug_replace`,
+  `debug_recents_menu` e `show_tour`, oltre agli strumenti normali (`POST /v1/<metodo>` o
+  `/v1/tool_call`).
+- **Dopo le prove**: si chiude l'istanza, si cancella `agent-endpoint.json` se prima non c'era, si
+  tolgono dai recenti (`recentPairs2` nel dominio `com.roccobot.difform`) le coppie in `/tmp` o in
+  `Resources` del clone, e le sue preferenze restano come erano.
+- **Non ancora verificati a schermo** (2026-11-29): i trascinamenti veri (sostituzione di un lato,
+  più di due file), l'avviso di modifiche in sospeso quando si sostituisce un lato, la voce `Chiudi
+  il pannello` con più schede, la sezione delle associazioni dei file in fondo a Integrazioni. Su
+  questo Mac l'icona dei `.difform` può apparire generica, perché le copie fissate in `pinned/1` e
+  `pinned/2` di Craft Anything dichiarano lo stesso tipo senza icona.
+
+## 🗣️ Lingue
+
+- **Interfaccia bilingue**: i testi sono in inglese nel codice, con `L("...")`, e la traduzione
+  italiana in `Resources/it.lproj/Localizable.strings`, senza chiavi doppie.
+- **Commenti al codice in inglese**, con le regole di carattere universali.
+- **Messaggi di commit in inglese** (decisione della sessione titolare del 2026-11-29, nella
+  modalità 'decidi tu' del progetto): la storia del repo, pubblico, è tutta in inglese, come le note
+  delle release. Chiudono con la riga `Agent:` e il `Co-Authored-By:`. La chat con Rocco resta in
+  italiano.
+- **Il `README.md` è bilingue**, con l'inglese per primo; `AppStore.md`, `Release.md` e
+  `Marketing/Video.md` sono guide interne, in italiano.
+
+## 🌿 Ramo, versione e pubblicazione
+
+- **Ramo principale `main`**, sincronizzato con `origin`.
+- **Versione**: `CFBundleShortVersionString` in `Resources/Info.plist` è la fonte unica, e
+  `CFBundleVersion` sale di uno a ogni versione pubblicata, su GitHub o sullo Store. Lo schema è
+  SemVer, scritto a due numeri quando la patch è zero, come la 1.0 (decisione della sessione
+  titolare del 2026-11-29): 1.1 per una versione con funzioni nuove, 1.0.1 per una correzione.
+- ⚠️ **Push e release solo quando li chiede Rocco.**
+- **Le due distribuzioni**: la versione completa si scarica dalle release di GitHub (`Release.md`);
+  l'edizione del Mac App Store segue `AppStore.md`, e Rocco carica il pacchetto con Transporter.
+
+## 🌐 Il sito
+
+- **La pagina di download vivrà in `Difform/` del repo dell'hub**, servita da GitHub Pages su
+  <https://roccobot.github.io/Difform/> (scelta di Rocco del 2026-11-29), come quella di Aomidori.
+  La sorgente di oggi è `Site/index.html` di questo repo.
+- `APP_STORE_URL` nello script della pagina è provvisorio (una ricerca): si sostituisce col link
+  vero quando l'app ha il suo Apple ID su App Store Connect. Sette tocchi sull'icona trasformano il
+  pulsante in 'Scarica la versione completa', che porta all'ultima release di GitHub.
+
+## 🤝 Come si lavora con Rocco
+
+- **La modalità domande del progetto è 'decidi tu'**: quando la sessione decide da sé, la risposta
+  comincia con 'Ho deciso:', poi la domanda, la scelta e il perché. Restano a Rocco le decisioni ad
+  alto impatto del nucleo universale.
+- **Le card vivono nella lista `Difform`** della bacheca Trello.
