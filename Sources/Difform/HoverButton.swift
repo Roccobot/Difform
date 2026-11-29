@@ -123,12 +123,14 @@ private struct ProminentButton: View {
     /// White or near black, whichever contrasts more with the fill as SwiftUI resolves it in
     /// this view's theme.
     private var label: Color {
-        // On the accent (#43B59E) the text is always white, by the owner's choice.
-        if tint == Theme.accent { return .white }
+        let nearBlack = Color(red: 0.10, green: 0.11, blue: 0.11)   // #1A1C1B
+        // On the accent (#43B59E), by the owner's choice: white in the light theme, near black in
+        // the dark one.
+        if tint == Theme.accent { return environment.colorScheme == .light ? .white : nearBlack }
         let c = tint.resolve(in: environment)
         let y = 0.2126 * Double(c.linearRed) + 0.7152 * Double(c.linearGreen) + 0.0722 * Double(c.linearBlue)
-        let onWhite = 1.05 / (y + 0.05), onDark = (y + 0.05) / (0.0105 + 0.05)   // near black #1A1C1B
-        return onWhite >= onDark ? .white : Color(red: 0.10, green: 0.11, blue: 0.11)
+        let onWhite = 1.05 / (y + 0.05), onDark = (y + 0.05) / (0.0105 + 0.05)
+        return onWhite >= onDark ? .white : nearBlack
     }
 
     var body: some View {

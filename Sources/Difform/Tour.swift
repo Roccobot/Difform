@@ -130,7 +130,7 @@ struct TourOverlay: View {
             HStack(spacing: 8) {
                 // On the last step there is nothing left to skip.
                 if index + 1 < count {
-                    Button(L("Skip the tour")) { model.tourStep = nil }
+                    Button(L("Close")) { model.tourStep = nil }
                         .buttonStyle(.plain)
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.secondaryText)

@@ -39,7 +39,7 @@ struct SaveChoiceView: View {
             ZStack {
                 HStack(spacing: 0) {
                     SaveChoiceHalf(symbol: "link", title: L("References to the files"), fileExtension: ".dre",
-                                   summary: L("A small file that stores the paths of A and B."),
+                                   summary: L("A small file that stores\nthe paths of A and B."),
                                    points: [L("Edits are applied to the original files."),
                                             L("It finds the files even after you move or rename them."),
                                             L("A deleted file is replaced (when you ask) by another.")],
