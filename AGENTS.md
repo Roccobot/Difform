@@ -297,6 +297,9 @@ Un file più specifico vince **dove parla**, e il suo silenzio non è una deroga
   commenti e messaggi di commit in inglese (`Rules.md` § '🗣️ Lingue').
 - **Ramo principale `main`**; versione SemVer da `Resources/Info.plist`; **push e release solo
   quando li chiede Rocco** (`Rules.md` § '🌿 Ramo, versione e pubblicazione').
+- **Il collaudo** passa dal documento di feedback: fonte `docs/Feedback.md`, pagina generata da
+  `scripts/feedback-build.py` e servita dal Worker `difform-feedback`; si aggiorna a ogni versione
+  pubblicata (`Rules.md` § '🔁 Il documento di feedback').
 - **Il sito** è <https://roccobot.github.io/Difform/>, dalla cartella `Difform/` dell'hub
   (`Rules.md` § '🌐 Il sito').
 - **Modalità 'decidi tu'**: una decisione della sessione si annuncia con 'Ho deciso:', la domanda,
