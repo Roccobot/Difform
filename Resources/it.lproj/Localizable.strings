@@ -418,3 +418,6 @@
 /* Files that aren't text */
 "Only text files are supported." = "Sono supportati solo i file di testo.";
 "Difform compares only text files and folders: load another file." = "Difform confronta solo file di testo e cartelle: carica un altro file.";
+
+/* Replacing a side */
+"You're about to add %@ in place of %@, which will be closed: do you want to save its changes?" = "Stai per aggiungere %@ al posto di %@, che sarà chiuso: vuoi salvare le sue modifiche?";

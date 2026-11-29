@@ -9,10 +9,23 @@ struct ComparisonView: View {
     let openPair: (URL, URL) -> Void
 
     @State private var dropTargeted = false
+    /// The window content's width, to tell on which side a file was dropped.
+    @State private var contentWidth: CGFloat = 0
     @FocusState private var findFocused: Bool
 
     /// The side chat goes opposite the minimap, or to the left when the minimap is hidden.
     private var chatOnLeft: Bool { prefs.minimapPosition != .left }
+
+    /// The side under a point, split at the text's middle line (the minimap and a side chat
+    /// take their width out first, as in the path bar).
+    private func sideAt(_ x: CGFloat) -> Side {
+        let minimap = model.textComparison != nil && prefs.minimapPosition != .hidden && model.viewport.content > model.viewport.visible + 1
+        let chat = model.agentChat.isOpen && model.agentChat.atSide ? AgentChat.sideWidth + 1 : 0
+        let leading = (minimap && prefs.minimapPosition == .left ? 65 : 0) + (chatOnLeft ? chat : 0)
+        let trailing = (minimap && prefs.minimapPosition == .right ? 65 : 0) + (chatOnLeft ? 0 : chat)
+        let middle = leading + (contentWidth - leading - trailing) / 2
+        return x < middle ? .left : .right
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -49,10 +62,22 @@ struct ComparisonView: View {
         .overlayPreferenceValue(TourAnchorKey.self) { anchors in
             TourOverlay(model: model, anchors: anchors)
         }
+        .background(GeometryReader { g in
+            Color.clear
+                .onAppear { contentWidth = g.size.width }
+                .onChange(of: g.size.width) { contentWidth = g.size.width }
+        })
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers, location in
             loadURLs(providers) { urls in
                 let ok = SupportedFiles.filter(urls)
-                if !ok.isEmpty { model.accept(urls: ok) }
+                guard !ok.isEmpty else { return }
+                // One file dropped on a comparison takes the place of the side it lands on, even
+                // when both sides are loaded; two files are placed by the A and B choice.
+                if ok.count == 1, model.left != nil || model.right != nil {
+                    model.replace(sideAt(location.x), with: ok[0], in: NSApp.keyWindow)
+                } else {
+                    model.accept(urls: ok)
+                }
             }
             return true
         }

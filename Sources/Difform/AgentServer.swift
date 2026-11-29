@@ -608,6 +608,14 @@ enum AgentHandler {
             let w = NSApp.windows.first { $0.isVisible && $0.toolbar?.identifier == "DifformSettingsToolbar" } ?? NSApp.keyWindow
             return ["ok": Screenshot.write(w, to: URL(fileURLWithPath: path))]
 
+        case "debug_replace" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            // For tests only: a file dropped on one side (left true or false).
+            let c = try target()
+            guard let path = params["path"] as? String else { throw AgentError("path is required.") }
+            c.model.replace(params["left"] as? Bool == false ? .right : .left, with: URL(fileURLWithPath: path), in: c.window)
+            try await waitForResult(c.model)
+            return describe(c.model).merging(["left_dirty": c.model.leftDirty, "right_dirty": c.model.rightDirty]) { a, _ in a }
+
         case "debug_close" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             // For tests only: closes as the window's close button does (with its questions).
             let c = try target()

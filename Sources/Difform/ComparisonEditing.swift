@@ -405,6 +405,51 @@ extension ComparisonModel {
     }
 
     /// Back to the start screen: no files, the two drop areas and the recent pairs.
+    /// A file dropped on one side takes its place. When that side has edits not saved yet, asks
+    /// first: save them, drop them, or keep the file.
+    func replace(_ side: Side, with url: URL, in window: NSWindow?) {
+        let current = side == .left ? left : right
+        let dirty = side == .left ? leftDirty : rightDirty
+        guard dirty, let current else { putFile(url, on: side); return }
+        let alert = NSAlert()
+        alert.messageText = LF("You're about to add %@ in place of %@, which will be closed: do you want to save its changes?",
+                               url.lastPathComponent, current.title)
+        alert.addButton(withTitle: L("Save"))
+        alert.addButton(withTitle: L("Don't save"))
+        alert.addButton(withTitle: L("Cancel"))
+        let answer: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            guard let self else { return }
+            switch response {
+            case .alertFirstButtonReturn:
+                if self.save(in: window, only: side) { self.putFile(url, on: side) }
+            case .alertSecondButtonReturn:
+                self.putFile(url, on: side)
+            default:
+                break
+            }
+        }
+        if let window { alert.beginSheetModal(for: window, completionHandler: answer) } else { answer(alert.runModal()) }
+    }
+
+    /// Loads a file on one side, dropping that side's edits; edits on the other side stay.
+    private func putFile(_ url: URL, on side: Side) {
+        if side == .left { leftDirty = false } else { rightDirty = false }
+        let otherDirty = side == .left ? rightDirty : leftDirty
+        // With edits still open on the other side, its text in memory is kept and only the new
+        // file is read; otherwise both are read again.
+        if otherDirty, let t = textComparison, let doc = try? TextLoader.load(url: url) {
+            if side == .left {
+                left = .file(url)
+                recompute(left: doc, right: t.right)
+            } else {
+                right = .file(url)
+                recompute(left: t.left, right: doc)
+            }
+            return
+        }
+        if side == .left { setSides(left: .file(url), right: right) } else { setSides(left: left, right: .file(url)) }
+    }
+
     func resetToStart() {
         leftDirty = false
         rightDirty = false
