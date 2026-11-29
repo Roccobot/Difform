@@ -28,6 +28,8 @@ app: icon
 	cp Resources/Info.plist "$(CONTENTS)/Info.plist"
 	cp -R Resources/en.lproj Resources/it.lproj Resources/Samples "$(CONTENTS)/Resources/"
 	cp build/AppIcon.icns "$(CONTENTS)/Resources/AppIcon.icns"
+	# The icon of the information panel: the standard light look, as Icon Composer draws it.
+	cp build/icon-1024.png "$(CONTENTS)/Resources/AboutIcon.png"
 	# The two document icons (.dre and .difform), from the PNGs that make doc-icons draws.
 	for d in dre difform; do \
 		mkdir -p build/$$d.iconset && \

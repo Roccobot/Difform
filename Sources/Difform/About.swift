@@ -1,0 +1,109 @@
+import AppKit
+import SwiftUI
+
+/// What Difform is built with. It uses no third-party library: only Apple's frameworks and
+/// two published diff algorithms, implemented in DifformCore.
+enum Credits {
+    struct Item: Identifiable {
+        let name: String
+        let license: String
+        var id: String { name }
+    }
+
+    static var items: [Item] {
+        [
+            Item(name: "SwiftUI, AppKit, Combine", license: "Apple"),
+            Item(name: "Network, CryptoKit, ImageIO", license: "Apple"),
+            Item(name: "Uniform Type Identifiers", license: "Apple"),
+            Item(name: "SF Symbols", license: "Apple"),
+            Item(name: "Swift Standard Library", license: "Apache-2.0"),
+            Item(name: L("Myers' diff algorithm (1986)"), license: L("Published method")),
+            Item(name: L("Patience diff (Bram Cohen)"), license: L("Published method")),
+        ]
+    }
+
+    static var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+    }
+
+    /// The app icon in its standard look (the default, light rendition), as Icon Composer draws it.
+    static var icon: NSImage {
+        if let url = Bundle.main.url(forResource: "AboutIcon", withExtension: "png"), let image = NSImage(contentsOf: url) { return image }
+        return NSApp.applicationIconImage
+    }
+}
+
+/// The information panel: icon, name and version, the libraries and resources used, who made
+/// it and the link to the author's photography portfolio. Shown by Difform › About Difform and
+/// in Settings › Info.
+struct AboutView: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            Image(nsImage: Credits.icon)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 112, height: 112)
+                .padding(.top, 28)
+            Text("Difform")
+                .font(.system(size: 26, weight: .semibold))
+                .padding(.top, 14)
+            Text(LF("Version %@", Credits.version))
+                .font(.system(size: 14))
+                .foregroundStyle(Theme.secondaryText)
+                .padding(.top, 2)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L("Libraries and resources"))
+                    .font(.system(size: 14, weight: .semibold))
+                    .padding(.bottom, 4)
+                ForEach(Credits.items) { item in
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(item.name)
+                        Spacer(minLength: 16)
+                        Text(item.license).foregroundStyle(Theme.secondaryText)
+                    }
+                    .font(.system(size: 13))
+                }
+            }
+            .padding(.horizontal, 28)
+            .padding(.top, 26)
+
+            VStack(spacing: 4) {
+                Text(L("App made by Rocco 'Roccobot' Casadei, 2026"))
+                    .font(.system(size: 13))
+                Link(destination: URL(string: "https://roccobot.me")!) {
+                    Text("roccobot.me").underline().foregroundStyle(Theme.accentText)
+                }
+                .font(.system(size: 13))
+                .pointerStyle(.link)
+            }
+            .padding(.top, 26)
+            .padding(.bottom, 28)
+        }
+        .frame(width: 440)
+        .foregroundStyle(Theme.text)
+    }
+}
+
+/// The About window: one, reused, with the panel and nothing else.
+@MainActor
+enum AboutWindow {
+    private static var window: NSWindow?
+
+    static func show() {
+        if window == nil {
+            let host = NSHostingController(rootView: AboutView().background(Theme.background))
+            let w = NSWindow(contentViewController: host)
+            w.styleMask = [.titled, .closable, .fullSizeContentView]
+            w.titlebarAppearsTransparent = true
+            w.titleVisibility = .hidden
+            w.title = L("About Difform")
+            w.isReleasedWhenClosed = false
+            w.backgroundColor = Theme.nsBackground
+            w.center()
+            window = w
+        }
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+    }
+}

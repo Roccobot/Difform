@@ -71,7 +71,7 @@ enum MainMenu {
 
     private static func appMenu() -> NSMenu {
         let m = NSMenu(title: "Difform")
-        m.addItem(withTitle: L("About Difform"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        m.addItem(withTitle: L("About Difform"), action: #selector(AppController.showAbout(_:)), keyEquivalent: "")
         m.addItem(.separator())
         m.addItem(withTitle: L("Settings…"), action: #selector(AppController.showSettings(_:)), keyEquivalent: ",")
         // The App Store edition runs in the sandbox, which can't install a command or set up Git.

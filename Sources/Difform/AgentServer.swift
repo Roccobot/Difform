@@ -586,6 +586,13 @@ enum AgentHandler {
                     "modal": NSApp.modalWindow.map { String(describing: type(of: $0)) } ?? "none",
                     "windows": NSApp.windows.map { "\(type(of: $0)) visible=\($0.isVisible) title=\($0.title)" }]
 
+        case "debug_about" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            // For tests only: opens the information panel and saves a picture of it.
+            AboutWindow.show()
+            try await Task.sleep(for: .milliseconds(500))
+            guard let path = params["path"] as? String else { throw AgentError("path is required.") }
+            return ["ok": Screenshot.write(NSApp.windows.first { $0.title == L("About Difform") }, to: URL(fileURLWithPath: path))]
+
         case "debug_close" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             // For tests only: closes as the window's close button does (with its questions).
             let c = try target()

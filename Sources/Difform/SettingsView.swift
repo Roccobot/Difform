@@ -11,12 +11,12 @@ final class SettingsState: ObservableObject {
 
     /// The App Store edition has no Integrations tab (no agent connector, no command line).
     static var tabIDs: [String] {
-        let all = ["general", "theme", "text", "folders", "shortcuts", "integrations"]
+        let all = ["general", "theme", "text", "folders", "shortcuts", "integrations", "info"]
         return Edition.isAppStore ? all.filter { $0 != "integrations" } : all
     }
     static var tabTitles: [String] {
-        let all = [L("General"), L("Theme"), L("Text"), L("Folders"), L("Shortcuts"), L("Integrations")]
-        return Edition.isAppStore ? Array(all.dropLast()) : all
+        let all = [L("General"), L("Theme"), L("Text"), L("Folders"), L("Shortcuts"), L("Integrations"), L("Info")]
+        return Edition.isAppStore ? all.filter { $0 != L("Integrations") } : all
     }
 }
 
@@ -33,6 +33,7 @@ struct SettingsView: View {
             case "folders": FolderSettings()
             case "shortcuts": ShortcutSettings()
             case "integrations": IntegrationSettings()
+            case "info": ScrollView { AboutView().frame(maxWidth: .infinity) }
             default: GeneralSettings()
             }
         }

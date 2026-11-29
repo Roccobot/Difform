@@ -381,3 +381,12 @@
 "Comparison cancelled" = "Confronto annullato";
 "%@ items listed" = "%@ elementi elencati";
 "%@ items listed · contents of %@ of %@ files compared" = "%@ elementi elencati · contenuto confrontato per %@ file su %@";
+
+/* About */
+"Info" = "Info";
+"Version %@" = "Versione %@";
+"Libraries and resources" = "Librerie e risorse";
+"App made by Rocco 'Roccobot' Casadei, 2026" = "App creata da Rocco 'Roccobot' Casadei, 2026";
+"Myers' diff algorithm (1986)" = "Algoritmo di Myers (1986)";
+"Patience diff (Bram Cohen)" = "Confronto 'patience' (Bram Cohen)";
+"Published method" = "Metodo pubblicato";

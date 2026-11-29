@@ -278,6 +278,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         window.toolbar = toolbar
     }
 
+    /// Difform › About Difform: the information panel (also in Settings › Info).
+    @objc func showAbout(_ sender: Any?) { AboutWindow.show() }
+
     @objc func showSettings(_ sender: Any?) {
         if settingsWindow == nil {
             // The page starts below the toolbar: running it under the glass made the bar light up
