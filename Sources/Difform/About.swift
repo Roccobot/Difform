@@ -72,7 +72,8 @@ struct AboutView: View {
                 Text(L("App made by Rocco 'Roccobot' Casadei, 2026"))
                     .font(.system(size: 13))
                 Link(destination: URL(string: "https://roccobot.me")!) {
-                    Text("roccobot.me").foregroundStyle(Theme.accentText)
+                    // 0.8 points higher, so it sits centered in the focus ring drawn around it.
+                    Text("roccobot.me").foregroundStyle(Theme.accentText).offset(y: -0.8)
                 }
                 .font(.system(size: 13))
                 .pointerStyle(.link)
