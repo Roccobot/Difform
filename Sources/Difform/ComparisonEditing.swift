@@ -432,7 +432,7 @@ extension ComparisonModel {
     }
 
     /// Loads a file on one side, dropping that side's edits; edits on the other side stay.
-    private func putFile(_ url: URL, on side: Side) {
+    func putFile(_ url: URL, on side: Side) {
         if side == .left { leftDirty = false } else { rightDirty = false }
         let otherDirty = side == .left ? rightDirty : leftDirty
         // With edits still open on the other side, its text in memory is kept and only the new

@@ -2,6 +2,7 @@ import AppKit
 import DifformCore
 import Foundation
 import Network
+import UniformTypeIdentifiers
 
 /// The local endpoint the command line tool and the AI agent connector talk to.
 /// It listens on 127.0.0.1 only; every request must carry the token written to a file
@@ -493,9 +494,65 @@ enum AgentHandler {
             if let v = params["show_line_numbers"] as? Bool { p.showLineNumbers = v }
             if let v = params["show_invisibles"] as? Bool { p.showInvisibles = v }
             if let v = params["line_by_line"] as? Bool { p.lineByLine = v }
+            let ab: [String: ABAssignment] = ["date": .olderLeft, "name": .alphabeticalLeft, "size": .smallerLeft]
+            if let v = params["ab_assignment"] as? String, let a = ab[v] { p.abAssignment = a }
+            if let v = params["multi_drop"] as? String { p.multiDrop = v == "first_two" ? .firstTwo : .ignore }
+            if let v = params["multi_drop_pick"] as? String, let pick = MultiDropPick(rawValue: v) { p.multiDropPick = pick }
+            if let v = params["open_as_tabs"] as? Bool { p.preferTabs = v }
+            if let v = params["wrap_around"] as? Bool { p.wrapAround = v }
             return ["ignore_whitespace": p.ignoreWhitespace, "view_mode": p.viewMode == .unified ? "unified" : "side_by_side",
                     "minimap": p.minimapPosition.rawValue, "collapse_unchanged": p.collapseUnchanged, "wrap_lines": p.wrapLines,
-                    "line_by_line": p.lineByLine]
+                    "line_by_line": p.lineByLine, "ab_assignment": ab.first { $0.value == p.abAssignment }?.key ?? "date",
+                    "multi_drop": p.multiDrop == .firstTwo ? "first_two" : "ignore", "multi_drop_pick": p.multiDropPick.rawValue,
+                    "open_as_tabs": p.preferTabs, "wrap_around": p.wrapAround]
+
+        case "replace_side":
+            let c = try target()
+            guard let path = params["path"] as? String, let sideName = params["side"] as? String else { throw AgentError("side and path are required.") }
+            let url = URL(fileURLWithPath: path)
+            guard TextLoader.isComparable(url) else { throw AgentError("Difform compares only text files and folders.") }
+            let side: Side = sideName == "right" ? .right : .left
+            if (side == .left ? c.model.leftDirty : c.model.rightDirty) && params["discard_edits"] as? Bool != true {
+                throw AgentError("That side has unsaved edits: call save first, or replace_side with discard_edits true to drop them.")
+            }
+            c.model.putFile(url, on: side)
+            activity(c, LF("loaded %@ on %@", url.lastPathComponent, side == .left ? "A" : "B"))
+            try await waitForResult(c.model)
+            try await Task.sleep(for: .milliseconds(300))
+            return describe(c.model)
+
+        case "list_recent_comparisons":
+            return ["recent": RecentPairs.shared.available(limit: RecentPairs.inMenu).enumerated().map { i, p in
+                ["index": i, "left": p.left, "right": p.right, "folders": p.isFolder] as [String: Any]
+            }]
+
+        case "remove_recent_comparison":
+            let list = RecentPairs.shared.available(limit: RecentPairs.inMenu)
+            guard let i = params["index"] as? Int, list.indices.contains(i) else { throw AgentError("index must be one from list_recent_comparisons.") }
+            RecentPairs.shared.remove(list[i])
+            return ["removed": ["left": list[i].left, "right": list[i].right]]
+
+        case "clear_recent_comparisons":
+            RecentPairs.shared.clear()
+            return ["ok": true]
+
+        case "load_test_files":
+            guard let samples = AppController.copySamples() else { throw AgentError("The sample files can't be copied.") }
+            let c = AppController.shared.openComparison(left: .file(samples.0), right: .file(samples.1))
+            try await waitForResult(c.model)
+            return describe(c.model)
+
+        case "check_file_associations":
+            var out: [String: Any] = [:]
+            for (id, ext) in [("com.roccobot.difform.reference", ReferenceComparison.fileExtension), ("com.roccobot.difform.package", PackageComparison.fileExtension)] {
+                guard let type = UTType(id) else { continue }
+                if params["fix"] as? Bool == true {
+                    try? await NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpen: type)
+                }
+                out[ext] = NSWorkspace.shared.urlForApplication(toOpen: type)?.path ?? "none"
+            }
+            out["this_app"] = Bundle.main.bundlePath
+            return out
 
         case "debug_key" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             // For tests only: a key press as the keyboard would send it, through the normal path.

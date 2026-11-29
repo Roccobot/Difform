@@ -436,3 +436,4 @@
 "Selection" = "Selezione";
 "`Selection`: the first two as the Finder hands them over. `Name`: the first two in alphabetical order. `Date`: the two modified most recently. Either way the A / B choice above then places them." = "`Selezione`: i primi due nell'ordine in cui li passa il Finder. `Nome`: i primi due in ordine alfabetico. `Data`: i due modificati più di recente. In ogni caso, poi li dispone il criterio A / B qui sopra.";
 "No files loaded.\nDrag only 1 or 2 files at a time." = "Nessun file caricato.\nTrascina solo 1 o 2 file per volta.";
+"loaded %@ on %@" = "ha caricato %@ in %@";

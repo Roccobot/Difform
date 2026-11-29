@@ -83,7 +83,32 @@ public enum ToolCatalog {
         "show_line_numbers": ["type": "boolean"],
         "show_invisibles": ["type": "boolean"],
         "line_by_line": ["type": "boolean", "description": "Line-by-line comparison: every changed line is a difference of its own (three changed lines in a row count as three)."],
+        "ab_assignment": ["type": "string", "enum": ["date", "name", "size"], "description": "Which of two files dropped together opens as A (left): the older one, the first by name, or the smaller one."],
+        "multi_drop": ["type": "string", "enum": ["ignore", "first_two"], "description": "More than two files dropped: ignored with a notice, or the first two loaded."],
+        "multi_drop_pick": ["type": "string", "enum": ["selection", "name", "date"], "description": "With first_two: which two (the Finder's order, alphabetical, the two modified most recently)."],
+        "open_as_tabs": ["type": "boolean"],
+        "wrap_around": ["type": "boolean", "description": "After the last difference, start again from the first."],
      ])],
+    ["name": "replace_side",
+     "description": "Load another file on one side of an open comparison, keeping the other side (as when the person drops a file on A or B). Refuses while that side has unsaved edits, unless discard_edits is true.",
+     "inputSchema": schema(["comparison_id": idProp, "side": ["type": "string", "enum": ["left", "right"]],
+                            "path": ["type": "string", "description": "Absolute path of the new file."],
+                            "discard_edits": ["type": "boolean"]], required: ["side", "path"])],
+    ["name": "list_recent_comparisons",
+     "description": "The recent comparisons whose two items are still there, newest first (up to 10), as in File › Recent comparisons.",
+     "inputSchema": schema([:])],
+    ["name": "remove_recent_comparison",
+     "description": "Remove one pair from the recent comparisons, by its index in list_recent_comparisons.",
+     "inputSchema": schema(["index": ["type": "integer"]], required: ["index"])],
+    ["name": "clear_recent_comparisons",
+     "description": "Clear every recent comparison (File › Recent comparisons › Clear recents). Ask the person first.",
+     "inputSchema": schema([:])],
+    ["name": "load_test_files",
+     "description": "Open Difform's two sample files (the ones of the tour), as File › Load test files does.",
+     "inputSchema": schema([:])],
+    ["name": "check_file_associations",
+     "description": "Which app opens .dre and .difform files; with fix true, makes Difform the one that opens them.",
+     "inputSchema": schema(["fix": ["type": "boolean"]])],
     ["name": "set_edit_mode",
      "description": "Unlock or lock editing in the window: semi_manual lets apply_difference change the texts (the person sees each change and can undo it with ⌘Z); read_only locks them again.",
      "inputSchema": schema(["comparison_id": idProp, "mode": ["type": "string", "enum": ["read_only", "semi_manual"]]], required: ["mode"])],
@@ -139,6 +164,9 @@ public enum ToolCatalog {
     "set_options": "set_options", "close_comparison": "close_comparison", "apply_difference": "apply_difference",
     "set_edit_mode": "set_edit_mode", "save": "save", "follow_live": "follow_live",
     "set_appearance": "set_appearance", "set_language": "set_language", "show_tour": "show_tour",
+    "replace_side": "replace_side", "list_recent_comparisons": "list_recent_comparisons",
+    "remove_recent_comparison": "remove_recent_comparison", "clear_recent_comparisons": "clear_recent_comparisons",
+    "load_test_files": "load_test_files", "check_file_associations": "check_file_associations",
     "save_comparison": "save_comparison", "open_saved_comparison": "open_saved_comparison", "export_files": "export_files",
     "agent_mode": "agent_mode", "interactive_agent_mode": "interactive_agent_mode", "wait_for_message": "wait_for_message", "send_message": "send_message",
 ]
@@ -149,15 +177,20 @@ public enum ToolCatalog {
     Difform is a diff viewer the person is looking at: everything you do shows in its window.
 
     Tools:
-    - Saved comparisons: save_comparison (references .dif, or a .difform package with copies and \
-    history), open_saved_comparison, export_files (a package's two files to a folder).
+    - Saved comparisons: save_comparison (references .dre, or a .difform package with copies and \
+    history), open_saved_comparison, export_files (a package's two files to a folder), \
+    check_file_associations (which app opens them).
     - Comparisons: open_comparison (two files, two folders or two texts), list_comparisons, \
-    get_differences (structured, unified or summary), swap_sides, close_comparison.
+    get_differences (structured, unified or summary), swap_sides, replace_side (another file on \
+    one side), close_comparison, load_test_files (the tour's sample files).
+    - Recent comparisons: list_recent_comparisons, remove_recent_comparison, \
+    clear_recent_comparisons.
     - Moving the view: go_to_difference, go_to_line.
     - Talking in the window: add_note, list_notes, remove_note, clear_notes (notes under a \
     difference), set_status (a short line in the bottom bar).
     - View options: set_options (ignore whitespace, line-by-line comparison, side by side or \
-    unified, minimap, collapsed lines, wrapping, line numbers, invisible characters), \
+    unified, minimap, collapsed lines, wrapping, line numbers, invisible characters, which file \
+    opens as A, more than two files dropped, tabs, wrap around), \
     set_appearance (light, dark or system theme), set_language (english, italian or system), \
     show_tour (the five-step tour of the window, for a person new to Difform).
     - Changing files: set_edit_mode (read_only or semi_manual), apply_difference (copy one side's \

@@ -75,6 +75,13 @@ struct ComparisonView: View {
                 // when both sides are loaded; two files are placed by the A and B choice.
                 if ok.count == 1, model.left != nil || model.right != nil {
                     model.replace(sideAt(location.x), with: ok[0], in: NSApp.keyWindow)
+                } else if ok.count == 2, model.left != nil, model.right != nil {
+                    // Two files on a complete comparison open a comparison of their own, in a new
+                    // tab or window (as Settings says): only a single file replaces a side.
+                    let (a, b) = prefs.abAssignment.arrange(ok[0], ok[1])
+                    let host = prefs.preferTabs ? NSApp.keyWindow : nil
+                    let c = AppController.shared.openComparison(left: .file(a), right: .file(b), tabbedWith: host)
+                    if host == nil { c.window?.makeKeyAndOrderFront(nil) }
                 } else {
                     model.accept(urls: ok)
                 }
