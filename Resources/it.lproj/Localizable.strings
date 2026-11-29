@@ -425,3 +425,4 @@
 "Opening as A / B" = "Criterio di apertura come A / B";
 "Sets which file opens as A (on the left) when two documents are loaded together by dragging them onto the window or the icon. `Date` means the older file; `Name` the first in alphabetical order, `Size` the smaller file. It is only the first view: the two files can swap places at any time with the `⇆` button or with `⌘\\`." = "Definisce quale file è aperto come A (a sinistra) se due documenti sono caricati insieme con trascinamento sulla finestra o sull'icona. `Data` significa il file meno recente; `Nome` il primo in ordine alfabetico, `Dimensione` il file più piccolo. Si tratta solo della vista iniziale: i due file possono essere scambiati di posizione in qualsiasi momento con il pulsante `⇆` o con `⌘\\`.";
 "Date" = "Data";
+"File associations" = "Associazioni dei file";

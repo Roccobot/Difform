@@ -11,12 +11,10 @@ final class SettingsState: ObservableObject {
 
     /// The App Store edition has no Integrations tab (no agent connector, no command line).
     static var tabIDs: [String] {
-        let all = ["general", "theme", "text", "folders", "shortcuts", "integrations", "info"]
-        return Edition.isAppStore ? all.filter { $0 != "integrations" } : all
+        ["general", "theme", "text", "folders", "shortcuts", "integrations", "info"]
     }
     static var tabTitles: [String] {
-        let all = [L("General"), L("Theme"), L("Text"), L("Folders"), L("Shortcuts"), L("Integrations"), L("Info")]
-        return Edition.isAppStore ? all.filter { $0 != L("Integrations") } : all
+        [L("General"), L("Theme"), L("Text"), L("Folders"), L("Shortcuts"), L("Integrations"), L("Info")]
     }
 }
 
@@ -81,12 +79,9 @@ struct GeneralSettings: View {
     var body: some View {
         Form {
             Section {
+                // The language has no setting here: its shortcut (⇧⌘L) is an easter egg.
                 RoomyPicker(title: L("Appearance"), selection: $prefs.appearance,
                             options: AppearanceChoice.allCases.map { ($0, $0.title) })
-                RoomyPicker(title: L("Language"), selection: Binding(get: { prefs.language }, set: { value in
-                    prefs.language = value
-                    DispatchQueue.main.async { AppController.shared.languageChanged() }
-                }), options: LanguageChoice.allCases.map { ($0, $0.title) })
             }
             Section {
                 RoomyPicker(title: L("Minimap"), selection: $prefs.minimapPosition,
@@ -122,14 +117,6 @@ struct GeneralSettings: View {
                 SettingToggle(title: L("Line-by-line comparison"),
                               note: L("Every changed line is a difference of its own: three changed lines in a row count as three."),
                               isOn: $prefs.lineByLine)
-            }
-            Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(L("Check that .dre and .difform files are opened by Difform."))
-                        .font(.callout)
-                        .foregroundStyle(Theme.secondaryText)
-                    Button(L("Check associations")) { AppController.shared.checkFileAssociations() }
-                }
             }
         }
         .formStyle(.grouped)
@@ -247,7 +234,8 @@ struct ShortcutSettings: View {
         VStack(spacing: 0) {
             Form {
                 Section {
-                    ForEach(CommandID.allCases) { command in
+                    // The language's shortcut stays out of the list: it is an easter egg.
+                    ForEach(CommandID.allCases.filter { $0 != .switchLanguage }) { command in
                         HStack {
                             Text(command.title)
                             Spacer()
@@ -338,6 +326,9 @@ struct IntegrationSettings: View {
 
     var body: some View {
         Form {
+            // The App Store edition has no command line tool and no agent connector: its
+            // Integrations tab holds only the file associations.
+            if !Edition.isAppStore {
             Section(L("Command line")) {
                 Text(L("The difform command opens comparisons from Terminal: 'difform a.txt b.txt', or two folders. With Git set up, 'git difftool' shows its changes here."))
                     .font(.callout).foregroundStyle(.secondary)
@@ -355,6 +346,15 @@ struct IntegrationSettings: View {
                 CopyRow(title: L("Claude Code in agent mode with the integrated chat (paste in Terminal)"), text: Integration.claudeChannelCommand,
                         note: L("Only if your Anthropic account has the Channels feature turned on."))
                 CopyRow(title: L("Other agents (MCP settings)"), text: Integration.mcpJSON)
+            }
+            }
+            Section(L("File associations")) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(L("Check that .dre and .difform files are opened by Difform."))
+                        .font(.callout)
+                        .foregroundStyle(Theme.secondaryText)
+                    Button(L("Check associations")) { AppController.shared.checkFileAssociations() }
+                }
             }
         }
         .formStyle(.grouped)

@@ -163,7 +163,10 @@ enum MainMenu {
         add(.smallerText, to: m)
         m.addItem(.separator())
         add(.cycleTheme, to: m)
+        // The language: an easter egg, only its shortcut (⇧⌘L) works, with no visible item.
         add(.switchLanguage, to: m)
+        commandItems[.switchLanguage]?.isHidden = true
+        commandItems[.switchLanguage]?.allowsKeyEquivalentWhenHidden = true
         m.addItem(.separator())
         let full = m.addItem(withTitle: L("Enter full screen"), action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
         full.keyEquivalentModifierMask = [.command, .control]
