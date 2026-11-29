@@ -1,0 +1,271 @@
+import AppKit
+import DifformCore
+import SwiftUI
+
+/// The editor that replaces a block's lines while they are edited by hand: plain text,
+/// no smart quotes or dashes, ⌘↩ applies and Esc cancels.
+struct InlineEditor: View {
+    let initialText: String
+    let lineCount: Int
+    let metrics: TextMetrics
+    var language: SyntaxLanguage? = nil
+    /// The edited block's own edge color, for the frame and the Apply button.
+    var tint: Color = Theme.accent
+    /// The caret starts at the beginning instead of the end.
+    var caretAtStart = false
+    /// Told the text at every change, so the status bar's Apply can write it.
+    var onTextChange: (String) -> Void = { _ in }
+    let commit: (String) -> Void
+    let cancel: () -> Void
+
+    @State private var text: String = ""
+
+    var body: some View {
+        // Cancel and Apply, with the keys that do the same, are in the window's status bar.
+        PlainTextEditor(text: $text, font: metrics.font, language: Prefs.shared.syntaxColors ? language : nil,
+                        caretAtEnd: !caretAtStart, onCommit: { commit(text) }, onCancel: cancel)
+            .frame(height: CGFloat(min(max(lineCount + 1, 3), 18)) * metrics.lineHeight + 10)
+            .background(RoundedRectangle(cornerRadius: 5).fill(Theme.surface))
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(tint, lineWidth: 1.5))
+            .padding(6)
+            .onAppear { text = initialText }
+            .onChange(of: text) { _, new in onTextChange(new) }
+    }
+}
+
+/// An AppKit text view: SwiftUI's TextEditor follows the system's smart quotes, which would
+/// change code and data.
+struct PlainTextEditor: NSViewRepresentable {
+    @Binding var text: String
+    let font: NSFont
+    var language: SyntaxLanguage? = nil
+    /// Where the caret starts: at the end for a block, at the top for a whole file.
+    var caretAtEnd = true
+    /// Whether the editor takes the keyboard when it appears.
+    var takesFocus = true
+    /// A line to start on (0-based): the caret goes to its start and the view scrolls to it.
+    var caretLine: Int? = nil
+    let onCommit: () -> Void
+    let onCancel: () -> Void
+
+    final class KeyTextView: NSTextView {
+        var onCommit: (() -> Void)?
+        var onCancel: (() -> Void)?
+
+        override func keyDown(with event: NSEvent) {
+            let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            if event.keyCode == 53 { onCancel?(); return }                                   // Esc
+            if event.keyCode == 36 && flags == .command { onCommit?(); return }               // ⌘↩
+            if event.charactersIgnoringModifiers?.lowercased() == "d" && flags == .command { duplicateLines(nil); return } // ⌘D
+            super.keyDown(with: event)
+        }
+
+        override func performKeyEquivalent(with event: NSEvent) -> Bool {
+            let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            if window?.firstResponder === self, event.charactersIgnoringModifiers?.lowercased() == "d", flags == .command {
+                duplicateLines(nil); return true
+            }
+            // ⌘↩ applies here, before the menu sees it (the menu's ⌘↩ opens whole files).
+            if window?.firstResponder === self, event.keyCode == 36, flags == .command {
+                onCommit?(); return true
+            }
+            return super.performKeyEquivalent(with: event)
+        }
+
+        /// The whole lines the selection touches (the caret's line when nothing is selected).
+        private var selectedLineRange: NSRange {
+            (string as NSString).lineRange(for: selectedRange())
+        }
+
+        @objc func duplicateLines(_ sender: Any?) {
+            let ns = string as NSString
+            let range = selectedLineRange
+            var block = ns.substring(with: range)
+            if !block.hasSuffix("\n") { block = "\n" + block }
+            let insertAt = NSMaxRange(range)
+            if shouldChangeText(in: NSRange(location: insertAt, length: 0), replacementString: block) {
+                replaceCharacters(in: NSRange(location: insertAt, length: 0), with: block)
+                didChangeText()
+                undoManager?.setActionName(L("Duplicate line"))
+            }
+        }
+
+        /// Sorts the selected lines A to Z (all of them when the selection is a single line).
+        @objc func sortSelectedLines(_ sender: Any?) {
+            let ns = string as NSString
+            var range = selectedLineRange
+            if ns.substring(with: range).components(separatedBy: "\n").filter({ !$0.isEmpty }).count < 2 {
+                range = NSRange(location: 0, length: ns.length)
+            }
+            let text = ns.substring(with: range)
+            let trailing = text.hasSuffix("\n")
+            var lines = (trailing ? String(text.dropLast()) : text).components(separatedBy: "\n")
+            lines.sort { $0.localizedStandardCompare($1) == .orderedAscending }
+            let out = lines.joined(separator: "\n") + (trailing ? "\n" : "")
+            if shouldChangeText(in: range, replacementString: out) {
+                replaceCharacters(in: range, with: out)
+                didChangeText()
+                undoManager?.setActionName(L("Sort selected lines"))
+            }
+        }
+
+        override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+            if item.action == #selector(sortSelectedLines(_:)) || item.action == #selector(duplicateLines(_:)) { return isEditable }
+            return super.validateMenuItem(item)
+        }
+
+        override func menu(for event: NSEvent) -> NSMenu? {
+            let menu = super.menu(for: event) ?? NSMenu()
+            menu.insertItem(.separator(), at: 0)
+            let sort = NSMenuItem(title: L("Sort selected lines"), action: #selector(sortSelectedLines(_:)), keyEquivalent: "")
+            if let s = ShortcutStore.shared.shortcut(for: .sortLines) {
+                sort.keyEquivalent = s.key
+                sort.keyEquivalentModifierMask = s.flags
+            }
+            menu.insertItem(sort, at: 0)
+            let dup = NSMenuItem(title: L("Duplicate line"), action: #selector(duplicateLines(_:)), keyEquivalent: "d")
+            dup.keyEquivalentModifierMask = .command
+            menu.insertItem(dup, at: 0)
+            return menu
+        }
+
+        /// Colors the code, line by line, with the same rules as the comparison.
+        var language: SyntaxLanguage?
+        func highlight() {
+            guard let storage = textStorage else { return }
+            let full = NSRange(location: 0, length: storage.length)
+            storage.beginEditing()
+            storage.removeAttribute(.foregroundColor, range: full)
+            storage.addAttribute(.foregroundColor, value: Theme.nsText, range: full)
+            if let language {
+                let ns = string as NSString
+                var location = 0
+                for line in string.components(separatedBy: "\n") {
+                    let lineNS = line as NSString
+                    // Character offsets to UTF-16 offsets within the line.
+                    var utf16At: [Int] = [0]
+                    utf16At.reserveCapacity(line.count + 1)
+                    var acc = 0
+                    for ch in line { acc += ch.utf16.count; utf16At.append(acc) }
+                    for token in language.tokens(line) {
+                        let start = utf16At[token.range.lowerBound], end = utf16At[token.range.upperBound]
+                        storage.addAttribute(.foregroundColor, value: NSColor(Theme.syntax(token.kind)),
+                                             range: NSRange(location: location + start, length: end - start))
+                    }
+                    location += lineNS.length + 1
+                    if location > ns.length { break }
+                }
+            }
+            storage.endEditing()
+        }
+    }
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var parent: PlainTextEditor
+        init(_ parent: PlainTextEditor) { self.parent = parent }
+        func textDidChange(_ notification: Notification) {
+            guard let view = notification.object as? KeyTextView else { return }
+            parent.text = view.string
+            view.highlight()
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = KeyTextView.scrollableTextView()
+        scroll.drawsBackground = false
+        scroll.borderType = .noBorder
+        scroll.hasVerticalScroller = true
+        let view = KeyTextView(frame: .zero)
+        view.isRichText = false
+        view.allowsUndo = true
+        view.isAutomaticQuoteSubstitutionEnabled = false
+        view.isAutomaticDashSubstitutionEnabled = false
+        view.isAutomaticTextReplacementEnabled = false
+        view.isAutomaticSpellingCorrectionEnabled = false
+        view.isContinuousSpellCheckingEnabled = false
+        view.isGrammarCheckingEnabled = false
+        view.drawsBackground = false
+        view.font = font
+        view.textColor = Theme.nsText
+        view.insertionPointColor = Theme.nsText
+        view.textContainerInset = NSSize(width: 4, height: 4)
+        view.isVerticallyResizable = true
+        view.autoresizingMask = [.width]
+        view.textContainer?.widthTracksTextView = true
+        view.string = text
+        view.delegate = context.coordinator
+        view.onCommit = onCommit
+        view.onCancel = onCancel
+        view.language = language
+        view.highlight()
+        scroll.documentView = view
+        let atEnd = caretAtEnd, focus = takesFocus, line = caretLine
+        DispatchQueue.main.async {
+            if focus { view.window?.makeFirstResponder(view) }
+            let ns = view.string as NSString
+            var location = atEnd ? ns.length : 0
+            if let line, line > 0 {
+                // The start of that line: skip `line` line breaks.
+                var count = 0, i = 0
+                while i < ns.length && count < line {
+                    if ns.character(at: i) == 10 { count += 1 }
+                    i += 1
+                }
+                location = i
+            }
+            view.setSelectedRange(NSRange(location: location, length: 0))
+            if line != nil {
+                view.layoutManager?.ensureLayout(for: view.textContainer!)
+                view.scrollRangeToVisible(NSRange(location: location, length: 0))
+            }
+        }
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        context.coordinator.parent = self
+        guard let view = scroll.documentView as? KeyTextView else { return }
+        view.onCommit = onCommit
+        view.onCancel = onCancel
+        if view.string != text { view.string = text; view.highlight() }
+        if view.font != font { view.font = font }
+    }
+}
+
+/// The third editing mode: both files whole, side by side, in Difform's editor (syntax colors,
+/// ⌘D duplicates a line, ⌃⌘↩ sorts the selected lines). ⌘↩ applies and goes back to the
+/// comparison; Esc forgets the changes; the status bar has the same two buttons.
+struct FullFileEditorView: View {
+    @ObservedObject var model: ComparisonModel
+    @ObservedObject var prefs = Prefs.shared
+    let comparison: TextComparison
+
+    private func binding(_ side: Side) -> Binding<String> {
+        Binding(get: { side == .left ? (model.fullDraft?.left ?? "") : (model.fullDraft?.right ?? "") },
+                set: { text in
+                    if side == .left { model.fullDraft?.left = text } else { model.fullDraft?.right = text }
+                })
+    }
+
+    var body: some View {
+        let metrics = TextMetrics(prefs: prefs, maxLineNumber: max(comparison.left.lines.count, comparison.right.lines.count))
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                editor(.left, metrics: metrics)
+                Divider()
+                editor(.right, metrics: metrics)
+            }
+        }
+    }
+
+    private func editor(_ side: Side, metrics: TextMetrics) -> some View {
+        PlainTextEditor(text: binding(side), font: metrics.font,
+                        language: prefs.syntaxColors ? SyntaxLanguage.forFile(side == .left ? comparison.left.title : comparison.right.title) : nil,
+                        caretAtEnd: false, takesFocus: side == .left,
+                        caretLine: side == .left ? model.fullCaretLines.0 : model.fullCaretLines.1,
+                        onCommit: { model.finishFullEditing() }, onCancel: { model.cancelFullEditing() })
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}

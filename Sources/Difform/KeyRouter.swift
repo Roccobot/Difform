@@ -1,0 +1,77 @@
+import AppKit
+
+/// Finds shortcuts by the key pressed, before the menu does. The menu matches characters, so a
+/// shortcut whose character needs other keys on some layouts (⌘\ on an Italian keyboard) or
+/// keys the window uses itself (⌃⇥ moves between tabs) would never reach it.
+@MainActor
+enum KeyRouter {
+    private static var monitor: Any?
+    /// True while Settings records a new shortcut: then every key goes to the recorder.
+    static var isRecording = false
+
+    static func install() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            route(event) ? nil : event
+        }
+    }
+
+    private static func route(_ event: NSEvent) -> Bool {
+        if isRecording { return false }
+        let store = ShortcutStore.shared
+        let editingText = NSApp.keyWindow?.firstResponder is NSTextView
+        // An open editor answers Esc (cancel) and ⌘↩ (apply) even when the keyboard is elsewhere
+        // in the window, for instance after a click on another row or on the toolbar. Other text
+        // fields (Find) keep their own Esc.
+        if let c = (event.window ?? NSApp.keyWindow)?.windowController as? ComparisonWindowController,
+           c.model.editing != nil || c.model.fullDraft != nil {
+            let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            let responder = (event.window ?? NSApp.keyWindow)?.firstResponder
+            let inOtherText = responder is NSTextView && !(responder is PlainTextEditor.KeyTextView)
+            if event.keyCode == 53, mods.isEmpty, !inOtherText {
+                if c.model.fullDraft != nil { c.model.cancelFullEditing() } else { c.model.cancelEditing() }
+                return true
+            }
+            if event.keyCode == 36, mods == .command, c.model.editing != nil, !inOtherText {
+                c.model.finishEditing(text: c.model.editingText)
+                return true
+            }
+        }
+        // ↑ and ↓ alone move between differences, like ⌘↑ and ⌘↓, while no text has the keyboard.
+        if !editingText, event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+           event.keyCode == 125 || event.keyCode == 126,
+           let c = (event.window ?? NSApp.keyWindow)?.windowController as? ComparisonWindowController,
+           c.model.textComparison != nil, c.model.editing == nil, c.model.fullDraft == nil {
+            if event.keyCode == 125 { c.model.nextChange() } else { c.model.previousChange() }
+            return true
+        }
+        for command in CommandID.allCases {
+            for slot in 0...1 {
+                guard let shortcut = store.shortcut(for: command, slot: slot), shortcut.matches(event) else { continue }
+                // In a text field, plain arrows with ⌘ keep moving the caret.
+                if editingText && shortcut.physicalKey.map({ (123...126).contains($0) }) == true { return false }
+                let item = MainMenu.item(for: command, slot: slot)
+                guard let target = target(for: command.selector, window: event.window, from: item) else { return false }
+                if let item, let validator = target as? NSMenuItemValidation, !validator.validateMenuItem(item) { return false }
+                return NSApp.sendAction(command.selector, to: target, from: item)
+            }
+        }
+        return false
+    }
+
+    /// Who answers an action: the usual responder chain of the key window, or, when the app
+    /// isn't the active one, the chain of the window the key went to.
+    private static func target(for action: Selector, window: NSWindow?, from item: NSMenuItem?) -> AnyObject? {
+        if let t = NSApp.target(forAction: action, to: nil, from: item) as AnyObject? { return t }
+        guard let window else { return nil }
+        var responder: NSResponder? = window.firstResponder
+        while let r = responder {
+            if r.responds(to: action) { return r }
+            responder = r.nextResponder
+        }
+        if let d = window.delegate as? NSObject, d.responds(to: action) { return d }
+        if let c = window.windowController, c.responds(to: action) { return c }
+        if let d = NSApp.delegate as? NSObject, d.responds(to: action) { return d }
+        return nil
+    }
+}

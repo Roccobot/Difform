@@ -1,0 +1,196 @@
+import CryptoKit
+import Foundation
+
+/// The tools Difform offers to AI agents, in one place. The app serves this list (`list_tools`)
+/// and runs the calls (`tool_call`); difform-mcp only relays both, so a new build of the app
+/// shows its tools to an agent session that is already connected.
+public enum ToolCatalog {
+    static func schema(_ properties: [String: [String: Any]], required: [String] = []) -> [String: Any] {
+        ["type": "object", "properties": properties, "required": required, "additionalProperties": false]
+    }
+
+    static let idProp: [String: Any] = ["type": "string", "description": "comparison_id from open_comparison or list_comparisons. Omit for the frontmost window."]
+
+    /// Name, description and input schema of every tool, as MCP's tools/list expects them.
+    public static let tools: [[String: Any]] = [
+    ["name": "open_comparison",
+     "description": "Open two files, two folders or two texts side by side in the Difform window, and return the comparison summary with its comparison_id. Give left_path/right_path for files or folders, or left_text/right_text for text you have in memory.",
+     "inputSchema": schema([
+        "left_path": ["type": "string", "description": "Absolute path of side A (file or folder)."],
+        "right_path": ["type": "string", "description": "Absolute path of side B (file or folder)."],
+        "left_text": ["type": "string", "description": "Text for side A, instead of a path."],
+        "right_text": ["type": "string", "description": "Text for side B, instead of a path."],
+        "left_title": ["type": "string"], "right_title": ["type": "string"],
+        "label": ["type": "string", "description": "Window title."],
+     ])],
+    ["name": "list_comparisons",
+     "description": "List the comparisons open in Difform with their ids and difference counts.",
+     "inputSchema": schema([:])],
+    ["name": "get_differences",
+     "description": "Read the differences of a comparison. format 'structured' (default) lists each difference with its index, kind (change, deletion, insertion), line numbers and text of both sides; 'unified' returns a unified diff; 'summary' only the counts. For folders it lists the files that differ.",
+     "inputSchema": schema([
+        "comparison_id": idProp,
+        "format": ["type": "string", "enum": ["structured", "unified", "summary"]],
+        "context": ["type": "integer", "description": "Context lines for the unified format."],
+        "max_lines_per_side": ["type": "integer"],
+        "filter": ["type": "string", "enum": ["different", "unmatched", "equal", "all_changes"], "description": "Folders only."],
+     ])],
+    ["name": "go_to_difference",
+     "description": "Scroll the window to a difference and select it (the person sees it highlighted, with your status message in the bottom bar).",
+     "inputSchema": schema([
+        "comparison_id": idProp,
+        "index": ["type": "integer", "description": "0-based index from get_differences."],
+        "message": ["type": "string", "description": "Short status shown to the person, e.g. 'checking the new loop'."],
+     ], required: ["index"])],
+    ["name": "go_to_line",
+     "description": "Scroll the window to a line of side A (left) or B (right).",
+     "inputSchema": schema([
+        "comparison_id": idProp,
+        "line": ["type": "integer", "description": "1-based line number."],
+        "side": ["type": "string", "enum": ["left", "right"]],
+     ], required: ["line"])],
+    ["name": "add_note",
+     "description": "Leave a note in the comparison window, shown right under a difference (or at the top when no difference is given). Use it to explain a change, flag a problem or answer the person inside the viewer.",
+     "inputSchema": schema([
+        "comparison_id": idProp,
+        "text": ["type": "string"],
+        "difference_index": ["type": "integer", "description": "Difference the note belongs to."],
+        "side": ["type": "string", "enum": ["left", "right"]],
+        "line": ["type": "integer", "description": "A line instead of a difference index; the note attaches to the difference containing it."],
+     ], required: ["text"])],
+    ["name": "apply_difference",
+     "description": "Resolve one difference in the window: copy_to_left puts B's version into A, copy_to_right puts A's into B, keep_both_left_first / keep_both_right_first put both versions on both sides. The files are not saved: the person reviews and saves with ⌘S, and can undo with ⌘Z. Works only when the person has opened the lock (editing) in the window.",
+     "inputSchema": schema([
+        "comparison_id": idProp,
+        "index": ["type": "integer", "description": "0-based index from get_differences."],
+        "action": ["type": "string", "enum": ["copy_to_left", "copy_to_right", "keep_both_left_first", "keep_both_right_first"]],
+     ], required: ["index", "action"])],
+    ["name": "list_notes", "description": "List the notes in a comparison.", "inputSchema": schema(["comparison_id": idProp])],
+    ["name": "remove_note", "description": "Remove one note.", "inputSchema": schema(["comparison_id": idProp, "note_id": ["type": "string"]], required: ["note_id"])],
+    ["name": "clear_notes", "description": "Remove every note of a comparison.", "inputSchema": schema(["comparison_id": idProp])],
+    ["name": "set_status",
+     "description": "Show a short status message from you in the bottom bar of the window (empty text clears it).",
+     "inputSchema": schema(["comparison_id": idProp, "text": ["type": "string"]], required: ["text"])],
+    ["name": "swap_sides", "description": "Swap sides A and B.", "inputSchema": schema(["comparison_id": idProp])],
+    ["name": "set_options",
+     "description": "Change view options for all windows.",
+     "inputSchema": schema([
+        "ignore_whitespace": ["type": "boolean"],
+        "view_mode": ["type": "string", "enum": ["side_by_side", "unified"]],
+        "minimap": ["type": "string", "enum": ["left", "right", "hidden"]],
+        "collapse_unchanged": ["type": "boolean"],
+        "wrap_lines": ["type": "boolean"],
+        "show_line_numbers": ["type": "boolean"],
+        "show_invisibles": ["type": "boolean"],
+        "line_by_line": ["type": "boolean", "description": "Line-by-line comparison: every changed line is a difference of its own (three changed lines in a row count as three)."],
+     ])],
+    ["name": "set_edit_mode",
+     "description": "Unlock or lock editing in the window: semi_manual lets apply_difference change the texts (the person sees each change and can undo it with ⌘Z); read_only locks them again.",
+     "inputSchema": schema(["comparison_id": idProp, "mode": ["type": "string", "enum": ["read_only", "semi_manual"]]], required: ["mode"])],
+    ["name": "save",
+     "description": "Save the edited sides to their files: both (default), or only left (A) or right (B).",
+     "inputSchema": schema(["comparison_id": idProp, "side": ["type": "string", "enum": ["both", "left", "right"]]])],
+    ["name": "follow_live",
+     "description": "Let the person watch your edits live: on true brings Difform to the front with this comparison and shows 'An agent is at work: don't edit by hand.' in its bottom bar; on false removes it. Call it only after the person said yes (see the server instructions).",
+     "inputSchema": schema(["comparison_id": idProp, "on": ["type": "boolean"]], required: ["on"])],
+    ["name": "agent_mode",
+     "description": "Open (on true) or close the chat panel at the bottom of the Difform window, so the person can give you instructions and read your answers there. message is shown as your first message. Opens an empty window if no comparison is open.",
+     "inputSchema": schema(["comparison_id": idProp, "on": ["type": "boolean"], "message": ["type": "string"],
+                            "position": ["type": "string", "enum": ["bottom", "side"], "description": "Where the panel goes (the person can move it). Default bottom."]], required: ["on"])],
+    ["name": "interactive_agent_mode",
+     "description": "Interactive agent mode: Difform starts its own Claude Code session in the background, connected to a chat panel in its window, so the person talks to an agent right there for as long as the panel is open. It is a NEW session, separate from yours: ask the person first (see the server instructions). context hands over what you know so far; message is the first line shown in the panel.",
+     "inputSchema": schema(["comparison_id": idProp, "on": ["type": "boolean"], "context": ["type": "string"],
+                            "message": ["type": "string"], "position": ["type": "string", "enum": ["bottom", "side"]]], required: ["on"])],
+    ["name": "wait_for_message",
+     "description": "In agent mode: wait (up to timeout_seconds, at most 45) for the person to write in Difform's chat panel and return their messages. Empty messages means nothing yet: call it again. agent_mode false means they closed the panel: stop.",
+     "inputSchema": schema(["comparison_id": idProp, "timeout_seconds": ["type": "number"]])],
+    ["name": "send_message",
+     "description": "In agent mode: show your answer in Difform's chat panel.",
+     "inputSchema": schema(["comparison_id": idProp, "text": ["type": "string"]], required: ["text"])],
+    ["name": "save_comparison",
+     "description": "Save the comparison to a file: format reference (default) writes a .dre with references to the two files (it finds them after a move or rename); format package writes a .difform package with a copy of both files and a history of every change, edited from then on instead of the originals.",
+     "inputSchema": schema(["comparison_id": idProp, "path": ["type": "string", "description": "Absolute path; the extension is added."],
+                            "format": ["type": "string", "enum": ["reference", "package"]]], required: ["path"])],
+    ["name": "open_saved_comparison",
+     "description": "Open a saved comparison (.dif or .difform). For a .dif whose file is gone, it says which, so you can tell the person.",
+     "inputSchema": schema(["path": ["type": "string"]], required: ["path"])],
+    ["name": "export_files",
+     "description": "For a comparison opened from a .difform package: copy its two files to a folder.",
+     "inputSchema": schema(["comparison_id": idProp, "folder": ["type": "string", "description": "Absolute path of the folder."]], required: ["folder"])],
+    ["name": "set_appearance",
+     "description": "Switch Difform's theme at once: light, dark, or system (follow macOS).",
+     "inputSchema": schema(["theme": ["type": "string", "enum": ["light", "dark", "system"]]], required: ["theme"])],
+    ["name": "set_language",
+     "description": "Switch Difform's interface language at once: english, italian, or system (the language of macOS).",
+     "inputSchema": schema(["language": ["type": "string", "enum": ["english", "italian", "system"]]], required: ["language"])],
+    ["name": "show_tour",
+     "description": "Show Difform's short tour (five steps over the window, each lighting one part) in a comparison, from the first step or a given one (1-5); step 0 closes it.",
+     "inputSchema": schema(["comparison_id": idProp, "step": ["type": "integer", "minimum": 0, "maximum": 5]])],
+    ["name": "close_comparison",
+     "description": "Close a comparison window. With unsaved edits it refuses: save first, or pass discard_edits true to drop them.",
+     "inputSchema": schema(["comparison_id": idProp, "discard_edits": ["type": "boolean"]])],
+]
+
+    /// The app method that runs each tool.
+    static let methodForTool: [String: String] = [
+    "open_comparison": "open_comparison", "list_comparisons": "list_comparisons", "get_differences": "get_differences",
+    "go_to_difference": "go_to_difference", "go_to_line": "go_to_line", "add_note": "add_note", "list_notes": "list_notes",
+    "remove_note": "remove_note", "clear_notes": "clear_notes", "set_status": "set_status", "swap_sides": "swap_sides",
+    "set_options": "set_options", "close_comparison": "close_comparison", "apply_difference": "apply_difference",
+    "set_edit_mode": "set_edit_mode", "save": "save", "follow_live": "follow_live",
+    "set_appearance": "set_appearance", "set_language": "set_language", "show_tour": "show_tour",
+    "save_comparison": "save_comparison", "open_saved_comparison": "open_saved_comparison", "export_files": "export_files",
+    "agent_mode": "agent_mode", "interactive_agent_mode": "interactive_agent_mode", "wait_for_message": "wait_for_message", "send_message": "send_message",
+]
+
+    /// What the server tells the agent when it connects: what Difform is, every tool by group,
+    /// and how to work with the person. A test checks that every tool of the list is named here.
+    public static let instructions = """
+    Difform is a diff viewer the person is looking at: everything you do shows in its window.
+
+    Tools:
+    - Saved comparisons: save_comparison (references .dif, or a .difform package with copies and \
+    history), open_saved_comparison, export_files (a package's two files to a folder).
+    - Comparisons: open_comparison (two files, two folders or two texts), list_comparisons, \
+    get_differences (structured, unified or summary), swap_sides, close_comparison.
+    - Moving the view: go_to_difference, go_to_line.
+    - Talking in the window: add_note, list_notes, remove_note, clear_notes (notes under a \
+    difference), set_status (a short line in the bottom bar).
+    - View options: set_options (ignore whitespace, line-by-line comparison, side by side or \
+    unified, minimap, collapsed lines, wrapping, line numbers, invisible characters), \
+    set_appearance (light, dark or system theme), set_language (english, italian or system), \
+    show_tour (the five-step tour of the window, for a person new to Difform).
+    - Changing files: set_edit_mode (read_only or semi_manual), apply_difference (copy one side's \
+    version to the other, or keep both), save (both sides, or only left or right).
+    - Working with the person: follow_live (they watch your edits in Difform), agent_mode (a chat \
+    panel in Difform), wait_for_message and send_message (read and answer in that panel).
+
+    When the person asks you to do something with Difform, first ask them one multiple-choice \
+    question where several answers can be ticked, in their language, offering 'Agent mode' and \
+    'Interactive agent mode (with the integrated chat)'.
+    Agent mode: you take control and show what you do. Call follow_live on true before editing \
+    (Difform comes to the front and asks the person not to edit by hand) and on false when done.
+    Interactive agent mode: Difform starts a new Claude Code session of its own, connected to a chat \
+    panel in its window. Before starting it, tell the person exactly this, in their language (in \
+    Italian, word for word): "La modalità agente interattiva (con la chat integrata), prevede di \
+    avviare una nuova sessione separata da questa. Se va bene, dammi conferma, altrimenti puoi \
+    tenere aperte contemporaneamente questa finestra e quella di Difform e lavorare in modalità \
+    agente normale". Only after they confirm, call interactive_agent_mode on true, passing in \
+    context what you know of their task. If they don't confirm, use agent mode.
+    agent_mode, wait_for_message and send_message are a lighter chat panel tied to this session: \
+    messages reach you as <channel source="difform"> messages when this session was started with \
+    claude --dangerously-load-development-channels server:difform, otherwise only while you loop \
+    on wait_for_message.
+    To change files: set_edit_mode semi_manual, apply_difference for each difference, then save.
+    """
+
+    /// The app method for a tool, or nil when no tool has that name.
+    public static func method(forTool name: String) -> String? { methodForTool[name] }
+
+    /// A fingerprint of the list: it changes exactly when a tool, its description or its
+    /// schema changes, so an agent is told to reload the list only then.
+    public static let revision: String = {
+        let data = (try? JSONSerialization.data(withJSONObject: tools, options: [.sortedKeys])) ?? Data()
+        return SHA256.hash(data: data).prefix(8).map { String(format: "%02x", $0) }.joined()
+    }()
+}

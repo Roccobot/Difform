@@ -1,0 +1,431 @@
+import AppKit
+import DifformCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+@MainActor
+final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+    static let shared = AppController()
+
+    private(set) var controllers: [ComparisonWindowController] = []
+    private var openedSomething = false
+    private var settingsWindow: NSWindow?
+    var screenshotMode = false
+    var agentServer: AgentServer?
+
+    // MARK: Lifecycle
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(handleURLEvent(_:reply:)), forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
+        NSWindow.allowsAutomaticWindowTabbing = true
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        ReferenceComparison.securityScoped = Edition.isAppStore
+        Prefs.shared.applyAppearance()
+        MainMenu.install()
+        KeyRouter.install()
+        if !screenshotMode && !Edition.isAppStore {
+            agentServer = AgentServer()
+            agentServer?.start()
+            claimFileTypes()
+        }
+        DispatchQueue.main.async { [self] in
+            guard !openedSomething && !screenshotMode else { return }
+            // The very first launch opens the two sample files and the short tour.
+            if !UserDefaults.standard.bool(forKey: "firstLaunchDone"), let samples = Self.copySamples() {
+                UserDefaults.standard.set(true, forKey: "firstLaunchDone")
+                let c = openComparison(left: .file(samples.0), right: .file(samples.1))
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { c.model.tourStep = 0 }
+            } else {
+                newComparison(nil)
+            }
+        }
+    }
+
+    /// Copies the sample files out of the app, to a folder of Difform's own where they can be
+    /// edited, and returns them.
+    /// The first time this version runs, makes Difform the app that opens its own files (.dre and
+    /// .difform), so a double click on one opens it here. Asked once: a later choice made in the
+    /// Finder's Get Info is kept.
+    private func claimFileTypes() {
+        guard !UserDefaults.standard.bool(forKey: "fileTypesClaimed") else { return }
+        UserDefaults.standard.set(true, forKey: "fileTypesClaimed")
+        let app = Bundle.main.bundleURL
+        for id in ["com.roccobot.difform.reference", "com.roccobot.difform.package"] {
+            guard let type = UTType(id) else { continue }
+            NSWorkspace.shared.setDefaultApplication(at: app, toOpen: type) { _ in }
+        }
+    }
+
+    static func copySamples() -> (URL, URL)? {
+        guard let source = Bundle.main.resourceURL?.appendingPathComponent("Samples") else { return nil }
+        let folder = AgentAPI.supportDirectory.appendingPathComponent("Samples", isDirectory: true)
+        let fm = FileManager.default
+        try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let names = ["Sample file 1.txt", "Sample file 2.txt"]
+        for name in names where !fm.fileExists(atPath: folder.appendingPathComponent(name).path) {
+            try? fm.copyItem(at: source.appendingPathComponent(name), to: folder.appendingPathComponent(name))
+        }
+        let urls = names.map { folder.appendingPathComponent($0) }
+        return urls.allSatisfy({ fm.fileExists(atPath: $0.path) }) ? (urls[0], urls[1]) : nil
+    }
+
+    /// Help › Show the tour: on the frontmost comparison (the samples when none is open).
+    @objc func showTour(_ sender: Any?) {
+        if let c = controllers.first(where: { $0.window?.isKeyWindow ?? false }) ?? controllers.first, c.model.textComparison != nil {
+            c.model.tourStep = 0
+        } else if let samples = Self.copySamples() {
+            let c = openComparison(left: .file(samples.0), right: .file(samples.1))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { c.model.tourStep = 0 }
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { newComparison(nil) }
+        return true
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// True while quitting, so closing windows doesn't turn them into the start screen.
+    private(set) var isTerminating = false
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let dirty = controllers.filter { $0.model.isDirty }
+        for c in dirty {
+            c.window?.makeKeyAndOrderFront(nil)
+            if let w = c.window, !c.confirmDiscard(w) { return .terminateCancel }
+        }
+        isTerminating = true
+        return .terminateNow
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        agentServer?.stop()
+        for c in controllers { c.model.close() }
+    }
+
+    /// Files dropped on the Dock icon, opened from the Finder or with `open -a Difform a b`.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        openedSomething = true
+        // Saved comparisons open on their own; the other files are paired as before.
+        let saved = urls.filter { $0.isFileURL && (ReferenceComparison.readableExtensions + [PackageComparison.fileExtension]).contains($0.pathExtension.lowercased()) }
+        for url in saved { _ = openSaved(url) }
+        let fileURLs = urls.filter { $0.isFileURL && !saved.contains($0) }
+        let schemeURLs = urls.filter { $0.scheme == "difform" }
+        schemeURLs.forEach(handleSchemeURL)
+        guard !fileURLs.isEmpty else { return }
+        // A window still waiting for its second file takes a single file.
+        if fileURLs.count == 1, let waiting = controllers.last(where: { $0.model.left != nil && $0.model.right == nil }) {
+            waiting.model.accept(urls: fileURLs)
+            waiting.window?.makeKeyAndOrderFront(nil)
+            return
+        }
+        var i = 0
+        while i < fileURLs.count {
+            let a = fileURLs[i]
+            let b = i + 1 < fileURLs.count ? fileURLs[i + 1] : nil
+            openComparison(left: .file(a), right: b.map { .file($0) })
+            i += 2
+        }
+    }
+
+    /// Opens a saved comparison (.dif or .difform). A .dif whose file can't be found asks what to
+    /// do. Returns the window, or nil when nothing was opened.
+    @discardableResult
+    func openSaved(_ url: URL, interactive: Bool = true) -> ComparisonWindowController? {
+        do {
+            if url.pathExtension.lowercased() == PackageComparison.fileExtension {
+                let contents = try PackageComparison.open(url)
+                return openComparison(left: .file(contents.left), right: .file(contents.right), label: url.deletingPathExtension().lastPathComponent)
+            }
+            var sides = try ReferenceComparison.read(url)
+            for isLeft in [true, false] {
+                guard case .missing(let name, _) = isLeft ? sides.left : sides.right else { continue }
+                guard interactive else { throw AgentError(LF("Can't find file %@ (%@).", isLeft ? "A" : "B", name)) }
+                let alert = NSAlert()
+                alert.messageText = LF("Can't find file %@ (%@)", isLeft ? "A" : "B", name)
+                alert.informativeText = L("If it was deleted, you can try to recover it, choose a new file or delete this save.")
+                alert.addButton(withTitle: L("Choose a new file…"))
+                alert.addButton(withTitle: L("Cancel"))
+                alert.addButton(withTitle: L("Delete this save"))
+                switch alert.runModal() {
+                case .alertFirstButtonReturn:
+                    let panel = NSOpenPanel()
+                    panel.message = LF("Choose the new file %@", isLeft ? "A" : "B")
+                    guard panel.runModal() == .OK, let chosen = panel.url else { return nil }
+                    try ReferenceComparison.replace(side: isLeft, with: chosen, in: url)
+                    sides = try ReferenceComparison.read(url)
+                case .alertThirdButtonReturn:
+                    try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+                    ToastCenter.shared.show(LF("%@ moved to the Trash", url.lastPathComponent), symbol: "trash")
+                    return nil
+                default:
+                    return nil
+                }
+            }
+            guard case .found(let a) = sides.left, case .found(let b) = sides.right else { return nil }
+            return openComparison(left: .file(a), right: .file(b), label: url.deletingPathExtension().lastPathComponent)
+        } catch {
+            if interactive {
+                let alert = NSAlert(error: error)
+                alert.runModal()
+            }
+            return nil
+        }
+    }
+
+    @objc func handleURLEvent(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        guard let string = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue, let url = URL(string: string) else { return }
+        openedSomething = true
+        handleSchemeURL(url)
+    }
+
+    /// difform://compare?a=/path&b=/path&label=Text
+    private func handleSchemeURL(_ url: URL) {
+        guard let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return }
+        let a = items.first { $0.name == "a" }?.value
+        let b = items.first { $0.name == "b" }?.value
+        let label = items.first { $0.name == "label" }?.value
+        openComparison(left: a.map { .file(URL(fileURLWithPath: $0)) }, right: b.map { .file(URL(fileURLWithPath: $0)) }, label: label)
+    }
+
+    // MARK: Windows
+
+    @discardableResult
+    func openComparison(left: Source?, right: Source?, label: String? = nil, activate: Bool = true, tabbedWith: NSWindow? = nil) -> ComparisonWindowController {
+        openedSomething = true
+        // Reuse an untouched empty window instead of piling up windows.
+        if let empty = controllers.first(where: { $0.model.left == nil && $0.model.right == nil && $0.model.notes.isEmpty }), tabbedWith == nil {
+            empty.model.label = label
+            empty.model.setSides(left: left, right: right)
+            if activate { empty.window?.makeKeyAndOrderFront(nil); NSApp.activate() }
+            return empty
+        }
+        let model = ComparisonModel(left: left, right: right, label: label)
+        let controller = ComparisonWindowController(model: model)
+        controllers.append(controller)
+        if let host = tabbedWith ?? (Prefs.shared.preferTabs ? NSApp.keyWindow : nil), let window = controller.window, host.tabbingIdentifier == window.tabbingIdentifier {
+            host.addTabbedWindow(window, ordered: .above)
+        } else if let last = controllers.dropLast().last?.window, let window = controller.window {
+            window.setFrameTopLeftPoint(window.cascadeTopLeft(from: NSPoint(x: last.frame.minX, y: last.frame.maxY)))
+        } else {
+            controller.window?.center()
+        }
+        if activate {
+            controller.showWindow(nil)
+            NSApp.activate()
+        } else {
+            controller.window?.orderFrontRegardless()
+        }
+        return controller
+    }
+
+    func windowClosed(_ controller: ComparisonWindowController) {
+        controllers.removeAll { $0 === controller }
+    }
+
+    func controller(id: String?) -> ComparisonWindowController? {
+        if let id { return controllers.first { $0.model.id == id } }
+        if let key = NSApp.keyWindow, let c = controllers.first(where: { $0.window === key }) { return c }
+        return controllers.last
+    }
+
+    // MARK: Menu actions
+
+    /// A new window with one file on side A and side B waiting for the second one.
+    func openInNewWindow(left url: URL) {
+        let model = ComparisonModel(left: .file(url), right: nil)
+        let controller = ComparisonWindowController(model: model)
+        controllers.append(controller)
+        if let last = controllers.dropLast().last?.window, let window = controller.window {
+            window.setFrameTopLeftPoint(window.cascadeTopLeft(from: NSPoint(x: last.frame.minX, y: last.frame.maxY)))
+        }
+        controller.showWindow(nil)
+        NSApp.activate()
+    }
+
+    @objc func newComparison(_ sender: Any?) {
+        let model = ComparisonModel()
+        let controller = ComparisonWindowController(model: model)
+        controllers.append(controller)
+        if let last = controllers.dropLast().last?.window, let window = controller.window {
+            window.setFrameTopLeftPoint(window.cascadeTopLeft(from: NSPoint(x: last.frame.minX, y: last.frame.maxY)))
+        } else {
+            controller.window?.center()
+        }
+        controller.showWindow(nil)
+        NSApp.activate()
+    }
+
+    @objc func openDocument(_ sender: Any?) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.message = L("Choose two files or two folders to compare.")
+        guard panel.runModal() == .OK else { return }
+        application(NSApp, open: panel.urls)
+    }
+
+    private let settingsToolbar = SettingsToolbar()
+
+    private func installSettingsToolbar(in window: NSWindow) {
+        let toolbar = NSToolbar(identifier: "DifformSettingsToolbar")
+        toolbar.delegate = settingsToolbar
+        toolbar.displayMode = .iconOnly
+        toolbar.centeredItemIdentifiers = [SettingsToolbar.tabsID]
+        window.toolbar = toolbar
+    }
+
+    @objc func showSettings(_ sender: Any?) {
+        if settingsWindow == nil {
+            // The page starts below the toolbar: running it under the glass made the bar light up
+            // on hover and flash at every change of tab.
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 560),
+                                  styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+            window.title = L("Settings")
+            window.titleVisibility = .hidden
+            window.toolbarStyle = .unified
+            window.contentViewController = NSHostingController(rootView: SettingsView())
+            installSettingsToolbar(in: window)
+            window.setContentSize(NSSize(width: 720, height: 560))
+            window.isReleasedWhenClosed = false
+            window.center()
+            settingsWindow = window
+        }
+        if screenshotMode {
+            settingsWindow?.orderFrontRegardless()
+        } else {
+            settingsWindow?.makeKeyAndOrderFront(nil)
+            NSApp.activate()
+        }
+    }
+
+    /// For checks: the settings window, when open.
+    var settingsWindowForChecks: NSWindow? { settingsWindow }
+
+    @objc func setSideBySide(_ sender: Any?) { Prefs.shared.viewMode = .blocks }
+    @objc func setUnified(_ sender: Any?) { Prefs.shared.viewMode = .unified }
+    @objc func toggleIgnoreWhitespace(_ sender: Any?) { Prefs.shared.ignoreWhitespace.toggle() }
+    @objc func toggleLineByLine(_ sender: Any?) { Prefs.shared.lineByLine.toggle() }
+    @objc func toggleWrapLines(_ sender: Any?) { Prefs.shared.wrapLines.toggle() }
+    @objc func toggleLineNumbers(_ sender: Any?) { Prefs.shared.showLineNumbers.toggle() }
+    @objc func toggleCollapseUnchanged(_ sender: Any?) { Prefs.shared.collapseUnchanged.toggle() }
+    @objc func toggleInvisibles(_ sender: Any?) { Prefs.shared.showInvisibles.toggle() }
+    @objc func minimapRight(_ sender: Any?) { Prefs.shared.minimapPosition = .right }
+    @objc func minimapLeft(_ sender: Any?) { Prefs.shared.minimapPosition = .left }
+    @objc func minimapHidden(_ sender: Any?) { Prefs.shared.minimapPosition = .hidden }
+    @objc func biggerText(_ sender: Any?) { Prefs.shared.biggerText() }
+    @objc func smallerText(_ sender: Any?) { Prefs.shared.smallerText() }
+    @objc func toggleWrapAround(_ sender: Any?) { Prefs.shared.wrapAround.toggle() }
+
+    /// ⌘T: light, dark, then the system's, with a short confirmation in the window.
+    @objc func cycleTheme(_ sender: Any?) {
+        // Two states. A fixed theme switches to the other one. Following macOS switches to the
+        // theme opposite to the one macOS shows, and the next press goes back to following it
+        // (unless the theme was changed elsewhere in between).
+        let p = Prefs.shared
+        let d = UserDefaults.standard
+        let returnKey = "themeToggleReturnsToSystemFrom"
+        switch p.appearance {
+        case .system:
+            let systemIsDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            p.appearance = systemIsDark ? .light : .dark
+            d.set(p.appearance.rawValue, forKey: returnKey)
+        case .light, .dark:
+            if d.string(forKey: returnKey) == p.appearance.rawValue {
+                p.appearance = .system
+            } else {
+                p.appearance = p.appearance == .light ? .dark : .light
+            }
+            d.removeObject(forKey: returnKey)
+        }
+        let (text, symbol): (String, String)
+        switch p.appearance {
+        case .light: (text, symbol) = (L("Light theme"), "sun.max")
+        case .dark: (text, symbol) = (L("Dark theme"), "moon")
+        case .system: (text, symbol) = (L("macOS theme"), "circle.lefthalf.filled")
+        }
+        ToastCenter.shared.show(text, symbol: symbol)
+    }
+
+    /// ⇧⌘L: English and the language of macOS in turn, with a short confirmation in the new
+    /// language. Any language added later is reached the same way.
+    @objc func switchLanguage(_ sender: Any?) {
+        let p = Prefs.shared
+        p.language = p.language == .en ? .system : .en
+        languageChanged()
+        let text: String
+        if p.language == .en {
+            text = L("Language: English")
+        } else {
+            let code = Localization.code
+            let name = Locale(identifier: code).localizedString(forLanguageCode: code) ?? code
+            text = LF("macOS language (%@)", name)
+        }
+        // After the windows have rebuilt their texts in the new language.
+        DispatchQueue.main.async { ToastCenter.shared.show(text, symbol: "character.bubble") }
+    }
+
+    /// Rebuilds the texts that AppKit keeps (menus, titles, toolbars, settings).
+    func languageChanged() {
+        MainMenu.install()
+        for c in controllers { c.languageChanged() }
+        if let window = settingsWindow {
+            window.title = L("Settings")
+            window.contentViewController = NSHostingController(rootView: SettingsView())
+            installSettingsToolbar(in: window)
+        }
+    }
+
+    @objc func installCommandLineTool(_ sender: Any?) {
+        let result = Integration.installCommandLineTool()
+        let alert = NSAlert()
+        switch result {
+        case .success(let path):
+            alert.messageText = L("The difform command is installed")
+            alert.informativeText = LF("It is in %@. In Terminal, 'difform a.txt b.txt' opens the two files here. Use 'Set up Git' to make Difform the tool of 'git difftool'.", path)
+            alert.addButton(withTitle: L("Set up Git"))
+            alert.addButton(withTitle: L("Done"))
+            if alert.runModal() == .alertFirstButtonReturn { configureGit(nil) }
+        case .failure(let error):
+            alert.messageText = L("The difform command could not be installed")
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
+    }
+
+    @objc func configureGit(_ sender: Any?) {
+        let alert = NSAlert()
+        switch Integration.configureGit() {
+        case .success:
+            alert.messageText = L("Git is set up")
+            alert.informativeText = L("'git difftool' and 'git difftool -d' now open their comparisons in Difform.")
+        case .failure(let error):
+            alert.messageText = L("Git could not be set up")
+            alert.informativeText = error.localizedDescription
+        }
+        alert.runModal()
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        let p = Prefs.shared
+        switch menuItem.action {
+        case #selector(setSideBySide(_:)): menuItem.state = p.viewMode == .blocks ? .on : .off
+        case #selector(setUnified(_:)): menuItem.state = p.viewMode == .unified ? .on : .off
+        case #selector(toggleIgnoreWhitespace(_:)): menuItem.state = p.ignoreWhitespace ? .on : .off
+        case #selector(toggleLineByLine(_:)): menuItem.state = p.lineByLine ? .on : .off
+        case #selector(toggleWrapLines(_:)): menuItem.state = p.wrapLines ? .on : .off
+        case #selector(toggleLineNumbers(_:)): menuItem.state = p.showLineNumbers ? .on : .off
+        case #selector(toggleCollapseUnchanged(_:)): menuItem.state = p.collapseUnchanged ? .on : .off
+        case #selector(toggleInvisibles(_:)): menuItem.state = p.showInvisibles ? .on : .off
+        case #selector(minimapRight(_:)): menuItem.state = p.minimapPosition == .right ? .on : .off
+        case #selector(minimapLeft(_:)): menuItem.state = p.minimapPosition == .left ? .on : .off
+        case #selector(minimapHidden(_:)): menuItem.state = p.minimapPosition == .hidden ? .on : .off
+        case #selector(toggleWrapAround(_:)): menuItem.state = p.wrapAround ? .on : .off
+        default: break
+        }
+        return true
+    }
+}

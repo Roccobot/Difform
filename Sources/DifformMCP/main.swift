@@ -1,0 +1,84 @@
+import DifformCore
+import Foundation
+
+/// `difform-mcp`: a Model Context Protocol server over standard input and output.
+/// It lets an AI agent (Claude Code, Claude Desktop, Cursor...) drive the Difform window. It
+/// keeps no tools of its own: it asks the running app for them and relays every call, so a new
+/// build of the app shows its new tools to a session that is already connected. Only a change
+/// to this helper itself needs the client to reconnect.
+
+setvbuf(stdout, nil, _IOLBF, 0)
+
+/// The running app, reached through AgentAPI.
+final class AppLink: MCPAppLink {
+    func listTools() throws -> (tools: [[String: Any]], revision: String) {
+        let endpoint = try AgentAPI.ensureRunning()
+        let result = try AgentAPI.call("list_tools", endpoint: endpoint, timeout: 15) as? [String: Any] ?? [:]
+        guard let tools = result["tools"] as? [[String: Any]], let revision = result["revision"] as? String else {
+            throw AgentAPI.ClientError.server("This Difform is too old to list its tools: update it.")
+        }
+        return (tools, revision)
+    }
+
+    func runningInstructions() -> String? {
+        guard let endpoint = AgentAPI.readEndpoint(),
+              let result = try? AgentAPI.call("list_tools", endpoint: endpoint, timeout: 2) as? [String: Any] else { return nil }
+        return result["instructions"] as? String
+    }
+
+    func pendingChat() -> [(comparisonID: String, messages: [String])] {
+        guard let endpoint = AgentAPI.readEndpoint(),
+              let items = try? AgentAPI.call("chat_pending", endpoint: endpoint, timeout: 2) as? [[String: Any]] else { return [] }
+        return items.compactMap { item in
+            guard let id = item["comparison_id"] as? String, let messages = item["messages"] as? [String] else { return nil }
+            return (id, messages)
+        }
+    }
+
+    func callTool(_ name: String, arguments: [String: Any], agent: String) throws -> Any {
+        let endpoint = try AgentAPI.ensureRunning()
+        return try AgentAPI.call("tool_call", params: ["name": name, "arguments": arguments], agent: agent, endpoint: endpoint, timeout: 60)
+    }
+
+    /// Cheap enough to ask every few seconds: the endpoint file, and `status` only when the app
+    /// behind it is a new process.
+    private var lastPid: Int32?
+    private var lastRevision: String?
+    func runningRevision() -> String? {
+        guard let endpoint = AgentAPI.readEndpoint() else { lastPid = nil; return nil }
+        if endpoint.pid == lastPid, let lastRevision { return lastRevision }
+        guard let status = try? AgentAPI.call("status", endpoint: endpoint, timeout: 2) as? [String: Any],
+              let revision = status["tools_revision"] as? String else { return nil }
+        lastPid = endpoint.pid
+        lastRevision = revision
+        return revision
+    }
+}
+
+let output = NSLock()
+func send(_ object: [String: Any]) {
+    guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.withoutEscapingSlashes]) else { return }
+    output.lock(); defer { output.unlock() }
+    FileHandle.standardOutput.write(data)
+    FileHandle.standardOutput.write(Data("\n".utf8))
+}
+
+let session = MCPSession(link: AppLink())
+
+// Every second: what the person wrote in Difform's agent-mode chat goes straight into the
+// session. Every 3 seconds: if Difform restarted with a different list of tools, say so.
+Thread.detachNewThread {
+    var tick = 0
+    while true {
+        Thread.sleep(forTimeInterval: 1)
+        tick += 1
+        for notification in session.chatNotifications() { send(notification) }
+        if tick % 3 == 0, let notification = session.checkForChangedTools() { send(notification) }
+    }
+}
+
+while let line = readLine(strippingNewline: true) {
+    guard !line.isEmpty,
+          let message = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { continue }
+    if let answer = session.handle(message) { send(answer) }
+}

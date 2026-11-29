@@ -1,0 +1,599 @@
+import AppKit
+import Combine
+import DifformCore
+import SwiftUI
+
+enum Source: Equatable {
+    case file(URL)
+    case text(String, title: String)
+
+    var title: String {
+        switch self {
+        case .file(let url): return url.lastPathComponent
+        case .text(_, let title): return title
+        }
+    }
+
+    var url: URL? { if case .file(let u) = self { return u } else { return nil } }
+
+    var isDirectory: Bool {
+        guard let url else { return false }
+        var isDir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && isDir.boolValue
+    }
+}
+
+struct AgentNote: Identifiable, Equatable {
+    let id: String
+    var changeIndex: Int?
+    var side: String?
+    var line: Int?
+    var text: String
+    var author: String
+    var date = Date()
+}
+
+struct AgentActivity: Equatable {
+    var author: String
+    var message: String
+    var date = Date()
+}
+
+/// One item in the scrolling list: a diff row, a run of hidden unchanged lines, or an agent note.
+struct DisplayItem: Identifiable, Equatable {
+    enum Kind: Equatable { case row(Int), collapsed(start: Int, count: Int), note(String) }
+    let id: Int
+    let kind: Kind
+}
+
+enum ComparisonState {
+    case empty
+    case loading
+    case text(TextComparison)
+    case folder(FolderComparison)
+    case failed(String)
+}
+
+/// The visible part of the scrolling list, shared with the minimap.
+/// The texts of both sides while they are edited whole.
+struct FullDraft: Equatable {
+    var left: String
+    var right: String
+}
+
+final class ViewportState: ObservableObject {
+    @Published var offset: CGFloat = 0
+    var width: CGFloat = 800
+    @Published var visible: CGFloat = 1
+    @Published var content: CGFloat = 1
+}
+
+@MainActor
+final class ComparisonModel: ObservableObject, Identifiable {
+    let id: String = String(UUID().uuidString.prefix(8)).lowercased()
+    @Published var left: Source?
+    @Published var right: Source?
+    @Published private(set) var state: ComparisonState = .empty
+    @Published var currentChange: Int?
+    @Published var notes: [AgentNote] = []
+    /// The agent's latest status in the bottom bar. It goes away on its own after a while, and
+    /// when the person saves, so an old "save now" never lingers.
+    @Published var agentActivity: AgentActivity? {
+        didSet {
+            guard let shown = agentActivity else { return }
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(ComparisonModel.activitySeconds))
+                if self?.agentActivity == shown { self?.agentActivity = nil }
+            }
+        }
+    }
+    static let activitySeconds: Double = 15
+    /// An agent asked the person to follow its edits live: the bottom bar says so, and asks not to
+    /// edit by hand meanwhile. Ends when the agent says so, or after a few quiet minutes.
+    @Published var agentLive = false
+    /// The short tour shown at the first launch: the step on screen, or nil.
+    @Published var tourStep: Int?
+    /// Agent mode: the chat panel under the comparison.
+    let agentChat = AgentChat()
+    var agentLiveUntil = Date.distantPast
+    func keepAgentLive() {
+        agentLiveUntil = Date().addingTimeInterval(5 * 60)
+        guard !agentLive else { return }
+        agentLive = true
+        Task { @MainActor [weak self] in
+            while let self, self.agentLive {
+                try? await Task.sleep(for: .seconds(20))
+                if Date() > self.agentLiveUntil { self.agentLive = false }
+            }
+        }
+    }
+    @Published var agentFocus: Int?
+    @Published var expandedRuns: Set<Int> = []
+    @Published private(set) var displayItems: [DisplayItem] = []
+    @Published var findText: String = ""
+    @Published var replaceText: String = ""
+    @Published var findRegex = false
+    @Published var findCaseSensitive = false
+    @Published var replaceTarget: ReplaceTarget = .both
+    @Published var findVisible = false
+    @Published var findMatches: [Int] = []      // display item ids
+    @Published var findCurrent: Int?
+    @Published var label: String?
+    /// Sides changed in Difform and not saved yet.
+    @Published var leftDirty = false
+    @Published var rightDirty = false
+    /// The block being edited by hand, if any.
+    @Published var editing: EditTarget?
+    /// The window's undo manager, for edits and merges.
+    weak var undoManager: UndoManager?
+    /// Saving writes the files, which the watchers would report as outside changes.
+    var ignoreWatchersUntil = Date.distantPast
+    var isDirty: Bool { leftDirty || rightDirty }
+    /// Files open read-only; the lock in the toolbar allows editing them.
+    @Published var editMode: EditMode = .locked
+    /// The mode to go back to after an edit opened from the keyboard.
+    var returnMode: EditMode?
+    /// Where the whole-file editors put the caret (line of A, line of B).
+    var fullCaretLines: (Int, Int) = (0, 0)
+    /// The block editor's text as typed, written by Apply in the status bar.
+    var editingText = ""
+    /// The two whole texts while they are edited in full (the third editing mode).
+    @Published var fullDraft: FullDraft?
+    var editingUnlocked: Bool { editMode != .locked }
+    /// Width of the scrolling list; changes only on resize, so the minimap can depend on it.
+    @Published var listWidth: CGFloat = 800
+    private var minimapCache: (key: String, layout: MinimapLayout)?
+
+    /// Display item id to scroll to; the view performs it.
+    let scrollRequests = PassthroughSubject<(Int, UnitPoint), Never>()
+    let viewport = ViewportState()
+    /// Set by the list: scrolls to a position in list coordinates (used by the minimap).
+    var scrollToY: ((CGFloat) -> Void)?
+    var onClose: [() -> Void] = []
+    var changeTick = 0
+
+    private var cancellables: Set<AnyCancellable> = []
+    private var loadTask: Task<Void, Never>?
+    /// Stops the comparison being computed (Cancel under the loading animation).
+    private var loadCancel: CancelFlag?
+    /// How far a folder comparison has got, while it loads.
+    @Published var loadProgress: FolderProgress?
+    private var watchers: [FileWatcher] = []
+    private let prefs = Prefs.shared
+
+    init(left: Source? = nil, right: Source? = nil, label: String? = nil) {
+        self.left = left
+        self.right = right
+        self.label = label
+        prefs.$ignoreWhitespace.dropFirst().sink { [weak self] _ in self?.reloadSoon() }.store(in: &cancellables)
+        prefs.$lineByLine.dropFirst().sink { [weak self] _ in self?.reloadSoon() }.store(in: &cancellables)
+        prefs.$includeHiddenFiles.dropFirst().sink { [weak self] _ in self?.reloadSoon() }.store(in: &cancellables)
+        prefs.$largeFileLimitMB.dropFirst().sink { [weak self] _ in self?.reloadSoon() }.store(in: &cancellables)
+        prefs.$collapseUnchanged.dropFirst().sink { [weak self] _ in DispatchQueue.main.async { self?.rebuildDisplay() } }.store(in: &cancellables)
+        prefs.$contextLines.dropFirst().sink { [weak self] _ in DispatchQueue.main.async { self?.rebuildDisplay() } }.store(in: &cancellables)
+        reload()
+    }
+
+    var textComparison: TextComparison? { if case .text(let t) = state { return t } else { return nil } }
+    var folderComparison: FolderComparison? { if case .folder(let f) = state { return f } else { return nil } }
+    var isLoading: Bool { if case .loading = state { return true } else { return false } }
+
+    var title: String {
+        if let label, !label.isEmpty { return label }
+        switch (left, right) {
+        case (nil, nil): return L("New comparison")
+        case (let a?, nil): return a.title
+        case (nil, let b?): return b.title
+        case (let a?, let b?): return "\(a.title) | \(b.title)"
+        }
+    }
+
+    var subtitle: String {
+        switch state {
+        case .empty: return left == nil && right == nil ? L("Drop two files or folders") : L("Drop the second file or folder")
+        case .loading: return L("Comparing…")
+        case .failed(let message): return message
+        case .text(let t):
+            if t.isIdentical { return t.bytesDiffer ? L("No differences, apart from ignored ones") : L("The texts are identical") }
+            return Self.countsText(additions: t.additions, deletions: t.deletions, changes: t.changes)
+        case .folder(let f):
+            var parts = [LF("%d different", f.summary.different), LF("%d equal", f.summary.equal), LF("%d unmatched", f.summary.unmatched)]
+            if f.summary.ignored > 0 { parts.append(LF("%d ignored", f.summary.ignored)) }
+            return parts.joined(separator: ", ")
+        }
+    }
+
+    static func countsText(additions: Int, deletions: Int, changes: Int) -> String {
+        var parts: [String] = []
+        if additions > 0 { parts.append(additions == 1 ? L("1 addition") : LF("%d additions", additions)) }
+        if deletions > 0 { parts.append(deletions == 1 ? L("1 deletion") : LF("%d deletions", deletions)) }
+        if changes > 0 { parts.append(changes == 1 ? L("1 change") : LF("%d changes", changes)) }
+        return parts.joined(separator: ", ")
+    }
+
+    // MARK: Loading
+
+    func setSides(left: Source?, right: Source?) {
+        self.left = left
+        self.right = right
+        notes.removeAll()
+        currentChange = nil
+        reload()
+    }
+
+    /// Fills the empty side (A first) with dropped files; two files replace both sides.
+    func accept(urls: [URL], preferRight: Bool = false) {
+        guard !urls.isEmpty else { return }
+        if urls.count >= 2 {
+            setSides(left: .file(urls[0]), right: .file(urls[1]))
+        } else if preferRight || (left != nil && right == nil) {
+            setSides(left: left, right: .file(urls[0]))
+        } else {
+            setSides(left: .file(urls[0]), right: right)
+        }
+    }
+
+    private var reloadPending = false
+    func reloadSoon() {
+        guard !reloadPending else { return }
+        reloadPending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            self?.reloadPending = false
+            self?.reload(keepPosition: true)
+        }
+    }
+
+    func reload(keepPosition: Bool = false) {
+        // With unsaved edits the texts in memory are the ones to compare, not the files.
+        if isDirty, let t = textComparison {
+            recompute(left: t.left, right: t.right)
+            return
+        }
+        loadTask?.cancel()
+        loadCancel?.cancel()
+        watchers.removeAll()
+        guard let left, let right else {
+            state = .empty
+            rebuildDisplay()
+            return
+        }
+        if !keepPosition { state = .loading }
+        let options = prefs.diffOptions
+        let folderOptions = prefs.folderOptions
+        for source in [left, right] {
+            if let url = source.url {
+                watchers.append(FileWatcher(url: url) { [weak self] in
+                    // Edits not saved yet win over changes made to the file elsewhere.
+                    guard let self, !self.isDirty, Date() > self.ignoreWatchersUntil else { return }
+                    self.announceOutsideChange(url)
+                    self.reloadSoon()
+                })
+            }
+        }
+        let previousChange = currentChange
+        let cancel = CancelFlag()
+        loadCancel = cancel
+        loadProgress = nil
+        // Progress arrives on the comparison's threads and is shown on the main one.
+        let progress: @Sendable (FolderProgress) -> Void = { [weak self] p in
+            Task { @MainActor in if self?.loadCancel === cancel { self?.loadProgress = p } }
+        }
+        loadTask = Task { [weak self] in
+            let result: ComparisonState = await Task.detached(priority: .userInitiated) {
+                Self.compute(left: left, right: right, options: options, folderOptions: folderOptions, cancel: cancel, progress: progress)
+            }.value
+            guard let self, !Task.isCancelled, !cancel.isCancelled else { return }
+            self.loadProgress = nil
+            self.state = result
+            self.changeTick += 1
+            if let lu = left.url, let ru = right.url {
+                switch result {
+                case .text: RecentPairs.shared.record(left: lu, right: ru, isFolder: false)
+                case .folder: RecentPairs.shared.record(left: lu, right: ru, isFolder: true)
+                default: break
+                }
+            }
+            if let t = result.textComparisonValue {
+                if let p = previousChange, p < t.changeCount { self.currentChange = p } else { self.currentChange = nil }
+                self.notes.removeAll { note in (note.changeIndex ?? 0) >= t.changeCount }
+            }
+            self.rebuildDisplay()
+        }
+    }
+
+    /// Cancel under the loading animation: stops the comparison and goes back to the start.
+    func cancelLoading() {
+        guard isLoading else { return }
+        loadCancel?.cancel()
+        loadTask?.cancel()
+        loadCancel = nil
+        loadProgress = nil
+        resetToStart()
+        ToastCenter.shared.show(L("Comparison cancelled"), symbol: "xmark")
+    }
+
+    nonisolated static func compute(left: Source, right: Source, options: DiffOptions, folderOptions: FolderOptions,
+                                    cancel: CancelFlag = CancelFlag(), progress: (@Sendable (FolderProgress) -> Void)? = nil) -> ComparisonState {
+        if left.isDirectory || right.isDirectory {
+            guard left.isDirectory, right.isDirectory, let lu = left.url, let ru = right.url else {
+                return .failed(L("A folder can only be compared with another folder."))
+            }
+            return .folder(FolderComparison(left: lu, right: ru, options: folderOptions, cancel: cancel, progress: progress))
+        }
+        do {
+            let a = try load(left), b = try load(right)
+            return .text(TextComparison(left: a, right: b, options: options))
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    nonisolated static func load(_ source: Source) throws -> TextDocument {
+        switch source {
+        case .file(let url): return try TextLoader.load(url: url)
+        case .text(let text, let title): return TextDocument(title: title, text: text)
+        }
+    }
+
+    // MARK: Display list
+
+    func rebuildDisplay() {
+        guard let t = textComparison else { displayItems = []; findMatches = []; return }
+        var items: [DisplayItem] = []
+        items.reserveCapacity(t.rows.count + notes.count)
+        let context = max(0, prefs.contextLines)
+        let notesByChange = Dictionary(grouping: notes.filter { $0.changeIndex != nil }, by: { $0.changeIndex! })
+        let generalNotes = notes.filter { $0.changeIndex == nil }
+        for note in generalNotes { items.append(DisplayItem(id: Self.noteID(note.id), kind: .note(note.id))) }
+
+        var i = 0
+        let rows = t.rows
+        while i < rows.count {
+            if rows[i].kind == .equal && prefs.collapseUnchanged {
+                var j = i
+                while j < rows.count && rows[j].kind == .equal { j += 1 }
+                let runLength = j - i
+                let keepBefore = i == 0 ? 0 : context
+                let keepAfter = j == rows.count ? 0 : context
+                if runLength > keepBefore + keepAfter + 1 && !expandedRuns.contains(i) {
+                    for k in i..<(i + keepBefore) { items.append(DisplayItem(id: k, kind: .row(k))) }
+                    let hiddenStart = i + keepBefore
+                    let hiddenCount = runLength - keepBefore - keepAfter
+                    items.append(DisplayItem(id: -1 - i, kind: .collapsed(start: hiddenStart, count: hiddenCount)))
+                    for k in (j - keepAfter)..<j { items.append(DisplayItem(id: k, kind: .row(k))) }
+                    i = j
+                    continue
+                }
+                for k in i..<j { items.append(DisplayItem(id: k, kind: .row(k))) }
+                i = j
+                continue
+            }
+            items.append(DisplayItem(id: i, kind: .row(i)))
+            if let ci = rows[i].changeIndex, let list = notesByChange[ci] {
+                for note in list { items.append(DisplayItem(id: Self.noteID(note.id), kind: .note(note.id))) }
+            }
+            i += 1
+        }
+        displayItems = items
+        updateFind()
+    }
+
+    static func noteID(_ id: String) -> Int { -10_000_000 - abs(id.hashValue % 1_000_000_000) }
+
+    func expandRun(containing start: Int) {
+        guard let t = textComparison else { return }
+        var s = start
+        while s > 0 && t.rows[s - 1].kind == .equal { s -= 1 }
+        expandedRuns.insert(s)
+        rebuildDisplay()
+    }
+
+    func minimapLayout(comparison: TextComparison, metrics: TextMetrics, prefs: Prefs) -> MinimapLayout {
+        let key = "\(changeTick)|\(displayItems.count)|\(notes.count)|\(Int(listWidth))|\(metrics.font.fontName)|\(metrics.font.pointSize)|\(prefs.wrapLines)|\(prefs.viewMode)|\(prefs.showLineNumbers)"
+        if let cache = minimapCache, cache.key == key { return cache.layout }
+        let layout = MinimapLayout.build(items: displayItems, comparison: comparison, notes: notes, metrics: metrics, width: listWidth, prefs: prefs)
+        minimapCache = (key, layout)
+        return layout
+    }
+
+    // MARK: Navigation
+
+    var changeCount: Int { textComparison?.changeCount ?? 0 }
+
+    func rowIndex(ofChange index: Int) -> Int? {
+        guard let t = textComparison, index >= 0, index < t.changeRows.count else { return nil }
+        return t.changeRows[index]
+    }
+
+    func select(change index: Int, scroll: Bool = true) {
+        guard let row = rowIndex(ofChange: index) else { return }
+        currentChange = index
+        if scroll { scrollRequests.send((row, UnitPoint(x: 0, y: 0.25))) }
+    }
+
+    /// The change nearest below the top of the visible area, used when nothing is selected yet.
+    var changeAtViewport: Int? {
+        guard let t = textComparison, !t.changeRows.isEmpty else { return nil }
+        let fraction = viewport.content > 0 ? viewport.offset / max(1, viewport.content) : 0
+        let targetRow = Int(Double(t.rows.count) * Double(fraction))
+        return t.changeRows.firstIndex { $0 >= targetRow }
+    }
+
+    func nextChange() {
+        let count = changeCount
+        guard count > 0 else { NSSound.beep(); return }
+        var next: Int
+        if let c = currentChange { next = c + 1 } else { next = changeAtViewport ?? 0 }
+        if next >= count {
+            guard prefs.wrapAround else { NSSound.beep(); return }
+            next = 0
+        }
+        select(change: next)
+    }
+
+    func previousChange() {
+        let count = changeCount
+        guard count > 0 else { NSSound.beep(); return }
+        var prev: Int
+        if let c = currentChange { prev = c - 1 } else { prev = max(0, (changeAtViewport ?? 0) - 1) }
+        if prev < 0 {
+            guard prefs.wrapAround else { NSSound.beep(); return }
+            prev = count - 1
+        }
+        select(change: prev)
+    }
+
+    func swap() {
+        let a = left
+        left = right
+        right = a
+        (leftDirty, rightDirty) = (rightDirty, leftDirty)
+        if editing != nil { editing = nil }
+        notes = notes.map { note in
+            var n = note
+            if n.side == "left" { n.side = "right" } else if n.side == "right" { n.side = "left" }
+            return n
+        }
+        if isDirty, let t = textComparison {
+            recompute(left: t.right, right: t.left)
+        } else {
+            reload(keepPosition: true)
+        }
+    }
+
+    /// Says which app changed a file. macOS doesn't tell, so it's the app in front at that
+    /// moment (the one being used), or "another app" when Difform itself is in front.
+    private var lastAnnounced: [URL: Date] = [:]
+    func announceOutsideChange(_ url: URL) {
+        if let last = lastAnnounced[url], Date().timeIntervalSince(last) < 1 { return }
+        lastAnnounced[url] = Date()
+        let front = NSWorkspace.shared.frontmostApplication
+        let app = (front?.processIdentifier == getpid() ? nil : front?.localizedName) ?? L("another app")
+        ToastCenter.shared.show(LF("%@ modified by %@", url.lastPathComponent, app), symbol: "arrow.triangle.2.circlepath")
+    }
+
+    /// Compares two texts already in memory (after an edit, a merge or a swap).
+    func recompute(left a: TextDocument, right b: TextDocument, select: Int? = nil) {
+        loadTask?.cancel()
+        let options = prefs.diffOptions
+        let previous = select ?? currentChange
+        loadTask = Task { [weak self] in
+            let t = await Task.detached(priority: .userInitiated) { TextComparison(left: a, right: b, options: options) }.value
+            guard let self, !Task.isCancelled else { return }
+            self.state = .text(t)
+            self.changeTick += 1
+            if let p = previous, t.changeCount > 0 { self.currentChange = min(p, t.changeCount - 1) } else { self.currentChange = nil }
+            self.notes.removeAll { note in (note.changeIndex ?? 0) >= t.changeCount }
+            self.rebuildDisplay()
+            if let c = self.currentChange, select != nil { self.select(change: c) }
+        }
+    }
+
+    /// Scrolls so the given 1-based line of side A (or B) is visible.
+    func goToLine(_ line: Int, rightSide: Bool) {
+        guard let t = textComparison else { return }
+        let target = line - 1
+        guard let rowIndex = t.rows.firstIndex(where: { (rightSide ? $0.right : $0.left).contains(target) || (rightSide ? $0.right : $0.left).lowerBound > target }) else { return }
+        if prefs.collapseUnchanged { expandRun(containing: rowIndex) }
+        scrollRequests.send((rowIndex, UnitPoint(x: 0, y: 0.3)))
+        if let ci = t.rows[rowIndex].changeIndex { currentChange = ci }
+    }
+
+    // MARK: Find
+
+    /// The search as a regular expression (the text is escaped when regex is off), or nil
+    /// while the pattern is incomplete.
+    var findExpression: NSRegularExpression? {
+        guard !findText.isEmpty else { return nil }
+        let pattern = findRegex ? findText : NSRegularExpression.escapedPattern(for: findText)
+        return try? NSRegularExpression(pattern: pattern, options: findCaseSensitive ? [] : [.caseInsensitive])
+    }
+
+    func updateFind() {
+        guard let t = textComparison, let re = findExpression else { findMatches = []; findCurrent = nil; return }
+        var matches: [Int] = []
+        func hit(_ s: String) -> Bool { re.firstMatch(in: s, range: NSRange(location: 0, length: (s as NSString).length)) != nil }
+        for item in displayItems {
+            guard case .row(let r) = item.kind else { continue }
+            let row = t.rows[r]
+            if t.left.lines[row.left].contains(where: hit) || t.right.lines[row.right].contains(where: hit) { matches.append(item.id) }
+        }
+        findMatches = matches
+        if let c = findCurrent, !matches.contains(c) { findCurrent = nil }
+    }
+
+    func findNext(backwards: Bool = false) {
+        updateFind()
+        guard !findMatches.isEmpty else { NSSound.beep(); return }
+        let next: Int
+        if let c = findCurrent, let i = findMatches.firstIndex(of: c) {
+            next = backwards ? (i - 1 + findMatches.count) % findMatches.count : (i + 1) % findMatches.count
+        } else {
+            next = backwards ? findMatches.count - 1 : 0
+        }
+        findCurrent = findMatches[next]
+        scrollRequests.send((findMatches[next], UnitPoint(x: 0, y: 0.3)))
+    }
+
+    // MARK: Agent
+
+    func addNote(_ note: AgentNote) {
+        notes.append(note)
+        rebuildDisplay()
+    }
+
+    func removeNote(_ id: String) {
+        notes.removeAll { $0.id == id }
+        rebuildDisplay()
+    }
+
+    func clearNotes() {
+        notes.removeAll()
+        rebuildDisplay()
+    }
+
+    func close() {
+        loadTask?.cancel()
+        watchers.removeAll()
+        let callbacks = onClose
+        onClose.removeAll()
+        callbacks.forEach { $0() }
+    }
+}
+
+extension ComparisonState {
+    var textComparisonValue: TextComparison? { if case .text(let t) = self { return t } else { return nil } }
+}
+
+/// Watches a file for changes, including editors that save by replacing the file.
+final class FileWatcher {
+    private var source: DispatchSourceFileSystemObject?
+    private let url: URL
+    private let onChange: @MainActor () -> Void
+
+    init(url: URL, onChange: @escaping @MainActor () -> Void) {
+        self.url = url
+        self.onChange = onChange
+        arm()
+    }
+
+    private func arm() {
+        source?.cancel()
+        let fd = open(url.path, O_EVTONLY)
+        guard fd >= 0 else { return }
+        let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .delete, .rename, .extend], queue: .main)
+        src.setEventHandler { [weak self] in
+            guard let self else { return }
+            let events = src.data
+            if events.contains(.delete) || events.contains(.rename) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.arm() }
+            }
+            MainActor.assumeIsolated { self.onChange() }
+        }
+        src.setCancelHandler { close(fd) }
+        src.resume()
+        source = src
+    }
+
+    deinit { source?.cancel() }
+}

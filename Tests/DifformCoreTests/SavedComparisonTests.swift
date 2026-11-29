@@ -1,0 +1,70 @@
+import XCTest
+@testable import DifformCore
+
+final class SavedComparisonTests: XCTestCase {
+    private var dir: URL!
+
+    override func setUpWithError() throws {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("difform-saved-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try "uno\ndue\n".write(to: dir.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)
+        try "uno\nDUE\n".write(to: dir.appendingPathComponent("b.txt"), atomically: true, encoding: .utf8)
+    }
+
+    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: dir) }
+
+    func testReferenceFindsBothFiles() throws {
+        let save = dir.appendingPathComponent("prova.dre")
+        try ReferenceComparison.write(left: dir.appendingPathComponent("a.txt"), right: dir.appendingPathComponent("b.txt"), to: save)
+        let sides = try ReferenceComparison.read(save)
+        XCTAssertEqual(sides.left, .found(dir.appendingPathComponent("a.txt").resolvingSymlinksInPath()).resolved(sides.left))
+        if case .found(let u) = sides.right { XCTAssertEqual(u.lastPathComponent, "b.txt") } else { XCTFail("B not found") }
+    }
+
+    func testReferenceFollowsARenamedFile() throws {
+        let save = dir.appendingPathComponent("prova.dre")
+        try ReferenceComparison.write(left: dir.appendingPathComponent("a.txt"), right: dir.appendingPathComponent("b.txt"), to: save)
+        try FileManager.default.moveItem(at: dir.appendingPathComponent("a.txt"), to: dir.appendingPathComponent("a-rinominato.txt"))
+        if case .found(let u) = try ReferenceComparison.read(save).left {
+            XCTAssertEqual(u.lastPathComponent, "a-rinominato.txt")
+        } else { XCTFail("the bookmark should follow the rename") }
+    }
+
+    func testReferenceReportsADeletedFile() throws {
+        let save = dir.appendingPathComponent("prova.dre")
+        try ReferenceComparison.write(left: dir.appendingPathComponent("a.txt"), right: dir.appendingPathComponent("b.txt"), to: save)
+        try FileManager.default.removeItem(at: dir.appendingPathComponent("a.txt"))
+        guard case .missing(let name, _) = try ReferenceComparison.read(save).left else { return XCTFail("A should be missing") }
+        XCTAssertEqual(name, "a.txt")
+        // Choosing a new file mends the save.
+        try ReferenceComparison.replace(side: true, with: dir.appendingPathComponent("b.txt"), in: save)
+        if case .found = try ReferenceComparison.read(save).left {} else { XCTFail("A should be found again") }
+    }
+
+    func testPackageKeepsCopiesAndHistoryAndNeverTouchesOriginals() throws {
+        let package = dir.appendingPathComponent("prova.difform")
+        try PackageComparison.create(at: package, left: dir.appendingPathComponent("a.txt"), right: dir.appendingPathComponent("b.txt"))
+        let contents = try PackageComparison.open(package)
+        XCTAssertTrue(contents.left.path.hasPrefix(package.path))
+        try "uno\ncambiato\n".write(to: contents.left, atomically: true, encoding: .utf8)
+        XCTAssertEqual(try PackageComparison.recordHistory(package, action: "edit"), 2)
+        XCTAssertEqual(PackageComparison.history(package).count, 2)
+        XCTAssertEqual(try String(contentsOf: dir.appendingPathComponent("a.txt"), encoding: .utf8), "uno\ndue\n", "the original stays as it was")
+        XCTAssertEqual(PackageComparison.package(containing: contents.left)?.standardizedFileURL, package.standardizedFileURL)
+        // Export, twice: the second copy gets a number instead of overwriting.
+        let out = dir.appendingPathComponent("esportati")
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        try PackageComparison.export(package, to: out)
+        let second = try PackageComparison.export(package, to: out)
+        XCTAssertEqual(second.map(\.lastPathComponent), ["a 2.txt", "b 2.txt"])
+        XCTAssertEqual(try String(contentsOf: out.appendingPathComponent("a.txt"), encoding: .utf8), "uno\ncambiato\n")
+    }
+}
+
+private extension ReferenceComparison.Side {
+    /// Compares found files by their resolved path (the temporary folder is reached via a link).
+    func resolved(_ other: ReferenceComparison.Side) -> ReferenceComparison.Side {
+        if case .found(let a) = self, case .found(let b) = other, a.resolvingSymlinksInPath().path == b.resolvingSymlinksInPath().path { return other }
+        return self
+    }
+}

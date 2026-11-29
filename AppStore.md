@@ -1,0 +1,73 @@
+# Difform per il Mac App Store
+
+Guida di manutenzione dell'edizione App Store: che cosa la distingue dall'edizione da scaricare,
+come si costruisce e come si manda ad Apple.
+
+## Che cosa cambia rispetto all'edizione da scaricare
+
+| | Edizione da scaricare | Edizione App Store |
+|---|---|---|
+| Bundle ID | `com.roccobot.difform` | `com.roccobot.macos.difform` |
+| Sandbox di macOS | no | sì (`Resources/AppStore.entitlements`) |
+| Connettore per gli agenti (MCP) e server locale | sì | no |
+| Modalità agente interattiva | sì | no |
+| Comando `difform` per il Terminale e Git | sì | no |
+| Scheda Integrazioni nelle Impostazioni | sì | no |
+| Recenti e salvataggi `.dre` | segnalibri normali | segnalibri con accesso della sandbox |
+
+Il codice è lo stesso: le parti escluse dipendono da `Edition.isAppStore`
+(`Sources/Difform/Edition.swift`), vero quando si compila con `-D APPSTORE`.
+
+### I permessi della sandbox
+
+- `com.apple.security.app-sandbox`: l'app gira nella sandbox, obbligatoria per l'App Store.
+- `com.apple.security.files.user-selected.read-write`: legge e salva i file e le cartelle che la
+  persona apre, trascina o sceglie.
+- `com.apple.security.files.bookmarks.app-scope`: i segnalibri dei recenti e dei salvataggi `.dre`
+  ridanno l'accesso a quei file dopo un riavvio.
+
+Un salvataggio `.dre` aperto su un altro Mac non ha l'accesso ai file: Difform li cerca per
+percorso e, se non può leggerli, chiede di sceglierli di nuovo. Il pacchetto `.difform` contiene le
+copie, quindi funziona ovunque.
+
+## Costruirla
+
+```
+make appstore
+```
+
+Il risultato è `build/AppStore/Difform.app`, firmato senza certificato (firma *ad hoc*) con i
+permessi della sandbox: si apre su questo Mac per provarla, ma non si può mandare ad Apple.
+
+## Mandarla ad Apple
+
+Servono l'iscrizione all'Apple Developer Program (99 dollari l'anno) e Xcode.
+
+1. **Su developer.apple.com** → Certificates, Identifiers & Profiles:
+   - un *App ID* con bundle ID `com.roccobot.macos.difform`;
+   - i certificati *Apple Distribution* (o *3rd Party Mac Developer Application*) e *Mac Installer
+     Distribution*;
+   - un *provisioning profile* di tipo Mac App Store per quell'App ID.
+2. **Su App Store Connect** → App → `+` → nuova app macOS con lo stesso bundle ID, nome, lingua
+   principale e SKU.
+3. **Firmare e impacchettare**, dalla cartella `app`:
+   ```
+   cp ~/Downloads/Difform_AppStore.provisionprofile build/AppStore/Difform.app/Contents/embedded.provisionprofile
+   codesign --force --options runtime --entitlements Resources/AppStore.entitlements \
+     --sign "Apple Distribution: <nome> (<team id>)" build/AppStore/Difform.app
+   productbuild --component build/AppStore/Difform.app /Applications \
+     --sign "3rd Party Mac Developer Installer: <nome> (<team id>)" build/AppStore/Difform.pkg
+   ```
+   Per far accettare l'app, i permessi devono contenere anche `com.apple.application-identifier`
+   e `com.apple.developer.team-identifier` con il team id: si aggiungono a una copia di
+   `AppStore.entitlements` al momento della firma.
+4. **Caricare** `Difform.pkg` con l'app *Transporter* (gratuita sul Mac App Store), poi su App Store
+   Connect compilare la scheda (descrizione, schermate da `Assets/Screenshots`, categoria Strumenti
+   per sviluppatori, privacy: nessun dato raccolto) e mandarla in revisione.
+
+## Prima di ogni invio
+
+- Numero di versione e di build in `Resources/Info.plist` (`CFBundleShortVersionString`,
+  `CFBundleVersion`): ogni invio vuole un numero di build nuovo.
+- `make appstore`, poi una prova: aprire due file, due cartelle, salvare un `.dre` e un `.difform`,
+  chiudere, riaprire dai recenti.

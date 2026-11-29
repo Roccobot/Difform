@@ -1,0 +1,259 @@
+import AppKit
+import Combine
+import SwiftUI
+
+/// The scrolling list of a text comparison: an NSTableView whose visible rows are drawn by
+/// SwiftUI. Only the rows on screen exist, row heights not yet measured are estimated, so
+/// opening, scrolling and jumping stay immediate in texts of hundreds of thousands of lines.
+struct DiffTableView: NSViewRepresentable {
+    let items: [DisplayItem]
+    /// Changes whenever the rows' content or look changes (selection, options, notes).
+    let renderToken: String
+    /// Changes when the list itself changes (new comparison, collapse, notes added).
+    let itemsToken: String
+    let viewport: ViewportState
+    let estimatedRowHeight: CGFloat
+    /// Estimated height of each item before it is measured.
+    let estimate: (Int) -> CGFloat
+    let model: ComparisonModel
+    let makeRow: (DisplayItem) -> AnyView
+    let onWidthChange: (CGFloat) -> Void
+    /// A double click on a row: its index and where across the list it happened (0...1).
+    /// Returns true when it handled the click (an editor opened), so the click goes no further.
+    var onDoubleClick: (Int, CGFloat) -> Bool = { _, _ in false }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let table = NSTableView()
+        table.headerView = nil
+        table.style = .plain
+        table.intercellSpacing = .zero
+        table.gridStyleMask = []
+        table.selectionHighlightStyle = .none
+        table.backgroundColor = .clear
+        table.usesAutomaticRowHeights = false
+        table.rowHeight = estimatedRowHeight
+        table.allowsColumnResizing = false
+        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        table.focusRingType = .none
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("row"))
+        column.resizingMask = .autoresizingMask
+        table.addTableColumn(column)
+
+        let scroll = NSScrollView()
+        scroll.documentView = table
+        scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = false
+        scroll.autohidesScrollers = true
+        scroll.drawsBackground = true
+        scroll.backgroundColor = Theme.nsBackground
+        scroll.contentView.postsBoundsChangedNotifications = true
+
+        let c = context.coordinator
+        c.table = table
+        c.scroll = scroll
+        c.parent = self
+        table.dataSource = c
+        table.delegate = c
+        // Double clicks are caught on the table itself, so selectable text inside a row
+        // can't swallow them (that kept the editor from opening on changed lines).
+        // Double clicks are caught before any view sees them: the selectable text inside a row
+        // would otherwise take them to select a word, and the editor would never open.
+        c.clickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak c] event in
+            guard event.clickCount == 2, let c, let table = c.table, event.window === table.window else { return event }
+            let point = table.convert(event.locationInWindow, from: nil)
+            guard table.visibleRect.contains(point) else { return event }
+            return c.doubleClicked(at: point) ? nil : event
+        }
+        NotificationCenter.default.addObserver(c, selector: #selector(Coordinator.boundsChanged), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
+        NotificationCenter.default.addObserver(c, selector: #selector(Coordinator.frameChanged), name: NSView.frameDidChangeNotification, object: scroll.contentView)
+        c.subscribe()
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        let c = context.coordinator
+        let old = c.parent
+        c.parent = self
+        if old?.itemsToken != itemsToken || old?.items.count != items.count {
+            c.measured.removeAll()
+            c.table?.reloadData()
+            c.report()
+        } else if old?.renderToken != renderToken {
+            if old?.renderToken.split(separator: "|").dropFirst(4) != renderToken.split(separator: "|").dropFirst(4) {
+                // A layout option changed (font, wrapping...): every height must be measured again.
+                c.measured.removeAll()
+                c.table?.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<items.count))
+            }
+            c.reloadVisible()
+        }
+        if old?.model !== model { c.subscribe() }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+        var parent: DiffTableView?
+        weak var table: NSTableView?
+        weak var scroll: NSScrollView?
+        private var subscription: Any?
+        private var lastWidth: CGFloat = 0
+        /// Measured heights by item id, at the current width.
+        var measured: [Int: CGFloat] = [:]
+        private let sizer = NSHostingController(rootView: AnyView(EmptyView()))
+        private var pendingRows = IndexSet()
+
+        func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+            guard let parent, row < parent.items.count else { return 1 }
+            if let h = measured[parent.items[row].id] { return h }
+            return max(1, parent.estimate(row))
+        }
+
+        /// Measures a row at the table's width; a row whose height changes is updated.
+        private func measure(row: Int) {
+            guard let parent, let table, row < parent.items.count else { return }
+            let item = parent.items[row]
+            // The visible width, the one frameChanged tracks: the table's own frame follows it
+            // only at its next layout, and a row measured at the old, narrower width kept a
+            // two-line height after it had become one line.
+            let width = scroll?.contentView.bounds.width ?? table.bounds.width
+            guard width > 150 else { return }
+            sizer.rootView = parent.makeRow(item)
+            let size = sizer.sizeThatFits(in: NSSize(width: width, height: 100_000))
+            let h = max(1, ceil(size.height))
+            let old = measured[item.id] ?? parent.estimate(row)
+            measured[item.id] = h
+            if abs(old - h) > 0.5 {
+                pendingRows.insert(row)
+                if pendingRows.count == 1 {
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, let table = self.table else { return }
+                        let rows = self.pendingRows
+                        self.pendingRows = IndexSet()
+                        NSAnimationContext.beginGrouping()
+                        NSAnimationContext.current.duration = 0
+                        table.noteHeightOfRows(withIndexesChanged: rows)
+                        NSAnimationContext.endGrouping()
+                        self.report()
+                    }
+                }
+            }
+        }
+
+        func subscribe() {
+            guard let model = parent?.model else { return }
+            subscription = model.scrollRequests.sink { [weak self] request in
+                self?.scrollTo(id: request.0, anchor: request.1)
+            }
+            model.scrollToY = { [weak self] y in self?.scroll(toY: y) }
+        }
+
+        func numberOfRows(in tableView: NSTableView) -> Int { parent?.items.count ?? 0 }
+
+        var clickMonitor: Any?
+
+        func doubleClicked(at point: NSPoint) -> Bool {
+            guard let table else { return false }
+            let row = table.row(at: point)
+            guard row >= 0 else { return false }
+            return parent?.onDoubleClick(row, point.x / max(1, table.bounds.width)) ?? false
+        }
+
+        deinit { if let clickMonitor { NSEvent.removeMonitor(clickMonitor) } }
+
+        func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+            guard let parent, row < parent.items.count else { return nil }
+            let id = NSUserInterfaceItemIdentifier("HostingCell")
+            let cell = (tableView.makeView(withIdentifier: id, owner: nil) as? HostingCell) ?? HostingCell(identifier: id)
+            cell.host.rootView = parent.makeRow(parent.items[row])
+            if measured[parent.items[row].id] == nil { measure(row: row) }
+            return cell
+        }
+
+        func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { false }
+
+        func reloadVisible() {
+            guard let table else { return }
+            let range = table.rows(in: table.visibleRect)
+            guard range.length > 0 else { return }
+            for row in range.location..<(range.location + range.length) {
+                if let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? HostingCell, let parent, row < parent.items.count {
+                    cell.host.rootView = parent.makeRow(parent.items[row])
+                    if measured[parent.items[row].id] == nil { measure(row: row) }
+                }
+            }
+        }
+
+        func scrollTo(id: Int, anchor: UnitPoint) {
+            guard let table, let scroll, let parent, let row = parent.items.firstIndex(where: { $0.id == id }) else { return }
+            measure(row: row)
+            table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: row))
+            table.layoutSubtreeIfNeeded()
+            let rect = table.rect(ofRow: row)
+            let visible = scroll.contentView.bounds.height
+            let maxY = max(0, table.bounds.height - visible)
+            let y = min(maxY, max(0, rect.minY - anchor.y * visible))
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.15
+                scroll.contentView.animator().setBoundsOrigin(NSPoint(x: 0, y: y))
+            } completionHandler: {
+                MainActor.assumeIsolated { scroll.reflectScrolledClipView(scroll.contentView) }
+            }
+        }
+
+        @objc func boundsChanged() { report() }
+
+        @objc func frameChanged() {
+            guard let scroll, let table else { return }
+            let width = scroll.contentView.bounds.width
+            if abs(width - lastWidth) > 1 {
+                lastWidth = width
+                parent?.onWidthChange(width)
+                measured.removeAll()
+                table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<(parent?.items.count ?? 0)))
+                reloadVisible()
+            }
+            report()
+        }
+
+        func report() {
+            guard let scroll, let table, let vp = parent?.viewport else { return }
+            let offset = scroll.contentView.bounds.minY
+            let visible = scroll.contentView.bounds.height
+            let rows = table.numberOfRows
+            let content = rows > 0 ? max(table.rect(ofRow: rows - 1).maxY, 1) : 1
+            if abs(vp.offset - offset) > 0.5 { vp.offset = offset }
+            if abs(vp.visible - visible) > 0.5 { vp.visible = visible }
+            if abs(vp.content - content) > 0.5 { vp.content = content }
+        }
+
+        /// Scrolls so the estimated position `y` (in list coordinates) is at the top.
+        func scroll(toY y: CGFloat) {
+            guard let scroll, let table else { return }
+            let maxY = max(0, table.bounds.height - scroll.contentView.bounds.height)
+            scroll.contentView.setBoundsOrigin(NSPoint(x: 0, y: min(maxY, max(0, y))))
+            scroll.reflectScrolledClipView(scroll.contentView)
+        }
+    }
+}
+
+final class HostingCell: NSTableCellView {
+    let host = NSHostingView(rootView: AnyView(EmptyView()))
+
+    init(identifier: NSUserInterfaceItemIdentifier) {
+        super.init(frame: .zero)
+        self.identifier = identifier
+        host.translatesAutoresizingMaskIntoConstraints = false
+        host.sizingOptions = []
+        addSubview(host)
+        NSLayoutConstraint.activate([
+            host.leadingAnchor.constraint(equalTo: leadingAnchor),
+            host.trailingAnchor.constraint(equalTo: trailingAnchor),
+            host.topAnchor.constraint(equalTo: topAnchor),
+            host.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+}
+

@@ -1,0 +1,233 @@
+import AppKit
+import SwiftUI
+
+/// The last pairs compared (files or folders), newest first. A pair is shown only while both
+/// items still exist, with the same name, in the same place, and of the same kind.
+@MainActor
+final class RecentPairs: ObservableObject {
+    static let shared = RecentPairs()
+    private let key = "recentPairs2"
+    private let kept = 12
+    static let shown = 3
+
+    struct Pair: Equatable, Identifiable {
+        var left: String
+        var right: String
+        var isFolder: Bool
+        var date: Date?
+        /// Bookmarks of both sides (security-scoped in the App Store edition).
+        var leftBookmark: Data? = nil
+        var rightBookmark: Data? = nil
+        var id: String { left + "\n" + right }
+        var leftURL: URL { URL(fileURLWithPath: left) }
+        var rightURL: URL { URL(fileURLWithPath: right) }
+        static func == (a: Pair, b: Pair) -> Bool { a.left == b.left && a.right == b.right }
+
+        /// The same two items, in either order.
+        func matches(_ a: URL?, _ b: URL?) -> Bool {
+            guard let a, let b else { return false }
+            let x = a.standardizedFileURL.path, y = b.standardizedFileURL.path
+            return (x == left && y == right) || (x == right && y == left)
+        }
+    }
+
+    @Published private(set) var pairs: [Pair] = []
+
+    private init() {
+        let d = UserDefaults.standard
+        if let stored = d.array(forKey: key) as? [[String: Any]] {
+            pairs = stored.compactMap { e in
+                guard let l = e["left"] as? String, let r = e["right"] as? String else { return nil }
+                var pair = Pair(left: l, right: r, isFolder: e["folder"] as? Bool ?? false,
+                                date: (e["date"] as? Double).map(Date.init(timeIntervalSince1970:)),
+                                leftBookmark: e["leftBookmark"] as? Data, rightBookmark: e["rightBookmark"] as? Data)
+                // In the sandbox a path alone opens nothing: the bookmark gives the access back
+                // (and follows a file that was moved since).
+                for (bookmark, isLeft) in [(pair.leftBookmark, true), (pair.rightBookmark, false)] {
+                    guard let bookmark else { continue }
+                    var stale = false
+                    if let url = try? URL(resolvingBookmarkData: bookmark, options: Edition.resolveOptions, relativeTo: nil, bookmarkDataIsStale: &stale) {
+                        Edition.access(url)
+                        if isLeft { pair.left = url.standardizedFileURL.path } else { pair.right = url.standardizedFileURL.path }
+                    }
+                }
+                return pair
+            }
+        } else if let old = d.array(forKey: "recentPairs") as? [[String]] {
+            pairs = old.compactMap { $0.count == 2 ? Pair(left: $0[0], right: $0[1], isFolder: false, date: nil) : nil }
+        }
+    }
+
+    func record(left: URL, right: URL, isFolder: Bool) {
+        let pair = Pair(left: left.standardizedFileURL.path, right: right.standardizedFileURL.path, isFolder: isFolder, date: Date(),
+                        leftBookmark: try? left.bookmarkData(options: Edition.bookmarkOptions, includingResourceValuesForKeys: nil, relativeTo: nil),
+                        rightBookmark: try? right.bookmarkData(options: Edition.bookmarkOptions, includingResourceValuesForKeys: nil, relativeTo: nil))
+        pairs.removeAll { $0 == pair }
+        pairs.insert(pair, at: 0)
+        if pairs.count > kept { pairs.removeLast(pairs.count - kept) }
+        UserDefaults.standard.set(pairs.map { p -> [String: Any] in
+            var e: [String: Any] = ["left": p.left, "right": p.right, "folder": p.isFolder]
+            if let d = p.date { e["date"] = d.timeIntervalSince1970 }
+            if let b = p.leftBookmark { e["leftBookmark"] = b }
+            if let b = p.rightBookmark { e["rightBookmark"] = b }
+            return e
+        }, forKey: key)
+    }
+
+    var available: [Pair] {
+        let fm = FileManager.default
+        func ok(_ path: String, folder: Bool) -> Bool {
+            var dir: ObjCBool = false
+            return fm.fileExists(atPath: path, isDirectory: &dir) && dir.boolValue == folder
+        }
+        return Array(pairs.filter { ok($0.left, folder: $0.isFolder) && ok($0.right, folder: $0.isFolder) }.prefix(Self.shown))
+    }
+}
+
+/// The recent pairs above the two drop areas: each row opens both items together.
+struct RecentPairsView: View {
+    @ObservedObject var recents = RecentPairs.shared
+    let open: (RecentPairs.Pair) -> Void
+
+    var body: some View {
+        let pairs = recents.available
+        if !pairs.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L("Recent comparisons"))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.secondaryText)
+                    .padding(.leading, 4)
+                ForEach(pairs) { pair in
+                    RecentPairRow(pair: pair) { open(pair) }
+                }
+            }
+            // As wide as the drop areas below.
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// One pair as a list row. The two names take equal halves around the compare arrows, and
+/// the columns at the sides have fixed widths, so the arrows line up on every row.
+struct RecentPairRow: View {
+    let pair: RecentPairs.Pair
+    let action: () -> Void
+    @State private var hovering = false
+    @ObservedObject private var prefs = Prefs.shared
+    private var colors: (fill: Color, hover: Color, edge: Color, ink: Color) {
+        Theme.recentColors(palette: prefs.diffPalette)
+    }
+
+    static let sideColumn: CGFloat = 92
+
+    private var when: String {
+        guard let date = pair.date else { return "" }
+        let f = RelativeDateTimeFormatter()
+        f.locale = Locale(identifier: Localization.code)
+        f.unitsStyle = .full
+        return f.localizedString(for: date, relativeTo: Date())
+    }
+
+    private func folder(_ url: URL) -> String {
+        let parent = url.deletingLastPathComponent()
+        return parent.path == FileManager.default.homeDirectoryForCurrentUser.path ? "~" : parent.lastPathComponent
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 0) {
+                Image(systemName: pair.isFolder ? "folder" : "doc.on.doc")
+                    .font(.system(size: 17))
+                    .foregroundStyle(colors.ink)
+                    .frame(width: Self.sideColumn, alignment: .center)
+                    // The same margin as the date column on the right, so ⇄ sits at the row's center.
+                    .padding(.leading, 10)
+                VStack(spacing: 2) {
+                    HStack(spacing: 0) {
+                        name(pair.leftURL.lastPathComponent).frame(maxWidth: .infinity, alignment: .trailing)
+                        Image(systemName: "arrow.left.arrow.right")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(colors.ink)
+                            .frame(width: 34)
+                            .accessibilityLabel(L("compared with"))
+                        name(pair.rightURL.lastPathComponent).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    HStack(spacing: 0) {
+                        place(folder(pair.leftURL)).frame(maxWidth: .infinity, alignment: .trailing)
+                        Color.clear.frame(width: 34, height: 1)
+                        place(folder(pair.rightURL)).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                HStack(spacing: 6) {
+                    Text(when).font(.system(size: 11)).foregroundStyle(Theme.secondaryText).lineLimit(1)
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.secondaryText)
+                }
+                .frame(width: Self.sideColumn, alignment: .trailing)
+                .padding(.trailing, 10)
+            }
+            .padding(.vertical, 7)
+            // The accent edge runs the full height and follows the card's rounded corners.
+            .background(
+                HStack(spacing: 0) {
+                    colors.edge.frame(width: 3)
+                    hovering ? colors.hover : colors.fill
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .tip(LF("Open %@ and %@", pair.left, pair.right))
+    }
+
+    /// A long name loses its middle, so the end and the extension stay readable.
+    private func name(_ s: String) -> some View {
+        Text(s).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+            .lineLimit(1).truncationMode(.middle).padding(.horizontal, 4)
+    }
+
+    private func place(_ s: String) -> some View {
+        Text(s).font(.system(size: 11)).foregroundStyle(Theme.secondaryText)
+            .lineLimit(1).truncationMode(.middle).padding(.horizontal, 4)
+    }
+}
+
+/// A minimal floppy disk, drawn in one color: saves one side.
+struct DiskShape: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        let s = min(r.width, r.height)
+        let o = CGPoint(x: r.midX - s / 2, y: r.midY - s / 2)
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: o.x + x * s, y: o.y + y * s) }
+        // Body with the top-right corner cut.
+        p.move(to: pt(0.12, 0.08))
+        p.addLine(to: pt(0.72, 0.08))
+        p.addLine(to: pt(0.92, 0.28))
+        p.addLine(to: pt(0.92, 0.92))
+        p.addLine(to: pt(0.08, 0.92))
+        p.addLine(to: pt(0.08, 0.12))
+        p.closeSubpath()
+        // Shutter and label.
+        p.addRect(CGRect(origin: pt(0.28, 0.08), size: CGSize(width: 0.36 * s, height: 0.24 * s)))
+        p.addRect(CGRect(origin: pt(0.24, 0.56), size: CGSize(width: 0.52 * s, height: 0.30 * s)))
+        return p
+    }
+}
+
+struct SaveSideButton: View {
+    let side: Side
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            DiskShape()
+                .stroke(Theme.secondaryText, style: StrokeStyle(lineWidth: 1.1, lineJoin: .round))
+                .frame(width: 12, height: 12)
+                .padding(3)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .tip(side == .left ? L("Save A only") : L("Save B only"))
+    }
+}

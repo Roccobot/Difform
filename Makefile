@@ -1,0 +1,140 @@
+# Builds Difform.app (release, Apple Silicon) with the command line tool and the agent connector.
+#   make          build build/Difform.app
+#   make appstore build the Mac App Store edition (build/AppStore/Difform.app)
+#   make release  sign, notarize and zip the full version (build/Release)
+#   make test     run the engine's tests
+#   make install  copy the app to /Applications
+#   make icon-files  write the app icon as PNG in Assets/Icon (from Assets/Icon/Difform.icon)
+#   make glyph    draw the icon's glyph again (Tools/MakeGlyph.swift)
+#   make doc-icons  draw the .dre and .difform document icons again (Tools/MakeDocIcons.swift)
+#   make clean
+
+APP      := build/Difform.app
+CONTENTS := $(APP)/Contents
+CONFIG   ?= release
+BIN      = $(shell swift build -c $(CONFIG) --arch arm64 --show-bin-path)
+
+.PHONY: all app appstore release test install clean icon icon-files glyph doc-icons
+
+all: app
+
+app: icon
+	swift build -c $(CONFIG) --arch arm64
+	rm -rf "$(APP)"
+	mkdir -p "$(CONTENTS)/MacOS" "$(CONTENTS)/Helpers" "$(CONTENTS)/Resources"
+	cp "$(BIN)/Difform" "$(CONTENTS)/MacOS/Difform"
+	cp "$(BIN)/difform-cli" "$(CONTENTS)/Helpers/difform"
+	cp "$(BIN)/difform-mcp" "$(CONTENTS)/Helpers/difform-mcp"
+	cp Resources/Info.plist "$(CONTENTS)/Info.plist"
+	cp -R Resources/en.lproj Resources/it.lproj Resources/Samples "$(CONTENTS)/Resources/"
+	cp build/AppIcon.icns "$(CONTENTS)/Resources/AppIcon.icns"
+	# The two document icons (.dre and .difform), from the PNGs that make doc-icons draws.
+	for d in dre difform; do \
+		mkdir -p build/$$d.iconset && \
+		for s in 16 32 128 256 512; do \
+			sips -z $$s $$s Assets/Icon/Documents/$$d.png --out build/$$d.iconset/icon_$${s}x$${s}.png >/dev/null; \
+			x=$$((s*2)); sips -z $$x $$x Assets/Icon/Documents/$$d.png --out build/$$d.iconset/icon_$${s}x$${s}@2x.png >/dev/null; \
+		done && iconutil -c icns build/$$d.iconset -o "$(CONTENTS)/Resources/$$d-document.icns"; \
+	done
+	# The layered icon (light, dark, clear and tinted, chosen by macOS) and the accent color
+	# that native controls take (AccentColor), compiled by Xcode's actool into Assets.car; the
+	# flat AppIcon.icns stays as the fallback.
+	if xcrun --find actool >/dev/null 2>&1; then \
+		mkdir -p build/icon-car && \
+		xcrun actool "$(CURDIR)/Assets/Icon/Difform.icon" "$(CURDIR)/Assets/Colors.xcassets" --compile "$(CURDIR)/build/icon-car" \
+			--platform macosx --target-device mac --minimum-deployment-target 26.0 --app-icon Difform --accent-color AccentColor \
+			--output-partial-info-plist "$(CURDIR)/build/icon-car/partial.plist" \
+			--errors --warnings --output-format human-readable-text >/dev/null && \
+		cp build/icon-car/Assets.car "$(CONTENTS)/Resources/Assets.car"; \
+	else echo "actool not found: shipping the flat icon only"; fi
+	printf 'APPL????' > "$(CONTENTS)/PkgInfo"
+	codesign --force --sign - "$(CONTENTS)/Helpers/difform"
+	codesign --force --sign - "$(CONTENTS)/Helpers/difform-mcp"
+	codesign --force --sign - "$(APP)"
+	-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$(APP)"
+	@echo "Built $(APP)"
+
+icon: build/AppIcon.icns
+
+# Icon Composer's own renderer (Xcode), which draws the layered icon as macOS shows it.
+ICTOOL := $(shell xcode-select -p 2>/dev/null)/../Applications/Icon Composer.app/Contents/Executables/ictool
+
+# The flat icon (the fallback) is the layered icon's default look, drawn by Icon Composer; without
+# Xcode, Assets/Icon/Difform-1024.png (the same look, kept in the project) is used.
+build/AppIcon.icns: Assets/Icon/Difform.icon/icon.json Assets/Icon/Difform.icon/Assets/glyph.png
+	mkdir -p build/AppIcon.iconset
+	if [ -x "$(ICTOOL)" ]; then \
+		"$(ICTOOL)" Assets/Icon/Difform.icon --export-image --output-file build/icon-1024.png \
+			--platform macOS --rendition Default --width 1024 --height 1024 --scale 1 >/dev/null; \
+	else cp Assets/Icon/Difform-1024.png build/icon-1024.png; fi
+	# Icon Composer draws the shape edge to edge; macOS icons keep it in the central 824 points.
+	sips -z 824 824 build/icon-1024.png --out build/icon-1024.png >/dev/null
+	sips --padToHeightWidth 1024 1024 build/icon-1024.png --out build/icon-1024.png >/dev/null
+	for s in 16 32 128 256 512; do \
+		sips -z $$s $$s build/icon-1024.png --out build/AppIcon.iconset/icon_$${s}x$${s}.png >/dev/null; \
+		d=$$((s*2)); sips -z $$d $$d build/icon-1024.png --out build/AppIcon.iconset/icon_$${s}x$${s}@2x.png >/dev/null; \
+	done
+	iconutil -c icns build/AppIcon.iconset -o build/AppIcon.icns
+
+# The app icon as PNG files to share, in its default look. The SVGs are the owner's drawings
+# and are never overwritten.
+icon-files: Assets/Icon/Difform.icon/icon.json Assets/Icon/Difform.icon/Assets/glyph.png
+	"$(ICTOOL)" Assets/Icon/Difform.icon --export-image --output-file Assets/Icon/Difform-1024.png \
+		--platform macOS --rendition Default --width 1024 --height 1024 --scale 1 >/dev/null
+	"$(ICTOOL)" Assets/Icon/Difform.icon --export-image --output-file Assets/Icon/Difform-8192.png \
+		--platform macOS --rendition Default --width 1024 --height 1024 --scale 8 >/dev/null
+
+# The document icons of .dre and .difform (Assets/Icon/Documents), drawn with Core Graphics.
+doc-icons:
+	swift Tools/MakeDocIcons.swift Assets/Icon/Documents
+
+# The icon's glyph, drawn with Core Graphics from the shapes and interlace of the owner's
+# Assets/Icon/Difform-app-v3-intreccio.svg (an SVG renderer clipped the shadows).
+glyph:
+	swift Tools/MakeGlyph.swift Assets/Icon/Difform-app-v3-intreccio.svg Assets/Icon/Difform.icon/Assets/glyph.png
+
+# The Mac App Store edition: sandboxed, without the agent connector, the command line tool or
+# Git setup (compiled with -D APPSTORE, in its own build folder), bundle id
+# com.roccobot.macos.difform. Signed ad hoc with its entitlements, to try the sandbox here;
+# AppStore.md says how to sign it and send it to Apple.
+APPSTORE_APP := build/AppStore/Difform.app
+appstore: app
+	swift build -c $(CONFIG) --arch arm64 --scratch-path .build-appstore -Xswiftc -DAPPSTORE --product Difform
+	mkdir -p build/AppStore
+	# Everything but the helpers (the command line tool and the agent connector).
+	rsync -a --delete --delete-excluded --exclude Contents/Helpers "$(APP)/" "$(APPSTORE_APP)/"
+	cp "$$(swift build -c $(CONFIG) --arch arm64 --scratch-path .build-appstore --show-bin-path)/Difform" "$(APPSTORE_APP)/Contents/MacOS/Difform"
+	/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.roccobot.macos.difform" "$(APPSTORE_APP)/Contents/Info.plist"
+	-/usr/libexec/PlistBuddy -c "Add :LSApplicationCategoryType string public.app-category.developer-tools" "$(APPSTORE_APP)/Contents/Info.plist"
+	-/usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" "$(APPSTORE_APP)/Contents/Info.plist"
+	codesign --force --sign - --entitlements Resources/AppStore.entitlements --options runtime "$(APPSTORE_APP)"
+	@echo "Built $(APPSTORE_APP)"
+
+# The full version for the download page: signed with the Developer ID certificate (hardened
+# runtime), notarized by Apple with the notarytool profile difform-notary, stapled and zipped in
+# build/Release. Release.md has the one-time setup and how to publish it on GitHub.
+DEVELOPER_ID ?= Developer ID Application: Rocco Casadei (J6SM3AC6V9)
+NOTARY_PROFILE ?= difform-notary
+VERSION = $(shell /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist)
+release: app
+	mkdir -p build/Release
+	rsync -a --delete "$(APP)/" build/Release/Difform.app/
+	codesign --force --timestamp --options runtime --sign "$(DEVELOPER_ID)" build/Release/Difform.app/Contents/Helpers/difform
+	codesign --force --timestamp --options runtime --sign "$(DEVELOPER_ID)" build/Release/Difform.app/Contents/Helpers/difform-mcp
+	codesign --force --timestamp --options runtime --sign "$(DEVELOPER_ID)" build/Release/Difform.app
+	ditto -c -k --keepParent build/Release/Difform.app build/Release/Difform-$(VERSION).zip
+	xcrun notarytool submit build/Release/Difform-$(VERSION).zip --keychain-profile "$(NOTARY_PROFILE)" --wait
+	xcrun stapler staple build/Release/Difform.app
+	ditto -c -k --keepParent build/Release/Difform.app build/Release/Difform-$(VERSION).zip
+	@echo "Ready: build/Release/Difform-$(VERSION).zip"
+
+test:
+	swift test
+
+install: app
+	rm -rf /Applications/Difform.app
+	cp -R "$(APP)" /Applications/Difform.app
+	-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/Difform.app
+
+clean:
+	rm -rf .build build

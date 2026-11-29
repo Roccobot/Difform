@@ -1,0 +1,230 @@
+import AppKit
+import SwiftUI
+
+/// The app's push button: a filled rounded rectangle with an outline that reads on both themes, text
+/// in the main text color, a step darker (light theme) or lighter (dark theme) under the
+/// pointer and one more step while pressed. Glass alone almost vanishes on a flat background.
+struct AppButtonStyle: ButtonStyle {
+    /// Smaller, for the status bar.
+    var compact = false
+    func makeBody(configuration: Configuration) -> some View {
+        AppButton(configuration: configuration, compact: compact)
+    }
+}
+
+private struct AppButton: View {
+    let configuration: ButtonStyle.Configuration
+    var compact = false
+    @State private var hovering = false
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var enabled
+
+    private var fill: Color {
+        if configuration.isPressed { return Theme.buttonPressed }
+        return hovering && enabled ? Theme.buttonHover : Theme.buttonFill
+    }
+
+    var body: some View {
+        configuration.label
+            .font(.system(size: compact ? 12 : 13, weight: .medium))
+            .foregroundStyle(enabled ? Theme.text : Theme.secondaryText)
+            .padding(.horizontal, compact ? 10 : 12)
+            .padding(.vertical, compact ? 2 : 5)
+            .background {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous).fill(fill)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.buttonStroke, lineWidth: 1)
+                }
+                .shadow(color: .black.opacity(colorScheme == .light ? 0.07 : 0), radius: 1.5, y: 1)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .opacity(enabled ? 1 : 0.6)
+            .onHover { hovering = $0 }
+            .animation(.easeOut(duration: 0.12), value: hovering)
+    }
+}
+
+/// A small icon button with no border that shows a rounded highlight under the pointer.
+struct HoverIconButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HoverIcon(configuration: configuration)
+    }
+}
+
+private struct HoverIcon: View {
+    let configuration: ButtonStyle.Configuration
+    @State private var hovering = false
+    @Environment(\.isEnabled) private var enabled
+
+    var body: some View {
+        configuration.label
+            .foregroundStyle(enabled ? Theme.text : Theme.secondaryText.opacity(0.5))
+            .padding(.horizontal, 5)
+            .padding(.vertical, 3)
+            .background(
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(Color.primary.opacity(configuration.isPressed ? 0.16 : (hovering && enabled ? 0.09 : 0)))
+            )
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+            .animation(.easeOut(duration: 0.12), value: hovering)
+    }
+}
+
+extension ButtonStyle where Self == AppButtonStyle {
+    static var app: AppButtonStyle { AppButtonStyle() }
+}
+
+extension ButtonStyle where Self == HoverIconButtonStyle {
+    static var hoverIcon: HoverIconButtonStyle { HoverIconButtonStyle() }
+}
+
+/// A rounded veil under the pointer, for buttons that keep their own look.
+struct HoverHighlight: ViewModifier {
+    var cornerRadius: CGFloat = 4
+    @State private var hovering = false
+    @Environment(\.isEnabled) private var enabled
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .fill(Color.primary.opacity(hovering && enabled ? 0.10 : 0))
+                    .allowsHitTesting(false)
+            )
+            .onHover { hovering = $0 }
+            .animation(.easeOut(duration: 0.12), value: hovering)
+    }
+}
+
+extension View {
+    func hoverHighlight(cornerRadius: CGFloat = 4) -> some View { modifier(HoverHighlight(cornerRadius: cornerRadius)) }
+}
+
+/// The main button of a choice (Apply): filled with a color, its text white or near black,
+/// whichever reads better on that fill in the current theme (WCAG contrast).
+struct ProminentButtonStyle: ButtonStyle {
+    let tint: Color
+    var compact = false
+    func makeBody(configuration: Configuration) -> some View {
+        ProminentButton(configuration: configuration, tint: tint, compact: compact)
+    }
+}
+
+private struct ProminentButton: View {
+    let configuration: ButtonStyle.Configuration
+    let tint: Color
+    var compact = false
+    @State private var hovering = false
+    @Environment(\.isEnabled) private var enabled
+
+    @Environment(\.self) private var environment
+
+    /// White or near black, whichever contrasts more with the fill as SwiftUI resolves it in
+    /// this view's theme.
+    private var label: Color {
+        // On the accent (#43B59E) the text is always white, by the owner's choice.
+        if tint == Theme.accent { return .white }
+        let c = tint.resolve(in: environment)
+        let y = 0.2126 * Double(c.linearRed) + 0.7152 * Double(c.linearGreen) + 0.0722 * Double(c.linearBlue)
+        let onWhite = 1.05 / (y + 0.05), onDark = (y + 0.05) / (0.0105 + 0.05)   // near black #1A1C1B
+        return onWhite >= onDark ? .white : Color(red: 0.10, green: 0.11, blue: 0.11)
+    }
+
+    var body: some View {
+        configuration.label
+            .font(.system(size: compact ? 12 : 13, weight: .semibold))
+            .foregroundStyle(label)
+            .padding(.horizontal, compact ? 10 : 12)
+            .padding(.vertical, compact ? 2 : 5)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.black.opacity(configuration.isPressed ? 0.18 : (hovering ? 0.09 : 0))))
+            .opacity(enabled ? 1 : 0.5)
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .onHover { hovering = $0 }
+            .animation(.easeOut(duration: 0.12), value: hovering)
+    }
+}
+
+/// Two cards in the "save the changes?" alert, one per side: the badge, the file's name and its
+/// folder, on the palette's recent-comparison colors. A click saves only that side.
+struct SaveOneSideCards: View {
+    let left: URL?
+    let leftTitle: String
+    let right: URL?
+    let rightTitle: String
+    let choose: (Side) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(L("Or save only one side:"))
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.secondaryText)
+            SaveSideCard(letter: "A", url: left, title: leftTitle) { choose(.left) }
+            SaveSideCard(letter: "B", url: right, title: rightTitle) { choose(.right) }
+        }
+        .padding(.vertical, 2)
+        .frame(width: 300, alignment: .leading)
+    }
+}
+
+private struct SaveSideCard: View {
+    let letter: String
+    let url: URL?
+    let title: String
+    let action: () -> Void
+    @State private var hovering = false
+    @ObservedObject private var prefs = Prefs.shared
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var folder: String? {
+        guard let url else { return nil }
+        let parent = url.deletingLastPathComponent()
+        return parent.path == FileManager.default.homeDirectoryForCurrentUser.path ? "~" : parent.lastPathComponent
+    }
+
+    var body: some View {
+        let colors = Theme.recentColors(palette: prefs.diffPalette)
+        Button(action: action) {
+            HStack(spacing: 10) {
+                SideBadge(letter: letter, fontSize: 11, size: 20, cornerRadius: 5, behind: colors.fill)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(LF("Save only %@", letter))
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Theme.secondaryText)
+                    Text(url?.lastPathComponent ?? title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(1).truncationMode(.middle)
+                    if let folder {
+                        HStack(spacing: 3) {
+                            Image(systemName: "folder").font(.system(size: 9))
+                            Text(folder).lineLimit(1).truncationMode(.middle)
+                        }
+                        .font(.system(size: 10))
+                        .foregroundStyle(Theme.secondaryText)
+                    }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "square.and.arrow.down")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(colors.ink)
+            }
+            .padding(.vertical, 7)
+            .padding(.leading, 11)
+            .padding(.trailing, 10)
+            .background(
+                HStack(spacing: 0) {
+                    colors.edge.frame(width: 3)
+                    hovering ? colors.hover : colors.fill
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(url?.path ?? title)
+    }
+}

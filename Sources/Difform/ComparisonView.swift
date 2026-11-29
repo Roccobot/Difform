@@ -1,0 +1,620 @@
+import AppKit
+import DifformCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct ComparisonView: View {
+    @ObservedObject var model: ComparisonModel
+    @ObservedObject var prefs = Prefs.shared
+    let openPair: (URL, URL) -> Void
+
+    @State private var dropTargeted = false
+    @FocusState private var findFocused: Bool
+
+    /// The side chat goes opposite the minimap, or to the left when the minimap is hidden.
+    private var chatOnLeft: Bool { prefs.minimapPosition != .left }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // A rounded bar that floats under the toolbar, shown once a file is known.
+            if model.left != nil || model.right != nil {
+                PathBarSlot(model: model, viewport: model.viewport)
+                    .tourArea(.paths)
+                    .padding(.horizontal, 10)
+                    .padding(.top, 8)
+                    .padding(.bottom, 8)
+            }
+            if model.findVisible { findBar; Divider() }
+            HStack(spacing: 0) {
+                if model.agentChat.isOpen && model.agentChat.atSide && chatOnLeft {
+                    AgentChatPanel(chat: model.agentChat, atSide: true)
+                    Divider()
+                }
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .tourArea(.text)
+                if model.agentChat.isOpen && model.agentChat.atSide && !chatOnLeft {
+                    Divider()
+                    AgentChatPanel(chat: model.agentChat, atSide: true)
+                }
+            }
+            if model.agentChat.isOpen && !model.agentChat.atSide {
+                Divider()
+                AgentChatPanel(chat: model.agentChat)
+            }
+            Divider()
+            BottomBarView(model: model)
+        }
+        .onReceive(model.agentChat.objectWillChange) { _ in model.objectWillChange.send() }
+        .overlayPreferenceValue(TourAnchorKey.self) { anchors in
+            TourOverlay(model: model, anchors: anchors)
+        }
+        .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers, location in
+            loadURLs(providers) { urls in model.accept(urls: urls) }
+            return true
+        }
+        .overlay {
+            if dropTargeted {
+                RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.accent, lineWidth: 3).padding(4).allowsHitTesting(false)
+            }
+        }
+        .foregroundStyle(Theme.text)
+        .tint(Theme.accent)
+        // The page's color runs up under the transparent title bar, so both are one surface.
+        .background(Theme.background.ignoresSafeArea())
+        .id(prefs.languageRevision)
+        // Outside the part rebuilt when the language changes, so the confirmation of that
+        // change stays on screen.
+        .overlay { ToastOverlay() }
+        .frame(minWidth: 640, minHeight: 360)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch model.state {
+        case .empty:
+            EmptyComparisonView(model: model)
+        case .loading:
+            LoadingView(model: model)
+        case .failed(let message):
+            VStack(spacing: 10) {
+                Image(systemName: "exclamationmark.triangle").font(.system(size: 30)).foregroundStyle(Theme.secondaryText)
+                Text(message).multilineTextAlignment(.center)
+                Button(L("Try again")) { model.reload() }.buttonStyle(.app)
+            }
+            .padding(30)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .text(let t):
+            if t.left.lines.isEmpty && t.right.lines.isEmpty {
+                Text(L("Both texts are empty")).foregroundStyle(Theme.secondaryText).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if model.editMode == .free && model.fullDraft != nil {
+                FullFileEditorView(model: model, comparison: t)
+            } else {
+                TextDiffView(model: model, comparison: t)
+            }
+        case .folder(let f):
+            FolderDiffView(model: model, comparison: f, openPair: openPair)
+        }
+    }
+
+    private var findBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Theme.secondaryText)
+            TextField(L("Find in both texts"), text: $model.findText)
+                .textFieldStyle(.roundedBorder)
+                .frame(maxWidth: 260)
+                .focused($findFocused)
+                .onSubmit { model.findNext() }
+                .onChange(of: model.findText) { model.findCurrent = nil; model.updateFind() }
+            Toggle(isOn: $model.findRegex) { Text(".*").font(.system(size: 11, weight: .semibold, design: .monospaced)) }
+                .toggleStyle(.button)
+                .tip(L("Regular expression"))
+                .onChange(of: model.findRegex) { model.updateFind() }
+            Toggle(isOn: $model.findCaseSensitive) { Text("Aa").font(.system(size: 11, weight: .semibold)) }
+                .toggleStyle(.button)
+                .tip(L("Match case"))
+                .onChange(of: model.findCaseSensitive) { model.updateFind() }
+            if model.editingUnlocked {
+                TextField(model.findRegex ? L("Replace ($1 for groups)") : L("Replace"), text: $model.replaceText)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 200)
+                Picker("", selection: $model.replaceTarget) {
+                    ForEach(ReplaceTarget.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .tip(L("Where to replace"))
+                Button(L("Replace all")) { model.replaceAll() }
+                    .disabled(model.findExpression == nil)
+            }
+            Text(model.findText.isEmpty ? "" : (model.findMatches.isEmpty ? L("No results") : LF("%d rows", model.findMatches.count)))
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.secondaryText)
+            Button { model.findNext(backwards: true) } label: { Image(systemName: "chevron.up") }
+                .tip(.findPrevious)
+            Button { model.findNext() } label: { Image(systemName: "chevron.down") }
+                .tip(.findNext)
+            Spacer()
+            Button(L("Done")) { model.findVisible = false; model.findText = ""; model.updateFind() }
+        }
+        .buttonStyle(.app)
+        .controlSize(.small)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .onAppear { findFocused = true }
+    }
+}
+
+func loadURLs(_ providers: [NSItemProvider], completion: @escaping @MainActor ([URL]) -> Void) {
+    let group = DispatchGroup()
+    let box = Box<[Int: URL]>([:])
+    for (i, provider) in providers.enumerated() {
+        group.enter()
+        _ = provider.loadObject(ofClass: URL.self) { url, _ in
+            if let url { DispatchQueue.main.async { box.value[i] = url; group.leave() } } else { group.leave() }
+        }
+    }
+    group.notify(queue: .main) {
+        let urls = box.value.keys.sorted().compactMap { box.value[$0] }
+        MainActor.assumeIsolated { completion(urls) }
+    }
+}
+
+/// The two sides' names under the toolbar, with the swap button between them.
+/// The path bar, told where the minimap is, so its swap button sits on the text's middle line.
+struct PathBarSlot: View {
+    @ObservedObject var model: ComparisonModel
+    @ObservedObject var viewport: ViewportState
+    @ObservedObject var prefs = Prefs.shared
+
+    var body: some View {
+        // The minimap and its divider take 65 points on their side, but only while shown.
+        let shown = model.textComparison != nil && prefs.minimapPosition != .hidden && viewport.content > viewport.visible + 1
+        // A side chat takes its width (and its divider) on the side opposite the minimap.
+        let chat = model.agentChat.isOpen && model.agentChat.atSide ? AgentChat.sideWidth + 1 : 0
+        let chatLeft = prefs.minimapPosition != .left
+        PathBarView(model: model,
+                    leadingInset: (shown && prefs.minimapPosition == .left ? 65 : 0) + (chatLeft ? chat : 0),
+                    trailingInset: (shown && prefs.minimapPosition == .right ? 65 : 0) + (chatLeft ? 0 : chat),
+                    chatHeaderOnLeft: chat > 0 ? chatLeft : nil)
+    }
+}
+
+struct PathBarView: View {
+    @ObservedObject var model: ComparisonModel
+    /// Width the minimap takes on each side of the window, outside the text.
+    var leadingInset: CGFloat = 0
+    var trailingInset: CGFloat = 0
+    /// With the chat at the side, its header sits in the bar above it (left or right side).
+    var chatHeaderOnLeft: Bool? = nil
+    /// The bar's own margin from the window's edges.
+    static let margin: CGFloat = 10
+    static let swapWidth: CGFloat = 22
+    /// Where each side starts, from the left edge of its text column: A over column A, B over
+    /// column B, the same distance in, wherever the minimap is.
+    static let inset: CGFloat = 16
+
+    var body: some View {
+        GeometryReader { geo in
+            // Positions in the bar's coordinates. The text's middle line is half the window
+            // without the minimap, shifted by the minimap when it is on the left.
+            let window = geo.size.width + 2 * Self.margin
+            let columnA = leadingInset - Self.margin
+            let columnBEnd = window - trailingInset - Self.margin
+            let middle = (window - leadingInset - trailingInset) / 2 + leadingInset - Self.margin
+            let aStart = max(0, columnA) + Self.inset
+            HStack(spacing: 0) {
+                Color.clear.frame(width: aStart)
+                side("A", model.left, dirty: model.leftDirty, sideID: .left)
+                    .frame(width: max(0, middle - Self.swapWidth / 2 - aStart - 6))
+                Color.clear.frame(width: 6)
+                swapButton
+                Color.clear.frame(width: Self.inset - Self.swapWidth / 2)
+                side("B", model.right, dirty: model.rightDirty, sideID: .right)
+                    .frame(width: max(0, min(geo.size.width, columnBEnd) - middle - Self.inset - 6))
+                Spacer(minLength: 0)
+            }
+            .frame(height: geo.size.height)
+            .overlay(alignment: chatHeaderOnLeft == true ? .leading : .trailing) {
+                if let onLeft = chatHeaderOnLeft {
+                    HStack(spacing: 0) {
+                        if !onLeft { Divider().padding(.vertical, 7) }
+                        AgentChatHeader(chat: model.agentChat)
+                        if onLeft { Divider().padding(.vertical, 7) }
+                    }
+                    .frame(width: AgentChat.sideWidth + 1 - Self.margin)
+                }
+            }
+        }
+        .frame(height: 34)
+        .background(Theme.barBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private var swapButton: some View {
+        Button { model.swap() } label: {
+            Image(systemName: "arrow.left.arrow.right.circle.fill")
+                .font(.system(size: 16))
+                .foregroundStyle(Theme.secondaryText)
+        }
+        .buttonStyle(.borderless)
+        .hoverHighlight(cornerRadius: 10)
+        .tip(.swapSides)
+        .frame(width: Self.swapWidth)
+        .disabled(model.left == nil || model.right == nil)
+    }
+
+    private func side(_ letter: String, _ source: Source?, dirty: Bool, sideID: Side) -> some View {
+        HStack(spacing: 6) {
+            SideBadge(letter: letter, fontSize: 11, size: 18, cornerRadius: 4, behind: Theme.barBackground)
+            if let source {
+                if let url = source.url {
+                    // Inside a .difform package the folder shown is the package, not its A or B.
+                    let parent = PackageComparison.package(containing: url)?.lastPathComponent ?? url.deletingLastPathComponent().lastPathComponent
+                    if !parent.isEmpty && parent != "/" {
+                        // The folder: a double click opens it in the Finder.
+                        HStack(spacing: 6) {
+                            Image(systemName: "folder.fill").foregroundStyle(Theme.secondaryText).font(.system(size: 11))
+                            Text(parent).foregroundStyle(Theme.secondaryText).lineLimit(1)
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture(count: 2) { NSWorkspace.shared.open(url.deletingLastPathComponent()) }
+                        .contextMenu {
+                            Button(L("Open")) { NSWorkspace.shared.open(url.deletingLastPathComponent()) }
+                        }
+                        .tip(url.deletingLastPathComponent().path)
+                        Image(systemName: "chevron.right").font(.system(size: 9)).foregroundStyle(.tertiary)
+                    }
+                    // The file: a double click opens it in its usual app.
+                    HStack(spacing: 6) {
+                        Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 14, height: 14)
+                        Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { NSWorkspace.shared.open(url) }
+                    .contextMenu {
+                        Button(L("Open")) { NSWorkspace.shared.open(url) }
+                        Button(L("Add to a comparison in a new window")) { AppController.shared.openInNewWindow(left: url) }
+                        Divider()
+                        Button(L("Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                    }
+                    .tip(url.path)
+                    if dirty { SaveSideButton(side: sideID) { model.save(in: NSApp.keyWindow, only: sideID) } }
+                } else {
+                    Image(systemName: "doc.plaintext").foregroundStyle(Theme.secondaryText).font(.system(size: 11))
+                    Text(source.title).lineLimit(1)
+                    if dirty { SaveSideButton(side: sideID) { model.save(in: NSApp.keyWindow, only: sideID) } }
+                }
+            }
+            Spacer(minLength: 0)
+            if let t = model.textComparison {
+                FormatMenu(model: model, side: sideID, doc: sideID == .left ? t.left : t.right)
+            }
+        }
+        .font(.system(size: 12))
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// Two drop areas shown until both sides are known.
+struct EmptyComparisonView: View {
+    @ObservedObject var model: ComparisonModel
+    @ObservedObject private var prefs = Prefs.shared
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        VStack(spacing: 20) {
+            if model.left == nil && model.right == nil {
+                RecentPairsView { pair in
+                    // A pair already open elsewhere is brought forward instead of opened twice.
+                    if let other = AppController.shared.controllers.first(where: { $0.model !== model && pair.matches($0.model.left?.url, $0.model.right?.url) }) {
+                        other.window?.makeKeyAndOrderFront(nil)
+                        ToastCenter.shared.show(L("This pair of files or folders is already open"), symbol: "macwindow.on.rectangle")
+                    } else {
+                        model.setSides(left: .file(pair.leftURL), right: .file(pair.rightURL))
+                    }
+                }
+            }
+            dropZones
+        }
+        .padding(24)
+    }
+
+    /// One card split in two: A on the left, B on the right, the compare sign on the line
+    /// between them. Each half takes the files dropped on it.
+    private var dropZones: some View {
+        let card = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        return ZStack {
+            HStack(spacing: 0) {
+                DropZone(letter: "A", source: model.left) { urls in
+                    if urls.count >= 2 { model.accept(urls: urls) } else if let u = urls.first { model.setSides(left: .file(u), right: model.right) }
+                }
+                Theme.divider.frame(width: 1).padding(.vertical, 28)
+                DropZone(letter: "B", source: model.right) { urls in
+                    if urls.count >= 2 { model.accept(urls: urls) } else if let u = urls.first { model.setSides(left: model.left, right: .file(u)) }
+                }
+            }
+            .background(Theme.surface)
+            .clipShape(card)
+            .overlay(card.strokeBorder(Theme.divider, lineWidth: 1))
+            .shadow(color: .black.opacity(colorScheme == .light ? 0.05 : 0), radius: 8, y: 2)
+            ZStack {
+                Circle().fill(Theme.background)
+                Circle().strokeBorder(Theme.divider, lineWidth: 1)
+                Image(systemName: "arrow.left.arrow.right")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Theme.recentColors(palette: prefs.diffPalette).ink)
+            }
+            .frame(width: 34, height: 34)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+struct DropZone: View {
+    let letter: String
+    let source: Source?
+    let accept: ([URL]) -> Void
+    @State private var targeted = false
+
+    var body: some View {
+        VStack(spacing: 12) {
+            SideBadge(letter: letter, fontSize: 22, size: 40, cornerRadius: 8, behind: Theme.background)
+            if let source {
+                Text(source.title).font(.headline).lineLimit(2).multilineTextAlignment(.center)
+            } else {
+                Text(L("Drop a file or folder here")).font(.headline)
+                Text(L("Or drop two files at once, here or on the Dock icon.")).font(.subheadline).foregroundStyle(Theme.secondaryText).multilineTextAlignment(.center)
+            }
+            Button(L("Choose…")) {
+                let panel = NSOpenPanel()
+                panel.canChooseDirectories = true
+                panel.allowsMultipleSelection = true
+                if panel.runModal() == .OK { accept(panel.urls) }
+            }
+            .buttonStyle(.app)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // The half takes a light accent veil while a file is dragged over it.
+        .background(Theme.accent.opacity(targeted ? 0.12 : 0))
+        .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
+            loadURLs(providers) { accept($0) }
+            return true
+        }
+    }
+}
+
+struct BottomBarView: View {
+    @ObservedObject var model: ComparisonModel
+    @ObservedObject var prefs = Prefs.shared
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if model.textComparison != nil {
+                HStack(spacing: 4) {
+                    toggle("space", .ignoreWhitespace, $prefs.ignoreWhitespace)
+                    toggle("list.bullet.indent", .lineByLine, $prefs.lineByLine)
+                        .tourArea(.lineByLine)
+                    toggle("text.word.spacing", .wrapLines, $prefs.wrapLines)
+                    toggle("list.number", .lineNumbers, $prefs.showLineNumbers)
+                    toggle("rectangle.compress.vertical", .collapseUnchanged, $prefs.collapseUnchanged)
+                    toggle("paragraphsign", .showInvisibles, $prefs.showInvisibles)
+                }
+                .tourArea(.toggles)
+            }
+            if model.agentChat.isOpen {
+                // The agent chat's place, set a little apart from the view toggles.
+                Divider().frame(height: 16).padding(.horizontal, 8)
+                chatPlace(false, "rectangle.bottomthird.inset.filled", L("Chat at the bottom"))
+                // The same filled band as the bottom icon, on the side the chat goes to (unlike the
+                // minimap's sidebar icons).
+                chatPlace(true, prefs.minimapPosition == .left ? "rectangle.trailingthird.inset.filled" : "rectangle.leadingthird.inset.filled", L("Chat at the side"))
+            }
+            Spacer()
+            if model.agentLive {
+                HStack(spacing: 5) {
+                    Image(systemName: "sparkles").foregroundStyle(Theme.accentText)
+                    Text(L("An agent is at work: don't edit by hand.")).lineLimit(1)
+                }
+                .font(.system(size: 11, weight: .medium))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(Theme.agentBackground))
+            } else if let activity = model.agentActivity {
+                HStack(spacing: 5) {
+                    Image(systemName: "sparkles").foregroundStyle(Theme.accentText)
+                    Text("\(activity.author): \(activity.message)").lineLimit(1).truncationMode(.tail)
+                }
+                .font(.system(size: 11))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(Theme.agentBackground))
+                .tip(activity.message)
+            }
+            Spacer()
+            if model.editing != nil || model.fullDraft != nil {
+                editorControls
+            } else if let t = model.textComparison {
+                Text(t.changeCount == 0 ? L("No differences") : (model.currentChange.map { LF("Difference %d of %d", $0 + 1, t.changeCount) } ?? (t.changeCount == 1 ? L("1 difference") : LF("%d differences", t.changeCount))))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.secondaryText)
+                    .monospacedDigit()
+                Button { model.previousChange() } label: { Image(systemName: "chevron.up") }
+                    .buttonStyle(.hoverIcon)
+                    .tip(.previousChange)
+                    .disabled(t.changeCount == 0)
+                Button { model.nextChange() } label: { Image(systemName: "chevron.down") }
+                    .buttonStyle(.hoverIcon)
+                    .tip(.nextChange)
+                    .disabled(t.changeCount == 0)
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 30)
+        .background(Theme.barBackground)
+    }
+
+    /// While an editor is open: the keys, then Cancel and Apply (in the edited block's color).
+    @ViewBuilder
+    private var editorControls: some View {
+        let tint: Color = {
+            if let e = model.editing, let t = model.textComparison, e.rowIndex < t.rows.count, t.rows[e.rowIndex].kind != .equal {
+                return Theme.line(t.rows[e.rowIndex].kind)
+            }
+            return Theme.accent
+        }()
+        HStack(spacing: 8) {
+            Text(L("⌘⏎ to confirm, Esc to cancel."))
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.secondaryText)
+            Button(L("Cancel")) {
+                if model.fullDraft != nil { model.cancelFullEditing() } else { model.cancelEditing() }
+            }
+            .buttonStyle(AppButtonStyle(compact: true))
+            Button(L("Apply")) {
+                if model.fullDraft != nil { model.finishFullEditing() } else { model.finishEditing(text: model.editingText) }
+            }
+            .buttonStyle(ProminentButtonStyle(tint: tint, compact: true))
+        }
+    }
+
+    private func chatPlace(_ side: Bool, _ symbol: String, _ title: String) -> some View {
+        let on = model.agentChat.atSide == side
+        return Button { model.agentChat.atSide = side } label: {
+            Image(systemName: symbol)
+                .frame(width: 22, height: 20)
+                .foregroundStyle(on ? Theme.accentText : Theme.secondaryText)
+                .background(RoundedRectangle(cornerRadius: 4).fill(on ? Theme.accent.opacity(0.2) : .clear))
+        }
+        .buttonStyle(.plain)
+        .hoverHighlight()
+        .tip(title)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func toggle(_ symbol: String, _ command: CommandID, _ binding: Binding<Bool>) -> some View {
+        Button { binding.wrappedValue.toggle() } label: {
+            Image(systemName: symbol)
+                .frame(width: 22, height: 20)
+                .foregroundStyle(binding.wrappedValue ? Theme.accentText : Theme.secondaryText)
+                .background(RoundedRectangle(cornerRadius: 4).fill(binding.wrappedValue ? Theme.accent.opacity(0.2) : .clear))
+        }
+        .buttonStyle(.plain)
+        .hoverHighlight()
+        .tip(command)
+    }
+}
+
+/// The A / B badge. In the light theme the letter takes the color of the surface behind the
+/// badge, so it reads as cut out of the green; in the dark theme it is drawn in the on-accent
+/// color.
+/// A supercircle (superellipse |x|^4 + |y|^4 = 1): between a circle and a square, with no
+/// straight edge meeting a corner.
+struct Supercircle: Shape {
+    var exponent: Double = 4
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let a = rect.width / 2, b = rect.height / 2
+        // Enough points that the corners of large, nearly square shapes stay smooth.
+        let steps = exponent > 6 ? 720 : 160
+        for i in 0...steps {
+            let t = Double(i) / Double(steps) * 2 * .pi
+            let c = cos(t), s = sin(t)
+            let x = a * CGFloat(copysign(pow(abs(c), 2 / exponent), c))
+            let y = b * CGFloat(copysign(pow(abs(s), 2 / exponent), s))
+            let point = CGPoint(x: rect.midX + x, y: rect.midY + y)
+            if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
+        }
+        path.closeSubpath()
+        return path
+    }
+}
+
+struct SideBadge: View {
+    let letter: String
+    let fontSize: CGFloat
+    let size: CGFloat
+    let cornerRadius: CGFloat
+    /// The surface the badge sits on.
+    let behind: Color
+    @Environment(\.colorScheme) private var colorScheme
+    /// The badge takes the color of the palette, like the recent comparisons.
+    @ObservedObject private var prefs = Prefs.shared
+
+    var body: some View {
+        let shift = SideBadge.inkCenterShift(letter, size: fontSize)
+        ZStack {
+            Supercircle().fill(Theme.recentColors(palette: prefs.diffPalette).edge)
+            Text(letter)
+                .font(.system(size: fontSize, weight: .bold))
+                .foregroundStyle(colorScheme == .light ? behind : Theme.background)
+                .offset(x: shift.width, y: shift.height)
+        }
+        .frame(width: size, height: size)
+        .accessibilityElement()
+        .accessibilityLabel(letter)
+    }
+
+    /// Text is centered by its advance width and line height, which leaves a letter's ink a
+    /// little off center (an "A" sits to the right). This returns the shift that puts the
+    /// horizontal center of the drawn glyph on the center of the badge.
+    static func inkCenterShift(_ letter: String, size: CGFloat) -> CGSize {
+        let font = NSFont.systemFont(ofSize: size, weight: .bold)
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: letter, attributes: [.font: font]))
+        var ascent: CGFloat = 0, descent: CGFloat = 0, leading: CGFloat = 0
+        let width = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, &leading))
+        let ink = CTLineGetImageBounds(line, nil)
+        guard !ink.isNull, ink.width > 0 else { return .zero }
+        // Only the horizontal shift: vertically SwiftUI's own centering measured within half a
+        // pixel of the ink's center.
+        _ = (ascent, descent, leading)
+        // Optical correction: the B's stem puts its weight on the left, so centered by its ink
+        // box it reads off to the left. Shifted by 4% of the type size, the B's ink weight sits
+        // on the badge's center (measured: 0.2 px off on the large badge, 0.5 px on the small one).
+        let optical: CGFloat = letter == "B" ? size * 0.04 : 0
+        return CGSize(width: width / 2 - ink.midX + optical, height: 0)
+    }
+}
+
+/// The encoding and line endings of one side, e.g. "UTF-8 · LF": a menu changes them (when
+/// editing is allowed); the file is written that way when saved.
+struct FormatMenu: View {
+    @ObservedObject var model: ComparisonModel
+    let side: Side
+    let doc: TextDocument
+
+    private func endingName(_ e: TextDocument.LineEnding) -> String {
+        switch e {
+        case .lf: return "LF"
+        case .crlf: return "CRLF"
+        case .cr: return "CR"
+        case .mixed: return L("Mixed")
+        case .none: return "LF"
+        }
+    }
+
+    var body: some View {
+        Menu {
+            Section(L("Encoding")) {
+                ForEach(ComparisonModel.encodings, id: \.self) { name in
+                    Toggle(name, isOn: Binding(get: { doc.encodingName == name }, set: { if $0 { model.setFormat(side, encoding: name) } }))
+                }
+            }
+            Section(L("Line endings")) {
+                Toggle(L("LF (macOS, Linux)"), isOn: Binding(get: { doc.lineEnding == .lf || doc.lineEnding == .none }, set: { if $0 { model.setFormat(side, lineEnding: .lf) } }))
+                Toggle(L("CRLF (Windows)"), isOn: Binding(get: { doc.lineEnding == .crlf }, set: { if $0 { model.setFormat(side, lineEnding: .crlf) } }))
+                Toggle(L("CR (classic Mac)"), isOn: Binding(get: { doc.lineEnding == .cr }, set: { if $0 { model.setFormat(side, lineEnding: .cr) } }))
+            }
+        } label: {
+            Text("\(doc.encodingName) · \(endingName(doc.lineEnding))")
+                .font(.system(size: 11).monospacedDigit())
+                .foregroundStyle(Theme.secondaryText)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .tip(L("Encoding and line endings used when saving"))
+    }
+}

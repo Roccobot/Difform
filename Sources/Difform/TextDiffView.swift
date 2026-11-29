@@ -1,0 +1,589 @@
+import AppKit
+import DifformCore
+import SwiftUI
+
+/// Measures used to draw rows and to estimate their heights for the minimap.
+struct TextMetrics: Equatable {
+    var font: NSFont
+    var lineHeight: CGFloat
+    var charWidth: CGFloat
+    var digitsWidth: CGFloat
+    var tabWidth: Int
+
+    @MainActor
+    init(prefs: Prefs, maxLineNumber: Int) {
+        font = prefs.nsFont
+        let lm = NSLayoutManager()
+        lineHeight = ceil(lm.defaultLineHeight(for: font)) + 2
+        let sample = "the quick brown fox jumps over the lazy dog, THE QUICK BROWN FOX 0123456789"
+        charWidth = (sample as NSString).size(withAttributes: [.font: font]).width / CGFloat(sample.count)
+        let digits = max(3, String(maxLineNumber).count)
+        let smallFont = NSFont.monospacedDigitSystemFont(ofSize: max(9, font.pointSize - 2), weight: .regular)
+        digitsWidth = (String(repeating: "8", count: digits) as NSString).size(withAttributes: [.font: smallFont]).width + 12
+        tabWidth = max(1, prefs.tabWidth)
+    }
+}
+
+/// Builds the visible text of a line: tabs expanded, invisibles shown on request, and
+/// the changed words highlighted.
+enum LineRenderer {
+    static func plain(_ line: String, tabWidth: Int) -> String {
+        line.contains("\t") ? line.replacingOccurrences(of: "\t", with: String(repeating: " ", count: tabWidth)) : line
+    }
+
+    static func attributed(_ line: String, highlights: [Range<Int>], color: Color, tabWidth: Int, invisibles: Bool,
+                           syntax: [(range: Range<Int>, kind: SyntaxKind)] = []) -> AttributedString {
+        var out = AttributedString()
+        var offset = 0
+        var hl = highlights.makeIterator()
+        var current = hl.next()
+        var tokens = syntax.makeIterator()
+        var token = tokens.next()
+        var segment = ""
+        var segmentHighlighted = false
+        var segmentKind: SyntaxKind? = nil
+
+        func flush() {
+            guard !segment.isEmpty else { return }
+            var part = AttributedString(segment)
+            if segmentHighlighted { part.backgroundColor = color }
+            if let k = segmentKind {
+                part.foregroundColor = Theme.syntax(k)
+                if k == .heading { part.inlinePresentationIntent = .stronglyEmphasized }
+                if k == .emphasis { part.inlinePresentationIntent = .emphasized }
+            }
+            out += part
+            segment = ""
+        }
+
+        for ch in line {
+            while let r = current, offset >= r.upperBound { current = hl.next() }
+            while let t = token, offset >= t.range.upperBound { token = tokens.next() }
+            let isHighlighted = current.map { $0.contains(offset) } ?? false
+            let kind = token.flatMap { $0.range.contains(offset) ? $0.kind : nil }
+            if isHighlighted != segmentHighlighted || kind != segmentKind {
+                flush(); segmentHighlighted = isHighlighted; segmentKind = kind
+            }
+            if ch == "\t" {
+                segment += invisibles ? "→" + String(repeating: " ", count: max(0, tabWidth - 1)) : String(repeating: " ", count: tabWidth)
+            } else if ch == " " && invisibles {
+                segment += "·"
+            } else {
+                segment.append(ch)
+            }
+            offset += 1
+        }
+        flush()
+        if invisibles {
+            var mark = AttributedString("¬")
+            mark.foregroundColor = Theme.outline
+            out += mark
+        }
+        return out
+    }
+}
+
+/// Shows its content (the minimap) only while the text is taller than the window, so there is
+/// something to scroll. Stable: with the minimap gone the text gets wider and, if anything,
+/// shorter, so it doesn't come back by itself.
+struct OnlyWhenScrolling<Content: View>: View {
+    @ObservedObject var viewport: ViewportState
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if viewport.content > viewport.visible + 1 {
+            content()
+        }
+    }
+}
+
+struct TextDiffView: View {
+    @ObservedObject var model: ComparisonModel
+    @ObservedObject var prefs = Prefs.shared
+    let comparison: TextComparison
+
+    var body: some View {
+        let metrics = TextMetrics(prefs: prefs, maxLineNumber: max(comparison.left.lines.count, comparison.right.lines.count))
+        HStack(spacing: 0) {
+            if prefs.minimapPosition == .left {
+                OnlyWhenScrolling(viewport: model.viewport) { minimap(metrics); Divider() }
+            }
+            scrollArea(metrics)
+            if prefs.minimapPosition == .right {
+                OnlyWhenScrolling(viewport: model.viewport) { Divider(); minimap(metrics) }
+            }
+        }
+    }
+
+    private func minimap(_ metrics: TextMetrics) -> some View {
+        MinimapView(model: model, viewport: model.viewport, comparison: comparison, metrics: metrics) { y in
+            model.scrollToY?(y)
+        }
+        .frame(width: 64)
+    }
+
+    private func scrollArea(_ metrics: TextMetrics) -> some View {
+        let renderToken = "\(Theme.paletteKey)|\(model.currentChange ?? -1)|\(model.agentFocus ?? -1)|\(model.findCurrent ?? -1)|\(prefs.viewMode)|\(prefs.showLineNumbers)|\(prefs.wrapLines)|\(prefs.showInvisibles)|\(metrics.font.fontName)|\(metrics.font.pointSize)|\(prefs.tabWidth)|\(model.editing.map { "\($0.rowIndex)\($0.side)" } ?? "-")|\(model.editMode.rawValue)|\(prefs.syntaxColors)"
+        let itemsToken = "\(model.changeTick)|\(model.displayItems.count)|\(model.notes.map(\.id).joined())|\(model.displayItems.first?.id ?? 0)|\(model.displayItems.last?.id ?? 0)|\(prefs.viewMode)"
+        return DiffTableView(
+            items: model.displayItems,
+            renderToken: renderToken,
+            itemsToken: itemsToken,
+            viewport: model.viewport,
+            estimatedRowHeight: metrics.lineHeight,
+            estimate: { [layout = model.minimapLayout(comparison: comparison, metrics: metrics, prefs: prefs)] row in
+                row < layout.heights.count ? layout.heights[row] : metrics.lineHeight
+            },
+            model: model,
+            makeRow: { item in AnyView(itemView(item, metrics)) },
+            onWidthChange: { width in
+                DispatchQueue.main.async { if abs(model.listWidth - width) > 1 { model.listWidth = width } }
+            },
+            onDoubleClick: { row, fraction in
+                guard model.fullDraft == nil, row < model.displayItems.count,
+                      case .row(let index) = model.displayItems[row].kind else { return false }
+                let r = comparison.rows[index]
+                // A double click on a changed row edits it whatever the mode: read-only switches to
+                // semi-manual editing (with its toast). Unchanged rows keep the double click for
+                // selecting a word. With an editor open on another row, the double click applies
+                // it (the comparison is computed again, so rows move): the next one opens this row.
+                if r.kind == .equal && !model.editingUnlocked { return false }
+                if let open = model.editing {
+                    if open.rowIndex == index { return false }
+                    model.finishEditing(text: model.editingText)
+                    return true
+                }
+                if !model.editingUnlocked { model.setEditMode(.limited) }
+                let side: Side
+                if prefs.viewMode == .blocks {
+                    side = fraction < 0.5 ? .left : .right
+                } else {
+                    side = r.left.isEmpty ? .right : .left
+                }
+                perform(.edit(side), rowIndex: index)
+                return model.editing != nil
+            }
+        )
+    }
+
+    private func perform(_ action: RowAction, rowIndex: Int) {
+        let row = comparison.rows[rowIndex]
+        switch action {
+        case .edit(let side): model.beginEditing(side: side, rowIndex: rowIndex)
+        case .merge(let m): if let ci = row.changeIndex { model.apply(m, change: ci) }
+        case .commit(let text): model.finishEditing(text: text)
+        case .cancel: model.cancelEditing()
+        }
+    }
+
+    @ViewBuilder
+    private func rowMenu(_ row: DiffRow, rowIndex: Int) -> some View {
+        if let ci = row.changeIndex {
+            Button(menuTitle(.copyToLeft)) { model.apply(.copyToLeft, change: ci) }
+            Button(menuTitle(.copyToRight)) { model.apply(.copyToRight, change: ci) }
+            Divider()
+            Button(menuTitle(.keepBothAThenB)) { model.apply(.keepBothAThenB, change: ci) }
+            Button(menuTitle(.keepBothBThenA)) { model.apply(.keepBothBThenA, change: ci) }
+            Divider()
+        }
+        Button(L("Edit A")) { model.beginEditing(side: .left, rowIndex: rowIndex) }
+        Button(L("Edit B")) { model.beginEditing(side: .right, rowIndex: rowIndex) }
+    }
+
+    private func menuTitle(_ command: CommandID) -> String { command.tooltip }
+
+    @ViewBuilder
+    private func itemView(_ item: DisplayItem, _ metrics: TextMetrics) -> some View {
+        switch item.kind {
+        case .row(let index):
+            let row = comparison.rows[index]
+            let selected = row.changeIndex != nil && row.changeIndex == model.currentChange
+            let found = model.findCurrent == item.id
+            Group {
+                if prefs.viewMode == .blocks {
+                    // A block right above or below this one shares a single edge line with it.
+                    let before = index > 0 ? comparison.rows[index - 1] : nil
+                    let after = index + 1 < comparison.rows.count ? comparison.rows[index + 1] : nil
+                    BlocksRowView(row: row, comparison: comparison, metrics: metrics, selected: selected, agentFocus: row.changeIndex != nil && row.changeIndex == model.agentFocus, prefs: RowStyle(prefs),
+                                  blockAbove: before.flatMap { $0.kind == .equal ? nil : ($0.kind, $0.changeIndex != nil && $0.changeIndex == model.currentChange) },
+                                  blockBelow: after.map { $0.kind != .equal } ?? false,
+                                  editingSide: model.editing?.rowIndex == index ? model.editing?.side : nil,
+                                  editable: model.editingUnlocked,
+                                  caretAtStart: model.editing?.caretAtStart ?? false,
+                                  onEditorText: { model.editingText = $0 },
+                                  perform: { action in perform(action, rowIndex: index) })
+                } else {
+                    UnifiedRowView(row: row, comparison: comparison, metrics: metrics, selected: selected, prefs: RowStyle(prefs))
+                }
+            }
+            .overlay(alignment: .leading) {
+                if found { Rectangle().fill(Color.yellow.opacity(0.9)).frame(width: 4) }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if let ci = row.changeIndex { model.select(change: ci, scroll: false) }
+            }
+            .contextMenu { rowMenu(row, rowIndex: index) }
+            .id(item.id)
+        case .collapsed(let start, let count):
+            CollapsedRowView(count: count, metrics: metrics) { model.expandRun(containing: start) }
+                .id(item.id)
+        case .note(let noteID):
+            if let note = model.notes.first(where: { $0.id == noteID }) {
+                AgentNoteView(note: note, metrics: metrics) { model.removeNote(noteID) }
+                    .id(item.id)
+            }
+        }
+    }
+}
+
+/// One aligned row of the side-by-side view: side A, the divider, side B.
+struct BlocksRowView: View {
+    let row: DiffRow
+    let comparison: TextComparison
+    let metrics: TextMetrics
+    let selected: Bool
+    let agentFocus: Bool
+    let prefs: RowStyle
+    /// The block right above this one (its kind, and whether it is selected), if any.
+    var blockAbove: (ChangeKind, Bool)? = nil
+    /// Whether a block follows right below: then that one draws the shared line.
+    var blockBelow = false
+    var editingSide: Side? = nil
+    var editable = false
+    /// The block editor starts with the caret at the beginning (opened from the keyboard).
+    var caretAtStart = false
+    /// The open editor's text as it is typed, for the status bar's Apply.
+    var onEditorText: (String) -> Void = { _ in }
+    var perform: (RowAction) -> Void = { _ in }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            side(.left, lines: comparison.left.lines, range: row.left, highlights: row.leftHighlights)
+            CenterGutter(kind: row.kind, selected: selected, leftEmpty: row.left.isEmpty, rightEmpty: row.right.isEmpty, editable: editable,
+                         firstLineHeight: metrics.lineHeight + 2, perform: perform)
+            side(.right, lines: comparison.right.lines, range: row.right, highlights: row.rightHighlights)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .overlay {
+            // One straight line above and one below the whole block, across A, the middle
+            // column and B, so the edges of a difference read as continuous.
+            // Two blocks that touch share one 1-pixel line, in the color halfway between theirs.
+            if row.kind != .equal {
+                VStack(spacing: 0) {
+                    if let (aboveKind, aboveSelected) = blockAbove {
+                        let opacity = (selected || aboveSelected) ? 1.0 : 0.6
+                        ZStack {
+                            Theme.line(aboveKind)
+                            Theme.line(row.kind).opacity(0.5)
+                        }
+                        .opacity(opacity)
+                        .frame(height: 1)
+                    } else {
+                        Theme.line(row.kind).opacity(selected ? 1 : 0.6).frame(height: 1)
+                    }
+                    Spacer(minLength: 0)
+                    if !blockBelow {
+                        Theme.line(row.kind).opacity(selected ? 1 : 0.6).frame(height: 1)
+                    }
+                }
+                .allowsHitTesting(false)
+            }
+        }
+        .overlay {
+            if agentFocus {
+                RoundedRectangle(cornerRadius: 3).strokeBorder(Theme.agentAccent, lineWidth: 2)
+            }
+        }
+    }
+}
+
+enum Side { case left, right }
+
+/// What a row asks the comparison to do.
+enum RowAction {
+    case edit(Side)
+    case merge(MergeAction)
+    case commit(String)
+    case cancel
+}
+
+extension BlocksRowView {
+    /// A change whose two sides are the same once spaces and tabs are removed: nothing would
+    /// show what changed, so its invisible characters are drawn.
+    static func differsOnlyInSpaces(_ c: TextComparison, _ row: DiffRow) -> Bool {
+        func squeeze(_ lines: ArraySlice<String>) -> String {
+            lines.joined(separator: "\n").filter { $0 != " " && $0 != "\t" && $0 != "\u{00A0}" }
+        }
+        return squeeze(c.left.lines[row.left]) == squeeze(c.right.lines[row.right])
+    }
+
+    /// One side of the row: its lines, or the editor when that side is being edited.
+    /// A double click starts editing.
+    @ViewBuilder
+    func side(_ side: Side, lines: [String], range: Range<Int>, highlights: [[Range<Int>]]) -> some View {
+        if editingSide == side {
+            InlineEditor(initialText: lines[range].joined(separator: "\n"), lineCount: range.count, metrics: metrics,
+                         language: SyntaxLanguage.forFile(side == .left ? comparison.left.title : comparison.right.title),
+                         tint: row.kind == .equal ? Theme.accent : Theme.line(row.kind),
+                         caretAtStart: caretAtStart,
+                         onTextChange: { onEditorText($0) },
+                         commit: { perform(.commit($0)) }, cancel: { perform(.cancel) })
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .background(Theme.background(row.kind, selected: true))
+        } else {
+            SideBlockView(lines: lines, range: range, highlights: highlights, kind: row.kind, side: side, selected: selected, metrics: metrics, prefs: prefs,
+                          spacesOnly: row.kind == .change && BlocksRowView.differsOnlyInSpaces(comparison, row),
+                          language: SyntaxLanguage.forFile(side == .left ? comparison.left.title : comparison.right.title))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+}
+
+/// A copy of the options the rows draw with. Rows get values, not the shared settings
+/// object, so SwiftUI redraws them when an option changes.
+struct RowStyle: Equatable {
+    var viewMode: ViewMode
+    var showLineNumbers: Bool
+    var wrapLines: Bool
+    var showInvisibles: Bool
+    var syntaxColors: Bool
+    /// The highlight palette and intensity: rows redraw when they change.
+    var paletteKey: String
+
+    @MainActor init(_ prefs: Prefs) {
+        paletteKey = "\(prefs.diffPalette)@\(prefs.intensity(for: prefs.diffPalette))"
+        viewMode = prefs.viewMode
+        showLineNumbers = prefs.showLineNumbers
+        wrapLines = prefs.wrapLines
+        showInvisibles = prefs.showInvisibles
+        syntaxColors = prefs.syntaxColors
+    }
+}
+
+/// The column between A and B: it carries each block across, so the eye follows a change
+/// from one side to the other.
+struct CenterGutter: View {
+    let kind: ChangeKind
+    let selected: Bool
+    let leftEmpty: Bool
+    let rightEmpty: Bool
+    var editable = false
+    /// Height of a block's first line, so the arrows sit centered on it.
+    var firstLineHeight: CGFloat = 20
+    var perform: (RowAction) -> Void = { _ in }
+    @State private var hovering = false
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Theme.divider.frame(width: 1).frame(maxWidth: .infinity, maxHeight: .infinity)
+            if kind != .equal {
+                Theme.background(kind, selected: selected)
+                // Copy this difference across with one click (shown on the selected one and on hover).
+                // Side by side so they fit a single line, centered on the block.
+                if editable && (selected || hovering) {
+                    HStack(spacing: 3) {
+                        mergeButton("arrow.left", .copyToLeft, .copyToLeft)
+                        mergeButton("arrow.right", .copyToRight, .copyToRight)
+                    }
+                    .frame(maxHeight: .infinity)
+                }
+            }
+        }
+        .onHover { hovering = $0 }
+        .frame(width: CenterGutter.width)
+        .frame(maxHeight: .infinity)
+    }
+
+    static let width: CGFloat = 52
+
+    private func mergeButton(_ symbol: String, _ action: MergeAction, _ command: CommandID) -> some View {
+        Button { perform(.merge(action)) } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(Theme.mergeGlyph(kind))
+                .frame(width: 21, height: 15)
+                .background(RoundedRectangle(cornerRadius: 4).fill(Theme.mergeFill(kind)))
+        }
+        .buttonStyle(.plain)
+        .tip(command)
+    }
+}
+
+struct SideBlockView: View {
+    let lines: [String]
+    let range: Range<Int>
+    let highlights: [[Range<Int>]]
+    let kind: ChangeKind
+    let side: Side
+    let selected: Bool
+    let metrics: TextMetrics
+    let prefs: RowStyle
+    var spacesOnly = false
+    var language: SyntaxLanguage? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(range.enumerated()), id: \.offset) { (offset, lineIndex) in
+                LineView(text: lines[lineIndex], number: lineIndex + 1,
+                         highlights: offset < highlights.count ? highlights[offset] : [],
+                         kind: kind, selected: selected, metrics: metrics, prefs: prefs, forceInvisibles: spacesOnly, language: language)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(alignment: .leading) {
+            // The line-number column of a block takes a darker tint, or the full accent for
+            // the selected difference.
+            if !range.isEmpty && kind != .equal {
+                Rectangle().fill(selected ? Theme.accent(kind) : Theme.gutter(kind))
+                    .frame(width: (prefs.showLineNumbers ? metrics.digitsWidth : 0) + max(14, metrics.charWidth * 1.6))
+            }
+        }
+        .background(range.isEmpty ? Theme.background(kind, selected: selected).opacity(0.45) : Theme.background(kind, selected: selected))
+    }
+}
+
+struct LineView: View {
+    let text: String
+    let number: Int?
+    let highlights: [Range<Int>]
+    let kind: ChangeKind
+    let selected: Bool
+    let metrics: TextMetrics
+    let prefs: RowStyle
+    var markerOverride: String? = nil
+    var secondNumber: Int? = nil
+    var forceInvisibles = false
+    var language: SyntaxLanguage? = nil
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            if prefs.showLineNumbers {
+                Text(number.map(String.init) ?? "")
+                    .font(.system(size: max(9, metrics.font.pointSize - 2)).monospacedDigit())
+                    .foregroundStyle(selected && kind != .equal ? Color.white : Theme.gutterText)
+                    .frame(width: metrics.digitsWidth, alignment: .trailing)
+                if secondNumber != nil || markerOverride != nil {
+                    Text(secondNumber.map(String.init) ?? "")
+                        .font(.system(size: max(9, metrics.font.pointSize - 2)).monospacedDigit())
+                        .foregroundStyle(Theme.gutterText)
+                        .frame(width: metrics.digitsWidth, alignment: .trailing)
+                }
+            }
+            Text(markerOverride ?? Theme.marker(kind))
+                .font(Font(metrics.font))
+                .tip(Theme.markerMeaning(markerOverride ?? Theme.marker(kind)))
+                .foregroundStyle(selected && kind != .equal ? Color.white : Theme.accent(kind))
+                .frame(width: max(14, metrics.charWidth * 1.6))
+            content
+                .font(Font(metrics.font))
+                .foregroundStyle(Theme.text)
+                .lineLimit(prefs.wrapLines ? nil : 1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .textSelection(.enabled)
+        }
+        .padding(.vertical, 1)
+        .padding(.trailing, 8)
+        .frame(minHeight: metrics.lineHeight, alignment: .topLeading)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        let invisibles = (prefs.showInvisibles && kind != .equal) || forceInvisibles
+        let syntax = prefs.syntaxColors ? (language?.tokens(text) ?? []) : []
+        if highlights.isEmpty && !invisibles && syntax.isEmpty {
+            Text(verbatim: LineRenderer.plain(text, tabWidth: metrics.tabWidth))
+        } else {
+            Text(LineRenderer.attributed(text, highlights: highlights, color: Theme.word(kind, selected: selected), tabWidth: metrics.tabWidth,
+                                         invisibles: invisibles, syntax: syntax))
+        }
+    }
+}
+
+/// The unified view: one column, removed lines first, then added lines.
+struct UnifiedRowView: View {
+    let row: DiffRow
+    let comparison: TextComparison
+    let metrics: TextMetrics
+    let selected: Bool
+    let prefs: RowStyle
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if row.kind == .equal {
+                LineView(text: comparison.left.lines[row.left.lowerBound], number: row.left.lowerBound + 1, highlights: [], kind: .equal, selected: false, metrics: metrics, prefs: prefs, markerOverride: " ", secondNumber: row.right.lowerBound + 1)
+            } else {
+                ForEach(Array(row.left.enumerated()), id: \.offset) { (offset, i) in
+                    LineView(text: comparison.left.lines[i], number: i + 1, highlights: offset < row.leftHighlights.count ? row.leftHighlights[offset] : [], kind: .deletion, selected: selected, metrics: metrics, prefs: prefs, markerOverride: "−", secondNumber: nil)
+                        .background(Theme.background(.deletion, selected: selected))
+                }
+                ForEach(Array(row.right.enumerated()), id: \.offset) { (offset, j) in
+                    LineView(text: comparison.right.lines[j], number: nil, highlights: offset < row.rightHighlights.count ? row.rightHighlights[offset] : [], kind: .insertion, selected: selected, metrics: metrics, prefs: prefs, markerOverride: "+", secondNumber: j + 1)
+                        .background(Theme.background(.insertion, selected: selected))
+                }
+            }
+        }
+        .overlay(alignment: .leading) {
+            if selected { Rectangle().fill(Theme.accent(row.kind)).frame(width: 4) }
+        }
+    }
+}
+
+struct CollapsedRowView: View {
+    let count: Int
+    let metrics: TextMetrics
+    let expand: () -> Void
+
+    var body: some View {
+        Button(action: expand) {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.up.and.down")
+                Text(count == 1 ? L("1 unchanged line") : LF("%d unchanged lines", count))
+            }
+            .font(.system(size: max(10, metrics.font.pointSize - 2)))
+            .foregroundStyle(Theme.secondaryText)
+            .frame(maxWidth: .infinity, minHeight: metrics.lineHeight + 4)
+            .background(Theme.surfaceHigh)
+        }
+        .buttonStyle(.plain)
+        .tip(L("Show the hidden lines"))
+    }
+}
+
+/// A note left by an AI agent through the connector, shown under the change it refers to.
+struct AgentNoteView: View {
+    let note: AgentNote
+    let metrics: TextMetrics
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "sparkles")
+                .foregroundStyle(Theme.accentText)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(note.author).font(.system(size: 12, weight: .semibold))
+                    if let side = note.side, let line = note.line {
+                        Text(side == "right" ? LF("B, line %d", line) : LF("A, line %d", line))
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                }
+                Text(note.text)
+                    .font(.system(size: max(11, metrics.font.pointSize - 1)))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Button(action: dismiss) { Image(systemName: "xmark") }
+                .accessibilityLabel(L("Remove the note"))
+                .buttonStyle(.borderless)
+                .tip(L("Remove the note"))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Theme.agentBackground)
+        .overlay(alignment: .leading) { Rectangle().fill(Theme.agentAccent).frame(width: 3) }
+        .padding(.vertical, 2)
+    }
+}

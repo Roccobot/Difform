@@ -1,0 +1,403 @@
+import AppKit
+import Combine
+import SwiftUI
+
+/// The open tab of Settings, shared by the toolbar's tab control and the page below it.
+@MainActor
+final class SettingsState: ObservableObject {
+    static let shared = SettingsState()
+    /// Checks can pick a tab with DIFFORM_SETTINGS_TAB.
+    @Published var tab = ProcessInfo.processInfo.environment["DIFFORM_SETTINGS_TAB"] ?? "general"
+
+    /// The App Store edition has no Integrations tab (no agent connector, no command line).
+    static var tabIDs: [String] {
+        let all = ["general", "theme", "text", "folders", "shortcuts", "integrations"]
+        return Edition.isAppStore ? all.filter { $0 != "integrations" } : all
+    }
+    static var tabTitles: [String] {
+        let all = [L("General"), L("Theme"), L("Text"), L("Folders"), L("Shortcuts"), L("Integrations")]
+        return Edition.isAppStore ? Array(all.dropLast()) : all
+    }
+}
+
+/// The page of the open tab. The tabs themselves are in the window's toolbar, on Liquid Glass,
+/// and the page scrolls under it.
+struct SettingsView: View {
+    @ObservedObject var state = SettingsState.shared
+
+    var body: some View {
+        Group {
+            switch state.tab {
+            case "theme": ThemeSettings()
+            case "text": TextSettings()
+            case "folders": FolderSettings()
+            case "shortcuts": ShortcutSettings()
+            case "integrations": IntegrationSettings()
+            default: GeneralSettings()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .buttonStyle(.app)
+        .tint(Theme.accent)
+        .frame(minWidth: 640, minHeight: 500)
+    }
+}
+
+/// The Settings window's toolbar: one native group of tabs in the middle, drawn by macOS in
+/// Liquid Glass.
+@MainActor
+final class SettingsToolbar: NSObject, NSToolbarDelegate {
+    static let tabsID = NSToolbarItem.Identifier("settings.tabs")
+    private var cancellable: AnyCancellable?
+
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [Self.tabsID] }
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [Self.tabsID] }
+
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        let titles = SettingsState.tabTitles
+        let control = NSSegmentedControl(labels: titles, trackingMode: .selectOne, target: self, action: #selector(tabChosen(_:)))
+        control.segmentDistribution = .fit
+        control.controlSize = .large
+        for i in titles.indices { control.setWidth(0, forSegment: i) }
+        control.selectedSegment = SettingsState.tabIDs.firstIndex(of: SettingsState.shared.tab) ?? 0
+        let item = NSToolbarItem(itemIdentifier: id)
+        item.view = control
+        item.label = L("Settings")
+        cancellable = SettingsState.shared.$tab.sink { [weak control] tab in
+            control?.selectedSegment = SettingsState.tabIDs.firstIndex(of: tab) ?? 0
+        }
+        return item
+    }
+
+    @objc func tabChosen(_ sender: NSSegmentedControl) {
+        let i = sender.selectedSegment
+        if i >= 0 && i < SettingsState.tabIDs.count { SettingsState.shared.tab = SettingsState.tabIDs[i] }
+    }
+}
+
+struct GeneralSettings: View {
+    @ObservedObject var prefs = Prefs.shared
+    var body: some View {
+        Form {
+            Section {
+                RoomyPicker(title: L("Appearance"), selection: $prefs.appearance,
+                            options: AppearanceChoice.allCases.map { ($0, $0.title) })
+                RoomyPicker(title: L("Language"), selection: Binding(get: { prefs.language }, set: { value in
+                    prefs.language = value
+                    DispatchQueue.main.async { AppController.shared.languageChanged() }
+                }), options: LanguageChoice.allCases.map { ($0, $0.title) })
+            }
+            Section {
+                RoomyPicker(title: L("Minimap"), selection: $prefs.minimapPosition,
+                            options: MinimapPosition.allCases.map { ($0, $0.title) },
+                            description: L("The minimap shows every difference of the text at a glance."))
+                RoomyPicker(title: L("Text view"), selection: $prefs.viewMode,
+                            options: ViewMode.allCases.map { ($0, $0.title) })
+            }
+            Section {
+                SettingToggle(title: L("Open comparisons as tabs"), isOn: $prefs.preferTabs)
+                SettingToggle(title: L("Wrap around after the last difference"), isOn: $prefs.wrapAround)
+                SettingToggle(title: L("Line-by-line comparison"),
+                              note: L("Every changed line is a difference of its own: three changed lines in a row count as three."),
+                              isOn: $prefs.lineByLine)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+struct TextSettings: View {
+    @ObservedObject var prefs = Prefs.shared
+    @State private var fonts: [String] = []
+
+    var body: some View {
+        Form {
+            Section {
+                RoomyPicker(title: L("Font"), selection: $prefs.fontName,
+                            options: [("", L("System")), (Prefs.monospacedFontTag, L("System monospaced"))] + fonts.map { ($0, $0) })
+                SettingRow(title: L("Size (points)")) {
+                    NumberField(value: Binding(get: { Int(prefs.fontSize) }, set: { prefs.fontSize = Double($0) }),
+                                range: 8...72)
+                }
+                SettingRow(title: L("Tab width (number of spaces)")) {
+                    NumberField(value: $prefs.tabWidth, range: 1...16)
+                }
+            }
+            Section {
+                // The note breaks after the first sentence, so each rule reads on its own line.
+                SettingToggle(title: L("Ignore whitespace differences"),
+                              note: L("Spaces and tabs at the start and end of each line don't count as differences.") + "\n"
+                                  + L("Spaces inside a line always count."),
+                              isOn: $prefs.ignoreWhitespace)
+                SettingToggle(title: L("Wrap lines"), isOn: $prefs.wrapLines)
+                SettingToggle(title: L("Show line numbers"), isOn: $prefs.showLineNumbers)
+                SettingToggle(title: L("Show invisible characters in differences"), isOn: $prefs.showInvisibles)
+            }
+            Section {
+                SettingToggle(title: L("Highlight syntax"),
+                              note: L("Available for: HTML, XML, CSS, JSON, JavaScript, Python, Swift, Kotlin, Markdown,") + "\n"
+                                  + L("YAML, TOML, INI, CSV, SRT, ASS, plist."),
+                              isOn: $prefs.syntaxColors)
+            }
+            Section {
+                SettingToggle(title: L("Collapse unchanged lines"), isOn: $prefs.collapseUnchanged)
+                SettingRow(title: L("Lines visible before and after each difference")) {
+                    NumberField(value: $prefs.contextLines, range: 0...20)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear {
+            fonts = NSFontManager.shared.availableFontFamilies
+        }
+    }
+}
+
+struct FolderSettings: View {
+    @ObservedObject var prefs = Prefs.shared
+    var body: some View {
+        Form {
+            Section {
+                SettingToggle(title: L("Include hidden files and folders"), isOn: $prefs.includeHiddenFiles)
+                SettingToggle(title: L("Show the contents of folders with differences"), isOn: $prefs.expandChangedFolders)
+            }
+            Section {
+                SettingRow(title: L("Skip large files"),
+                           note: L("Set a limit (MB) above which two files of exactly the same size in bytes count as identical. Speeds up comparing folders by not reading heavy files (often videos). Set it to zero to read every file in full.")) {
+                    NumberField(value: $prefs.largeFileLimitMB, range: 0...100_000, step: 50, width: 64)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+/// One setting: its title, an optional note below, and the control at the right, centered on
+/// the whole block (the native toggle row aligns it with the first line only).
+struct SettingRow<Control: View>: View {
+    let title: String
+    var note: String? = nil
+    @ViewBuilder let control: () -> Control
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 16) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                if let note {
+                    Text(note)
+                        .font(.callout)
+                        .foregroundStyle(Theme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 12)
+            control()
+        }
+    }
+}
+
+/// A native switch in a setting row.
+struct SettingToggle: View {
+    let title: String
+    var note: String? = nil
+    @Binding var isOn: Bool
+
+    var body: some View {
+        SettingRow(title: title, note: note) {
+            Toggle(title, isOn: $isOn).toggleStyle(.switch).labelsHidden()
+        }
+    }
+}
+
+struct ShortcutSettings: View {
+    @ObservedObject var store = ShortcutStore.shared
+    @State private var message: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                Section {
+                    ForEach(CommandID.allCases) { command in
+                        HStack {
+                            Text(command.title)
+                            Spacer()
+                            ShortcutRecorder(command: command) { taken in
+                                message = taken.map { LF("'%@' no longer has a shortcut.", $0.title) }
+                            }
+                            .tip(L("Main shortcut"))
+                            ShortcutRecorder(command: command, slot: 1) { taken in
+                                message = taken.map { LF("'%@' no longer has a shortcut.", $0.title) }
+                            }
+                            .tip(L("Alternate shortcut: works together with the main one"))
+                        }
+                    }
+                } header: {
+                    Text(L("Click a shortcut, then press the new keys. Esc cancels, Delete removes the shortcut."))
+                        .font(.callout).foregroundStyle(Theme.secondaryText)
+                }
+            }
+            .formStyle(.grouped)
+            // The footer: the swap on the left, the reset on the right, both centered in the
+            // space under the list; a note about a shortcut taken from another command between them.
+            HStack {
+                // Swaps the two merge directions at once, for people who think of them the other way.
+                Button(LF("Swap '%@' and '%@'", CommandID.copyToLeft.title, CommandID.copyToRight.title)) {
+                    store.swap(.copyToLeft, .copyToRight)
+                    message = nil
+                }
+                .tip(L("Copy to A and Copy to B exchange their shortcuts"))
+                Spacer()
+                if let message { Text(message).font(.callout).foregroundStyle(Theme.secondaryText) }
+                Spacer()
+                Button(L("Restore default shortcuts")) { store.resetAll(); message = nil }
+            }
+            .padding(.horizontal, 20)
+            .frame(height: 56)
+        }
+    }
+}
+
+/// A button that records the next key press as the command's shortcut.
+struct ShortcutRecorder: View {
+    let command: CommandID
+    var slot: Int = 0
+    let onConflict: (CommandID?) -> Void
+    @ObservedObject var store = ShortcutStore.shared
+    @State private var recording = false
+    @State private var monitor: Any?
+
+    var body: some View {
+        Button {
+            recording ? stop() : start()
+        } label: {
+            Text(recording ? L("Press keys…") : (store.shortcut(for: command, slot: slot)?.display ?? (slot == 0 ? L("None") : "–")))
+                .frame(minWidth: slot == 0 ? 90 : 70)
+                .foregroundStyle(store.isCustom(command, slot: slot) ? Theme.accentText : (slot == 0 ? Color.primary : Theme.secondaryText))
+        }
+        .onDisappear { stop() }
+    }
+
+    private func start() {
+        recording = true
+        KeyRouter.isRecording = true
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if event.keyCode == 53 { stop(); return nil }            // Esc
+            if event.keyCode == 51 || event.keyCode == 117 {          // Delete
+                onConflict(store.set(nil, for: command, slot: slot)); stop(); return nil
+            }
+            if let shortcut = Shortcut(event: event) {
+                onConflict(store.set(shortcut, for: command, slot: slot))
+                stop()
+            } else {
+                NSSound.beep()
+            }
+            return nil
+        }
+    }
+
+    private func stop() {
+        recording = false
+        KeyRouter.isRecording = false
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+    }
+}
+
+struct IntegrationSettings: View {
+    @ObservedObject var prefs = Prefs.shared
+
+    var body: some View {
+        Form {
+            Section(L("Command line")) {
+                Text(L("The difform command opens comparisons from Terminal: 'difform a.txt b.txt', or two folders. With Git set up, 'git difftool' shows its changes here."))
+                    .font(.callout).foregroundStyle(.secondary)
+                HStack {
+                    Button(L("Install command line tool…")) { AppController.shared.installCommandLineTool(nil) }
+                    Button(L("Set up Git…")) { AppController.shared.configureGit(nil) }
+                }
+            }
+            Section(L("AI agents")) {
+                Toggle(L("Let AI agents use Difform"), isOn: $prefs.agentConnectorEnabled)
+                Text(L("An agent such as Claude Code can open comparisons, read the differences, move to a difference and leave notes under it. Everything it does shows in the window."))
+                    .font(.callout).foregroundStyle(.secondary)
+                CopyRow(title: L("Claude Code (paste in Terminal)"), text: Integration.claudeCodeCommand)
+                CopyRow(title: L("Claude Code with Difform's continuous chat (start it this way)"), text: Integration.claudeChannelCommand)
+                Text(L("A preview that Anthropic turns on account by account: if Claude Code says channels are not available, the agent reads the chat only while it works."))
+                    .font(.callout).foregroundStyle(.secondary)
+                CopyRow(title: L("Other agents (MCP settings)"), text: Integration.mcpJSON)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+struct CopyRow: View {
+    let title: String
+    let text: String
+    @State private var copied = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title).font(.callout.weight(.medium))
+                Spacer()
+                Button(copied ? L("Copied") : L("Copy")) {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(text, forType: .string)
+                    copied = true
+                }
+            }
+            Text(text)
+                .font(.system(size: 11, design: .monospaced))
+                .textSelection(.enabled)
+                .padding(6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Theme.surfaceHigh))
+        }
+    }
+}
+
+/// A native pop-up: the whole control opens the menu.
+struct RoomyPicker<Value: Hashable>: View {
+    let title: String
+    @Binding var selection: Value
+    let options: [(Value, String)]
+    var description: String? = nil
+
+    var body: some View {
+        Picker(selection: $selection) {
+            ForEach(options.indices, id: \.self) { i in
+                Text(options[i].1).tag(options[i].0)
+            }
+        } label: {
+            Text(title)
+            if let description { Text(description).foregroundStyle(Theme.secondaryText) }
+        }
+        .pickerStyle(.menu)
+        // The window's accent would color the value and the arrows green while the window is in
+        // front; neutral grey, as macOS shows them when the window is behind, reads better.
+        .tint(Theme.secondaryText)
+    }
+}
+
+/// A number typed in its own field at the end of the row, with the arrows that change it just
+/// before it. Typed values outside the range are brought back inside it.
+struct NumberField: View {
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+    var step: Int = 1
+    var width: CGFloat = 40
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Stepper("", value: $value, in: range, step: step).labelsHidden()
+            TextField("", value: Binding(get: { value }, set: { value = min(max($0, range.lowerBound), range.upperBound) }),
+                      format: .number.grouping(.never))
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .frame(width: width)
+        }
+    }
+}

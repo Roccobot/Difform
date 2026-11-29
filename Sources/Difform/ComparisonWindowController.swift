@@ -1,0 +1,390 @@
+import AppKit
+import Combine
+import DifformCore
+import SwiftUI
+
+/// One comparison window. AppKit owns the window (fast to open, native tabs); SwiftUI draws it.
+@MainActor
+final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NSMenuItemValidation, NSToolbarItemValidation {
+    let model: ComparisonModel
+    private var cancellables: Set<AnyCancellable> = []
+
+    init(model: ComparisonModel, activate: Bool = true) {
+        self.model = model
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1180, height: 760),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        // The title bar shows the page's color below it, in both themes.
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = Theme.nsBackground
+        window.toolbarStyle = .unified
+        window.tabbingIdentifier = "DifformComparison"
+        window.tabbingMode = Prefs.shared.preferTabs ? .preferred : .automatic
+        window.setFrameAutosaveName("DifformComparisonWindow")
+        window.isReleasedWhenClosed = false
+        super.init(window: window)
+        window.delegate = self
+
+        let root = ComparisonView(model: model) { [weak self] a, b in
+            self?.openPair(a, b)
+        }
+        let hosting = NSHostingController(rootView: root)
+        hosting.sceneBridgingOptions = []
+        window.contentViewController = hosting
+        window.setContentSize(NSSize(width: 1180, height: 760))
+        installToolbar()
+
+        model.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.updateTitle() }
+            .store(in: &cancellables)
+        updateTitle()
+        model.undoManager = window.undoManager
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    func languageChanged() {
+        installToolbar()
+        updateTitle()
+    }
+
+    private func installToolbar() {
+        let toolbar = NSToolbar(identifier: "DifformToolbar")
+        toolbar.displayMode = .iconOnly
+        toolbar.delegate = toolbarDelegate
+        window?.toolbar = toolbar
+    }
+
+    private lazy var toolbarDelegate = ToolbarDelegate(controller: self)
+
+    func updateTitle() {
+        guard let window else { return }
+        window.title = model.title
+        window.subtitle = model.subtitle
+        window.representedURL = model.left?.url
+        window.isDocumentEdited = model.isDirty
+        toolbarDelegate.refreshLock()
+    }
+
+    private func openPair(_ a: URL, _ b: URL) {
+        AppController.shared.openComparison(left: .file(a), right: .file(b), tabbedWith: window)
+    }
+
+    /// Unsaved edits: save them, leave them, or keep the window open.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard confirmDiscard(sender) else { return false }
+        // The last comparison window goes back to the start screen instead of closing.
+        let others = AppController.shared.controllers.filter { $0 !== self && ($0.window?.isVisible ?? false) }
+        if others.isEmpty && !AppController.shared.isTerminating && (model.left != nil || model.right != nil) {
+            model.resetToStart()
+            return false
+        }
+        return true
+    }
+
+    /// Unsaved edits: save them, leave them, or keep the window as it is.
+    func confirmDiscard(_ sender: NSWindow) -> Bool {
+        guard model.isDirty else { return true }
+        let alert = NSAlert()
+        alert.messageText = L("Do you want to save the changes?")
+        alert.informativeText = L("Your edits will be lost if you don't save them.")
+        alert.addButton(withTitle: L("Save"))
+        alert.addButton(withTitle: L("Cancel"))
+        alert.addButton(withTitle: L("Don't save"))
+        // When both sides were edited, either one can also be saved alone, from a card that
+        // shows its file (as the recent comparisons do).
+        let onlyLeft = NSApplication.ModalResponse(rawValue: 9001), onlyRight = NSApplication.ModalResponse(rawValue: 9002)
+        if model.leftDirty && model.rightDirty {
+            let cards = SaveOneSideCards(left: model.left?.url, leftTitle: model.left?.title ?? "A",
+                                         right: model.right?.url, rightTitle: model.right?.title ?? "B") { side in
+                NSApp.stopModal(withCode: side == .left ? onlyLeft : onlyRight)
+                alert.window.orderOut(nil)
+            }
+            let host = NSHostingView(rootView: cards)
+            host.frame = NSRect(x: 0, y: 0, width: 300, height: host.fittingSize.height)
+            alert.accessoryView = host
+        }
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: return model.save(in: sender)
+        // The other side's edits are dropped with the window.
+        case onlyLeft: return model.save(in: sender, only: .left)
+        case onlyRight: return model.save(in: sender, only: .right)
+        case .alertThirdButtonReturn: return true
+        default: return false
+        }
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        model.close()
+        AppController.shared.windowClosed(self)
+    }
+
+    // MARK: Actions (reached through the responder chain from menus and shortcuts)
+
+    @objc func nextChange(_ sender: Any?) { model.nextChange() }
+    @objc func previousChange(_ sender: Any?) { model.previousChange() }
+    @objc func swapSides(_ sender: Any?) { model.swap() }
+    @objc func showFind(_ sender: Any?) { model.findVisible = true }
+    @objc func findNextMatch(_ sender: Any?) { model.findVisible = true; model.findNext() }
+    @objc func findPreviousMatch(_ sender: Any?) { model.findVisible = true; model.findNext(backwards: true) }
+
+    @objc func toggleEditingLock(_ sender: Any?) { model.toggleEditingLock() }
+    @objc func copyToLeft(_ sender: Any?) { model.apply(.copyToLeft) }
+    @objc func copyToRight(_ sender: Any?) { model.apply(.copyToRight) }
+    @objc func keepBothAThenB(_ sender: Any?) { model.apply(.keepBothAThenB) }
+    @objc func keepBothBThenA(_ sender: Any?) { model.apply(.keepBothBThenA) }
+    @objc func editLeft(_ sender: Any?) { model.beginEditingSelected(side: .left) }
+    @objc func editRight(_ sender: Any?) { model.beginEditingSelected(side: .right) }
+    @objc func editSelectedFromKeyboard(_ sender: Any?) { model.editSelectedDifferenceFromKeyboard() }
+    @objc func editWholeFiles(_ sender: Any?) { model.toggleWholeFileEditing() }
+    @objc func saveDocument(_ sender: Any?) { model.save(in: window) }
+
+    /// Saves the comparison as references (.dif) or as a package with copies (.difform).
+    /// ⇧⌘S and the toolbar's save button: first the sheet that explains the two ways to save,
+    /// then the save panel for the one chosen.
+    @objc func saveComparison(_ sender: Any?) {
+        guard let window, window.attachedSheet == nil else { return }
+        SaveChoice.present(on: window) { [weak self] asPackage in self?.saveComparison(asPackage: asPackage) }
+    }
+
+    private func saveComparison(asPackage: Bool) {
+        guard let window else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = model.title.replacingOccurrences(of: " | ", with: " - ")
+        panel.message = asPackage
+            ? L("Save a package with a copy of both files and a history of every change.")
+            : L("Save references to the two files.")
+        panel.allowedContentTypes = [.init(filenameExtension: asPackage ? PackageComparison.fileExtension : ReferenceComparison.fileExtension)!]
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let url = panel.url, let self else { return }
+            do { try self.model.saveComparison(to: url, asPackage: asPackage) }
+            catch { NSAlert(error: error).beginSheetModal(for: window) }
+        }
+    }
+
+    /// ⌘E in a package's window: copies its two files to a folder of the person's choice.
+    @objc func exportPackage(_ sender: Any?) {
+        guard let window, model.package != nil else { NSSound.beep(); return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = L("Export")
+        panel.message = L("Choose where to copy the two files of this comparison.")
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let folder = panel.url, let self else { return }
+            do { _ = try self.model.exportPackage(to: folder) }
+            catch { NSAlert(error: error).beginSheetModal(for: window) }
+        }
+    }
+    @objc func saveLeft(_ sender: Any?) { model.save(in: window, only: .left) }
+    @objc func saveRight(_ sender: Any?) { model.save(in: window, only: .right) }
+    @objc func revertDocumentToSaved(_ sender: Any?) { model.revert() }
+
+    @objc func jumpToLine(_ sender: Any?) {
+        guard let window, model.textComparison != nil else { NSSound.beep(); return }
+        let alert = NSAlert()
+        alert.messageText = L("Go to line")
+        alert.informativeText = L("Type a line number of A, or B followed by a number for side B (e.g. B42).")
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
+        field.placeholderString = "42"
+        alert.accessoryView = field
+        alert.addButton(withTitle: L("Go"))
+        alert.addButton(withTitle: L("Cancel"))
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn else { return }
+            var text = field.stringValue.trimmingCharacters(in: .whitespaces).uppercased()
+            var right = false
+            if text.hasPrefix("B") { right = true; text.removeFirst() } else if text.hasPrefix("A") { text.removeFirst() }
+            if let n = Int(text.trimmingCharacters(in: .whitespaces)), n > 0 { self?.model.goToLine(n, rightSide: right) }
+        }
+    }
+
+    /// The swap button works only once both sides are loaded.
+    func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
+        if item.action == #selector(swapSides(_:)) { return model.left != nil && model.right != nil }
+        if item.action == #selector(saveComparison(_:)) {
+            return model.left?.url != nil && model.right?.url != nil && !(model.left?.isDirectory ?? false)
+        }
+        return true
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        switch menuItem.action {
+        case #selector(nextChange(_:)), #selector(previousChange(_:)), #selector(jumpToLine(_:)),
+             #selector(showFind(_:)), #selector(findNextMatch(_:)), #selector(findPreviousMatch(_:)):
+            return model.textComparison != nil
+        case #selector(swapSides(_:)):
+            return model.left != nil && model.right != nil
+        // While a block is being edited, these keys belong to the editor (⌘← moves the caret).
+        case #selector(copyToLeft(_:)), #selector(copyToRight(_:)), #selector(keepBothAThenB(_:)),
+             #selector(keepBothBThenA(_:)), #selector(editLeft(_:)), #selector(editRight(_:)):
+            return model.textComparison != nil && model.currentChange != nil && model.editing == nil && model.editingUnlocked
+        case #selector(toggleEditingLock(_:)):
+            menuItem.title = LF("Editing mode: %@", model.editMode.title)
+            return model.textComparison != nil
+        // While a block editor is open, ⌘↩ belongs to it (it applies the block).
+        case #selector(editWholeFiles(_:)):
+            return model.textComparison != nil && model.editing == nil
+        case #selector(editSelectedFromKeyboard(_:)):
+            return (model.textComparison?.changeCount ?? 0) > 0 && model.editing == nil && model.fullDraft == nil
+        case #selector(saveComparison(_:)):
+            return model.left?.url != nil && model.right?.url != nil && !(model.left?.isDirectory ?? false)
+        case #selector(exportPackage(_:)):
+            return model.package != nil
+        case #selector(saveLeft(_:)):
+            return model.leftDirty && model.editing == nil
+        case #selector(saveRight(_:)):
+            return model.rightDirty && model.editing == nil
+        case #selector(saveDocument(_:)), #selector(revertDocumentToSaved(_:)):
+            return model.isDirty && model.editing == nil
+        default:
+            return true
+        }
+    }
+}
+
+/// The window toolbar: saving, editing mode, view mode and the minimap position.
+@MainActor
+final class ToolbarDelegate: NSObject, NSToolbarDelegate {
+    weak var controller: ComparisonWindowController?
+    init(controller: ComparisonWindowController) { self.controller = controller }
+
+    static let modeID = NSToolbarItem.Identifier("viewMode")
+    static let swapID = NSToolbarItem.Identifier("swap")
+    static let minimapID = NSToolbarItem.Identifier("minimap")
+    static let lockID = NSToolbarItem.Identifier("lock")
+    /// Export, shown only for a comparison opened from a .difform package.
+    static let exportID = NSToolbarItem.Identifier("export")
+    /// Save the comparison, first on the left.
+    static let saveID = NSToolbarItem.Identifier("saveComparison")
+    /// Fixed gaps, so the spacing is the same every time: wide between the groups of controls,
+    /// narrower between the two view controls.
+
+    private weak var lockGroup: NSToolbarItemGroup?
+    private weak var modeGroup: NSToolbarItemGroup?
+    private weak var minimapGroup: NSToolbarItemGroup?
+    private var cancellables: Set<AnyCancellable> = []
+
+    /// The editing control shows the current mode: read-only, block editing, whole files.
+    func refreshLock() {
+        guard let group = lockGroup, let model = controller?.model else { return }
+        group.selectedIndex = EditMode.allCases.firstIndex(of: model.editMode) ?? 0
+        group.isEnabled = model.textComparison != nil
+        refreshExport()
+    }
+
+    /// Adds the Export button (and the same gap the other groups have) to a package's window, and
+    /// takes it away from any other.
+    private func refreshExport() {
+        guard let toolbar = controller?.window?.toolbar, let model = controller?.model else { return }
+        let shown = toolbar.items.contains { $0.itemIdentifier == Self.exportID }
+        let wanted = model.package != nil
+        // Inserted just before the editing modes, once the toolbar has its items (an index past
+        // the end raises an exception, which stopped every later task of the app).
+        if wanted && !shown, let lock = toolbar.items.firstIndex(where: { $0.itemIdentifier == Self.lockID }) {
+            toolbar.insertItem(withItemIdentifier: Self.exportID, at: lock)
+            for i in 1...3 { toolbar.insertItem(withItemIdentifier: .space, at: lock + i) }
+        } else if !wanted && shown, let i = toolbar.items.firstIndex(where: { $0.itemIdentifier == Self.exportID }) {
+            for _ in 0..<4 where i < toolbar.items.count { toolbar.removeItem(at: i) }
+        }
+    }
+
+    @objc func exportChosen(_ sender: Any?) { controller?.exportPackage(sender) }
+
+    @objc func editModeChosen(_ sender: NSToolbarItemGroup) {
+        guard let model = controller?.model else { return }
+        let modes = EditMode.allCases
+        if sender.selectedIndex >= 0 && sender.selectedIndex < modes.count { model.setEditMode(modes[sender.selectedIndex]) }
+        refreshLock()
+    }
+
+    @objc func viewModeChosen(_ sender: NSToolbarItemGroup) {
+        Prefs.shared.viewMode = sender.selectedIndex == 1 ? .unified : .blocks
+    }
+
+    @objc func minimapChosen(_ sender: NSToolbarItemGroup) {
+        Prefs.shared.minimapPosition = [MinimapPosition.left, .hidden, .right][max(0, min(2, sender.selectedIndex))]
+    }
+
+    /// Each item sits in its own glass capsule; three standard spaces between groups give the
+    /// same gap (about 23 pt) everywhere.
+    /// Swapping A and B is in the path bar, so the toolbar doesn't repeat it.
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        [.flexibleSpace, Self.saveID, .space, .space, .space, Self.lockID, .space, .space, .space, Self.modeID, .space, .space, .space, Self.minimapID]
+    }
+
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        [.flexibleSpace, .space, Self.saveID, Self.lockID, Self.swapID, Self.modeID, Self.minimapID, Self.exportID]
+    }
+
+    /// A native group of toggle buttons: macOS draws its hover outline and selection itself.
+    private func group(_ id: NSToolbarItem.Identifier, symbols: [String], titles: [String], action: Selector) -> NSToolbarItemGroup {
+        let images = symbols.enumerated().map { NSImage(systemSymbolName: $0.element, accessibilityDescription: titles[$0.offset])! }
+        let group = NSToolbarItemGroup(itemIdentifier: id, images: images, selectionMode: .selectOne, labels: titles, target: self, action: action)
+        group.controlRepresentation = .expanded
+        for (i, item) in group.subitems.enumerated() { item.toolTip = titles[i] }
+        return group
+    }
+
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        switch id {
+        case Self.modeID:
+            let g = group(id, symbols: ["rectangle.split.2x1", "list.bullet.rectangle"],
+                          titles: [CommandID.sideBySide.tooltip, CommandID.unified.tooltip], action: #selector(viewModeChosen(_:)))
+            g.label = L("View")
+            modeGroup = g
+            Prefs.shared.$viewMode.sink { [weak g] mode in g?.selectedIndex = mode == .unified ? 1 : 0 }.store(in: &cancellables)
+            return g
+        case Self.minimapID:
+            let g = group(id, symbols: ["sidebar.left", "rectangle", "sidebar.right"],
+                          titles: [CommandID.minimapLeft.tooltip, CommandID.minimapHidden.tooltip, CommandID.minimapRight.tooltip],
+                          action: #selector(minimapChosen(_:)))
+            g.label = L("Minimap")
+            minimapGroup = g
+            Prefs.shared.$minimapPosition.sink { [weak g] p in
+                g?.selectedIndex = p == .left ? 0 : (p == .hidden ? 1 : 2)
+            }.store(in: &cancellables)
+            return g
+        case Self.exportID:
+            // A button with its own view: a titled toolbar item made the bar taller.
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.label = L("Export")
+            let button = NSButton(title: L("Export"), image: NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: nil)!,
+                                  target: self, action: #selector(exportChosen(_:)))
+            button.imagePosition = .imageLeading
+            button.bezelStyle = .toolbar
+            button.toolTip = CommandID.exportPackage.tooltip
+            item.view = button
+            return item
+        case Self.lockID:
+            let g = group(id, symbols: EditMode.allCases.map(\.symbol), titles: EditMode.allCases.map(\.title), action: #selector(editModeChosen(_:)))
+            g.label = L("Editing")
+            lockGroup = g
+            refreshLock()
+            return g
+        case Self.saveID:
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.label = L("Save comparison")
+            item.toolTip = CommandID.saveComparison.tooltip
+            item.image = NSImage(systemSymbolName: "square.and.arrow.down", accessibilityDescription: L("Save comparison"))
+            item.action = #selector(ComparisonWindowController.saveComparison(_:))
+            return item
+        case Self.swapID:
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.label = L("Swap A and B")
+            item.toolTip = CommandID.swapSides.tooltip
+            item.image = NSImage(systemSymbolName: "arrow.left.arrow.right", accessibilityDescription: L("Swap A and B"))
+            item.action = #selector(ComparisonWindowController.swapSides(_:))
+            item.isBordered = true
+            return item
+        default:
+            return nil
+        }
+    }
+}

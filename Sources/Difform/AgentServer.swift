@@ -1,0 +1,661 @@
+import AppKit
+import DifformCore
+import Foundation
+import Network
+
+/// The local endpoint the command line tool and the AI agent connector talk to.
+/// It listens on 127.0.0.1 only; every request must carry the token written to a file
+/// only this user can read (see AgentAPI.endpointFile).
+final class AgentServer: @unchecked Sendable {
+    private var listener: NWListener?
+    private let token = (0..<4).map { _ in UUID().uuidString.replacingOccurrences(of: "-", with: "") }.joined()
+    private let queue = DispatchQueue(label: "com.roccobot.difform.agent-server")
+
+    func start() {
+        do {
+            let params = NWParameters.tcp
+            params.requiredLocalEndpoint = NWEndpoint.hostPort(host: "127.0.0.1", port: .any)
+            params.allowLocalEndpointReuse = true
+            let listener = try NWListener(using: params)
+            listener.newConnectionHandler = { [weak self] connection in self?.accept(connection) }
+            listener.stateUpdateHandler = { [weak self] state in
+                guard let self else { return }
+                if case .ready = state, let port = listener.port?.rawValue { self.writeEndpoint(port: port) }
+            }
+            listener.start(queue: queue)
+            self.listener = listener
+        } catch {
+            NSLog("Difform: the agent endpoint could not start: \(error)")
+        }
+    }
+
+    func stop() {
+        listener?.cancel()
+        try? FileManager.default.removeItem(at: AgentAPI.endpointFile)
+    }
+
+    private func writeEndpoint(port: UInt16) {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: AgentAPI.supportDirectory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+        let ep = AgentAPI.Endpoint(port: port, token: token, pid: getpid(), version: version)
+        guard let data = try? JSONEncoder().encode(ep) else { return }
+        let url = AgentAPI.endpointFile
+        fm.createFile(atPath: url.path, contents: data, attributes: [.posixPermissions: 0o600])
+        try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+
+    // MARK: HTTP
+
+    private func accept(_ connection: NWConnection) {
+        connection.start(queue: queue)
+        receive(connection, buffer: Data())
+    }
+
+    private func receive(_ connection: NWConnection, buffer: Data) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { [weak self] data, _, isComplete, error in
+            guard let self else { return }
+            var buffer = buffer
+            if let data { buffer.append(data) }
+            if buffer.count > 64 << 20 { self.respond(connection, status: 413, body: ["error": "Request too large."]); return }
+            if let request = HTTPRequest(buffer) {
+                self.handle(request, connection)
+            } else if isComplete || error != nil {
+                connection.cancel()
+            } else {
+                self.receive(connection, buffer: buffer)
+            }
+        }
+    }
+
+    private func handle(_ request: HTTPRequest, _ connection: NWConnection) {
+        guard request.headers["authorization"] == "Bearer \(token)" else {
+            respond(connection, status: 401, body: ["error": "Missing or wrong token."])
+            return
+        }
+        guard request.method == "POST", request.path.hasPrefix("/v1/") else {
+            respond(connection, status: 404, body: ["error": "Unknown path."])
+            return
+        }
+        let method = String(request.path.dropFirst(4))
+        let params = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any] ?? [:]
+        let agent = request.headers["x-difform-agent"]
+        let paramsBox = Box(params)
+        Task { @MainActor in
+            do {
+                let result = try await AgentHandler.handle(method: method, params: paramsBox.value, agent: agent)
+                self.respond(connection, status: 200, body: ["result": result])
+            } catch {
+                self.respond(connection, status: 200, body: ["error": error.localizedDescription])
+            }
+        }
+    }
+
+    private func respond(_ connection: NWConnection, status: Int, body: [String: Any]) {
+        let data = (try? JSONSerialization.data(withJSONObject: body, options: [.fragmentsAllowed])) ?? Data("{}".utf8)
+        var head = "HTTP/1.1 \(status) \(status == 200 ? "OK" : "Error")\r\n"
+        head += "Content-Type: application/json\r\nContent-Length: \(data.count)\r\nConnection: close\r\n\r\n"
+        var out = Data(head.utf8)
+        out.append(data)
+        connection.send(content: out, completion: .contentProcessed { _ in connection.cancel() })
+    }
+}
+
+struct HTTPRequest {
+    var method: String
+    var path: String
+    var headers: [String: String]
+    var body: Data
+
+    /// Parses a complete request, or returns nil while more bytes are needed.
+    init?(_ data: Data) {
+        guard let range = data.range(of: Data("\r\n\r\n".utf8)) else { return nil }
+        guard let head = String(data: data[data.startIndex..<range.lowerBound], encoding: .utf8) else { return nil }
+        var lines = head.components(separatedBy: "\r\n")
+        let first = lines.removeFirst().split(separator: " ")
+        guard first.count >= 2 else { return nil }
+        method = String(first[0])
+        path = String(first[1])
+        var headers: [String: String] = [:]
+        for line in lines {
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+        }
+        self.headers = headers
+        let length = Int(headers["content-length"] ?? "0") ?? 0
+        let bodyStart = range.upperBound
+        guard data.count - (bodyStart - data.startIndex) >= length else { return nil }
+        body = data[bodyStart..<(bodyStart + length)]
+    }
+}
+
+struct AgentError: LocalizedError {
+    let message: String
+    init(_ message: String) { self.message = message }
+    var errorDescription: String? { message }
+}
+
+/// What agents (and the command line tool) can ask the app to do.
+@MainActor
+enum AgentHandler {
+    static func handle(method: String, params: [String: Any], agent: String?) async throws -> Any {
+        if agent != nil && !Prefs.shared.agentConnectorEnabled {
+            throw AgentError("The AI agent connector is turned off in Difform's settings.")
+        }
+        let app = AppController.shared
+        let author = agent ?? "Difform"
+
+        func target() throws -> ComparisonWindowController {
+            let id = params["comparison_id"] as? String
+            guard let c = app.controller(id: id) else {
+                throw AgentError(id == nil ? "No comparison is open." : "No comparison has id \(id!).")
+            }
+            return c
+        }
+
+        func activity(_ c: ComparisonWindowController, _ message: String) {
+            guard let agent else { return }
+            c.model.agentActivity = AgentActivity(author: agent, message: message)
+            if c.model.agentLive { c.model.keepAgentLive() }
+        }
+
+        switch method {
+        case "status":
+            return ["app": "Difform",
+                    "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev",
+                    "tools_revision": ToolCatalog.revision,
+                    "comparisons": app.controllers.map { describe($0.model) }]
+
+        case "chat_pending":
+            // For difform-mcp, a second at a time: what the person wrote in agent-mode panels.
+            return app.controllers.compactMap { c -> [String: Any]? in
+                let arrived = c.model.agentChat.takePending()
+                return arrived.isEmpty ? nil : ["comparison_id": c.model.id, "messages": arrived.map(\.text)]
+            }
+
+        case "list_tools":
+            // The one list of agent tools; difform-mcp relays it to the agent.
+            return ["tools": ToolCatalog.tools, "revision": ToolCatalog.revision, "instructions": ToolCatalog.instructions]
+
+        case "tool_call":
+            // An agent's tool call, by the tool's name: only the tools in the list can run.
+            let name = params["name"] as? String ?? ""
+            guard let toolMethod = ToolCatalog.method(forTool: name) else {
+                throw AgentError("Difform has no tool named '\(name)'. Read tools/list again for the current tools.")
+            }
+            return try await handle(method: toolMethod, params: params["arguments"] as? [String: Any] ?? [:], agent: agent)
+
+        case "list_comparisons":
+            return app.controllers.map { describe($0.model) }
+
+        case "open_comparison":
+            let left = try source(params, "left")
+            let right = try source(params, "right")
+            let activate = params["activate"] as? Bool ?? true
+            let c = app.openComparison(left: left, right: right, label: params["label"] as? String, activate: activate)
+            if let agent { c.model.agentActivity = AgentActivity(author: agent, message: L("opened this comparison")) }
+            try await waitForResult(c.model)
+            if params["wait"] as? Bool == true {
+                await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                    c.model.onClose.append { cont.resume() }
+                }
+                return ["comparison_id": c.model.id, "closed": true]
+            }
+            return describe(c.model)
+
+        case "wait_closed":
+            let c = try target()
+            await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                c.model.onClose.append { cont.resume() }
+            }
+            return ["closed": true]
+
+        case "get_differences":
+            let c = try target()
+            try await waitForResult(c.model)
+            let format = params["format"] as? String ?? "structured"
+            if let f = c.model.folderComparison {
+                return folderResult(f, filter: params["filter"] as? String)
+            }
+            guard let t = c.model.textComparison else { throw AgentError("This comparison has no text result yet.") }
+            activity(c, L("is reading the differences"))
+            switch format {
+            case "unified":
+                return ["comparison_id": c.model.id, "unified_diff": UnifiedDiff.render(t, context: params["context"] as? Int ?? 3, leftLabel: t.left.path ?? t.left.title, rightLabel: t.right.path ?? t.right.title)]
+            case "summary":
+                return describe(c.model)
+            default:
+                let max = params["max_lines_per_side"] as? Int ?? 200
+                let list = t.summaries(maxLinesPerSide: max).map { s -> [String: Any] in
+                    ["index": s.index, "kind": s.kind.rawValue,
+                     "left_start": s.leftStart, "left_count": s.leftCount,
+                     "right_start": s.rightStart, "right_count": s.rightCount,
+                     "left_text": s.leftText, "right_text": s.rightText]
+                }
+                var out = describe(c.model)
+                out["differences"] = list
+                return out
+            }
+
+        case "go_to_difference":
+            let c = try target()
+            try await waitForResult(c.model)
+            guard let index = params["index"] as? Int, index >= 0, index < c.model.changeCount else {
+                throw AgentError("index must be between 0 and \(max(0, c.model.changeCount - 1)).")
+            }
+            c.model.select(change: index, scroll: params["scroll"] as? Bool ?? true)
+            c.model.agentFocus = index
+            activity(c, (params["message"] as? String) ?? LF("is looking at difference %d", index + 1))
+            c.window?.orderFront(nil)
+            return ["comparison_id": c.model.id, "index": index]
+
+        case "go_to_line":
+            let c = try target()
+            guard let line = params["line"] as? Int else { throw AgentError("line is required.") }
+            c.model.goToLine(line, rightSide: (params["side"] as? String) == "right")
+            activity(c, LF("is looking at line %d", line))
+            return ["ok": true]
+
+        case "add_note":
+            let c = try target()
+            try await waitForResult(c.model)
+            guard let text = params["text"] as? String, !text.isEmpty else { throw AgentError("text is required.") }
+            var changeIndex = params["difference_index"] as? Int
+            let side = params["side"] as? String
+            let line = params["line"] as? Int
+            if changeIndex == nil, let line, let t = c.model.textComparison {
+                // Attach to the difference that holds this line, when there is one.
+                let target = line - 1
+                if let row = t.rows.first(where: { ($0.kind != .equal) && (side == "right" ? $0.right : $0.left).contains(target) }) {
+                    changeIndex = row.changeIndex
+                }
+            }
+            if let ci = changeIndex, ci < 0 || ci >= c.model.changeCount { throw AgentError("difference_index is out of range.") }
+            let note = AgentNote(id: String(UUID().uuidString.prefix(8)).lowercased(), changeIndex: changeIndex, side: side, line: line, text: text, author: author)
+            c.model.addNote(note)
+            if let ci = changeIndex { c.model.select(change: ci); c.model.agentFocus = ci }
+            activity(c, L("left a note"))
+            return ["note_id": note.id, "difference_index": changeIndex as Any]
+
+        case "list_notes":
+            let c = try target()
+            return c.model.notes.map { ["note_id": $0.id, "difference_index": $0.changeIndex as Any, "author": $0.author, "text": $0.text] }
+
+        case "remove_note":
+            let c = try target()
+            guard let id = params["note_id"] as? String else { throw AgentError("note_id is required.") }
+            c.model.removeNote(id)
+            return ["ok": true]
+
+        case "clear_notes":
+            let c = try target()
+            c.model.clearNotes()
+            c.model.agentFocus = nil
+            return ["ok": true]
+
+        case "apply_difference":
+            let c = try target()
+            try await waitForResult(c.model)
+            guard let index = params["index"] as? Int, index >= 0, index < c.model.changeCount else {
+                throw AgentError("index must be between 0 and \(max(0, c.model.changeCount - 1)).")
+            }
+            let actions: [String: MergeAction] = ["copy_to_left": .copyToLeft, "copy_to_right": .copyToRight,
+                                                  "keep_both_left_first": .keepBothAThenB, "keep_both_right_first": .keepBothBThenA]
+            guard let name = params["action"] as? String, let action = actions[name] else {
+                throw AgentError("action must be copy_to_left, copy_to_right, keep_both_left_first or keep_both_right_first.")
+            }
+            guard c.model.editingUnlocked else {
+                throw AgentError("The files are read-only in the window: call set_edit_mode with mode semi_manual first.")
+            }
+            c.model.apply(action, change: index)
+            activity(c, action.actionName)
+            try await Task.sleep(for: .milliseconds(200))
+            try await waitForResult(c.model)
+            var out = describe(c.model)
+            out["unsaved"] = c.model.isDirty
+            out["note"] = "The change is in the window, not saved yet: call save to write it."
+            return out
+
+        case "set_edit_mode":
+            let c = try target()
+            let modes: [String: EditMode] = ["read_only": .locked, "semi_manual": .limited]
+            guard let name = params["mode"] as? String, let mode = modes[name] else {
+                throw AgentError("mode must be read_only or semi_manual.")
+            }
+            c.model.setEditMode(mode)
+            activity(c, mode.title)
+            return ["mode": name, "editing_unlocked": c.model.editingUnlocked]
+
+        case "save":
+            let c = try target()
+            let sides: [String: Side?] = ["both": nil, "left": .left, "right": .right]
+            let name = params["side"] as? String ?? "both"
+            guard let side = sides[name] else { throw AgentError("side must be both, left or right.") }
+            let needsFile = (side != .right && c.model.leftDirty && c.model.left?.url == nil)
+                || (side != .left && c.model.rightDirty && c.model.right?.url == nil)
+            if needsFile { throw AgentError("A side to save is a text with no file: the person has to choose where to save it.") }
+            guard c.model.save(in: c.window, only: side) else { throw AgentError("Saving failed.") }
+            activity(c, side == nil ? L("Both saved") : (side == .left ? L("A saved") : L("B saved")))
+            var out = describe(c.model)
+            out["unsaved"] = c.model.isDirty
+            return out
+
+        case "agent_mode":
+            // Opens (or closes) the chat panel; with no comparison open, an empty window is made.
+            let c: ComparisonWindowController
+            if let found = app.controller(id: params["comparison_id"] as? String) { c = found }
+            else { c = app.openComparison(left: nil, right: nil, activate: true) }
+            if params["on"] as? Bool ?? true {
+                NSApp.activate()
+                c.window?.makeKeyAndOrderFront(nil)
+                c.model.agentChat.open(agent: author)
+                if let place = params["position"] as? String { c.model.agentChat.atSide = place == "side" }
+                if let text = params["message"] as? String, !text.isEmpty { c.model.agentChat.agentSays(text) }
+            } else {
+                c.model.agentChat.close(byPerson: false)
+            }
+            return ["agent_mode": c.model.agentChat.isOpen, "comparison_id": c.model.id]
+
+        case "interactive_agent_mode":
+            // Starts (or stops) Difform's own Claude Code session behind the chat panel. The
+            // agent calling this has asked the person first: it is a separate session.
+            let c: ComparisonWindowController
+            if let found = app.controller(id: params["comparison_id"] as? String) { c = found }
+            else { c = app.openComparison(left: nil, right: nil, activate: true) }
+            if params["on"] as? Bool ?? true {
+                NSApp.activate()
+                c.window?.makeKeyAndOrderFront(nil)
+                c.model.agentChat.open(agent: "Claude Code")
+                if let place = params["position"] as? String { c.model.agentChat.atSide = place == "side" }
+                try c.model.agentChat.interactive.start(chat: c.model.agentChat, comparisonID: c.model.id,
+                                                        left: c.model.left?.url, right: c.model.right?.url,
+                                                        context: params["context"] as? String)
+                c.model.agentChat.agentSays(params["message"] as? String ?? L("Interactive agent mode is on: write here what to do with these files."))
+            } else {
+                c.model.agentChat.close(byPerson: false)
+            }
+            return ["interactive": c.model.agentChat.interactive.isRunning, "comparison_id": c.model.id]
+
+        case "send_message":
+            let c = try target()
+            guard let text = params["text"] as? String, !text.isEmpty else { throw AgentError("text is required.") }
+            if !c.model.agentChat.isOpen { c.model.agentChat.open(agent: author) }
+            c.model.agentChat.agentSays(text)
+            return ["ok": true]
+
+        case "wait_for_message":
+            let c = try target()
+            guard c.model.agentChat.isOpen else {
+                return ["messages": [], "agent_mode": false, "note": "The person closed agent mode: stop waiting."]
+            }
+            let seconds = min(45, max(1, params["timeout_seconds"] as? Double ?? 45))
+            let arrived = await c.model.agentChat.waitForPerson(seconds: seconds)
+            let open = c.model.agentChat.isOpen
+            return ["messages": arrived.map(\.text), "agent_mode": open,
+                    "note": open ? (arrived.isEmpty ? "Nothing yet: call wait_for_message again." : "Do what they ask, answer with send_message, then wait again.")
+                                 : "The person closed agent mode: stop waiting."]
+
+        case "follow_live":
+            let c = try target()
+            if params["on"] as? Bool ?? true {
+                NSApp.activate()
+                c.window?.makeKeyAndOrderFront(nil)
+                c.model.keepAgentLive()
+            } else {
+                c.model.agentLive = false
+            }
+            return ["live": c.model.agentLive]
+
+        case "save_comparison":
+            let c = try target()
+            guard let path = params["path"] as? String, path.hasPrefix("/") else { throw AgentError("path must be an absolute path.") }
+            let asPackage = (params["format"] as? String ?? "reference") == "package"
+            var url = URL(fileURLWithPath: path)
+            let ext = asPackage ? PackageComparison.fileExtension : ReferenceComparison.fileExtension
+            if url.pathExtension.lowercased() != ext { url = url.appendingPathExtension(ext) }
+            try c.model.saveComparison(to: url, asPackage: asPackage)
+            activity(c, LF("Comparison saved as %@", url.lastPathComponent))
+            return ["saved": url.path, "format": asPackage ? "package" : "reference"]
+
+        case "open_saved_comparison":
+            guard let path = params["path"] as? String else { throw AgentError("path is required.") }
+            let url = URL(fileURLWithPath: path)
+            if ReferenceComparison.readableExtensions.contains(url.pathExtension.lowercased()) {
+                let sides = try ReferenceComparison.read(url)
+                for (letter, side) in [("A", sides.left), ("B", sides.right)] {
+                    if case .missing(let name, let last) = side {
+                        throw AgentError("Can't find file \(letter) (\(name)), last at \(last). The person can recover it, choose a new file or delete this save: tell them.")
+                    }
+                }
+            }
+            guard let c = app.openSaved(url, interactive: false) else { throw AgentError("\(url.lastPathComponent) could not be opened.") }
+            try await waitForResult(c.model)
+            if let agent { c.model.agentActivity = AgentActivity(author: agent, message: L("opened this comparison")) }
+            var out = describe(c.model)
+            out["package"] = c.model.package?.path
+            return out
+
+        case "export_files":
+            let c = try target()
+            guard let folder = params["folder"] as? String, folder.hasPrefix("/") else { throw AgentError("folder must be an absolute path.") }
+            let out = try c.model.exportPackage(to: URL(fileURLWithPath: folder, isDirectory: true))
+            activity(c, LF("Exported to %@", (folder as NSString).lastPathComponent))
+            return ["exported": out.map(\.path)]
+
+        case "set_appearance":
+            let choices: [String: AppearanceChoice] = ["light": .light, "dark": .dark, "system": .system]
+            guard let name = params["theme"] as? String, let choice = choices[name] else {
+                throw AgentError("theme must be light, dark or system.")
+            }
+            Prefs.shared.appearance = choice
+            ToastCenter.shared.show(choice == .system ? L("macOS theme") : choice.title,
+                                    symbol: choice == .light ? "sun.max" : (choice == .dark ? "moon" : "circle.lefthalf.filled"))
+            return ["theme": name]
+
+        case "set_language":
+            let choices: [String: LanguageChoice] = ["english": .en, "italian": .it, "system": .system]
+            guard let name = params["language"] as? String, let choice = choices[name] else {
+                throw AgentError("language must be english, italian or system.")
+            }
+            Prefs.shared.language = choice
+            app.languageChanged()
+            return ["language": name, "interface": Localization.code]
+
+        case "show_tour":
+            let c = try target()
+            let step = params["step"] as? Int ?? 1
+            guard (0...Tour.steps.count).contains(step) else { throw AgentError("step must be from 0 to \(Tour.steps.count).") }
+            c.window?.makeKeyAndOrderFront(nil)
+            NSApp.activate()
+            c.model.tourStep = step == 0 ? nil : step - 1
+            return ["step": step, "steps": Tour.steps.count, "title": step == 0 ? "" : Tour.steps[step - 1].title]
+
+        case "set_status":
+            let c = try target()
+            let text = params["text"] as? String ?? ""
+            c.model.agentActivity = text.isEmpty ? nil : AgentActivity(author: author, message: text)
+            return ["ok": true]
+
+        case "swap_sides":
+            let c = try target()
+            c.model.swap()
+            activity(c, L("swapped A and B"))
+            try await waitForResult(c.model)
+            return describe(c.model)
+
+        case "set_options":
+            let p = Prefs.shared
+            if let v = params["ignore_whitespace"] as? Bool { p.ignoreWhitespace = v }
+            if let v = params["view_mode"] as? String { p.viewMode = v == "unified" ? .unified : .blocks }
+            if let v = params["minimap"] as? String, let m = MinimapPosition(rawValue: v) { p.minimapPosition = m }
+            if let v = params["collapse_unchanged"] as? Bool { p.collapseUnchanged = v }
+            if let v = params["wrap_lines"] as? Bool { p.wrapLines = v }
+            if let v = params["show_line_numbers"] as? Bool { p.showLineNumbers = v }
+            if let v = params["show_invisibles"] as? Bool { p.showInvisibles = v }
+            if let v = params["line_by_line"] as? Bool { p.lineByLine = v }
+            return ["ignore_whitespace": p.ignoreWhitespace, "view_mode": p.viewMode == .unified ? "unified" : "side_by_side",
+                    "minimap": p.minimapPosition.rawValue, "collapse_unchanged": p.collapseUnchanged, "wrap_lines": p.wrapLines,
+                    "line_by_line": p.lineByLine]
+
+        case "debug_key" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            // For tests only: a key press as the keyboard would send it, through the normal path.
+            let c = try target()
+            c.window?.makeKeyAndOrderFront(nil)
+            var flags: NSEvent.ModifierFlags = []
+            let mods = params["modifiers"] as? [String] ?? []
+            if mods.contains("cmd") { flags.insert(.command) }
+            if mods.contains("ctrl") { flags.insert(.control) }
+            if mods.contains("shift") { flags.insert(.shift) }
+            if mods.contains("opt") { flags.insert(.option) }
+            let chars = params["characters"] as? String ?? ""
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: c.window?.windowNumber ?? 0, context: nil, characters: chars,
+                                               charactersIgnoringModifiers: chars, isARepeat: false, keyCode: UInt16(params["key_code"] as? Int ?? 0)) else {
+                throw AgentError("bad key")
+            }
+            NSApp.postEvent(event, atStart: false)
+            try await Task.sleep(for: .milliseconds(400))
+            return describe(c.model)
+
+        case "debug_chat" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            // For tests only: the person writes a message in the agent panel.
+            let c = try target()
+            c.model.agentChat.personSays(params["text"] as? String ?? "")
+            return ["ok": true]
+
+        case "debug_lock" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            let c = try target()
+            c.model.toggleEditingLock()
+            return ["unlocked": c.model.editingUnlocked]
+
+        case "debug_click" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            // For tests only: a double click at a point of the window (from its top-left corner).
+            let c = try target()
+            guard let window = c.window, let x = params["x"] as? Double, let y = params["y"] as? Double else { throw AgentError("x and y are required.") }
+            window.makeKeyAndOrderFront(nil)
+            let point = NSPoint(x: x, y: window.frame.height - y)
+            for count in 1...max(1, params["count"] as? Int ?? 2) {
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    if let e = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                  windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1) {
+                        NSApp.postEvent(e, atStart: false)
+                    }
+                }
+            }
+            try await Task.sleep(for: .milliseconds(500))
+            return ["editing": c.model.editing.map { "\($0.side) row \($0.rowIndex)" } ?? "none"]
+
+        case "debug_edit" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            let c = try target()
+            let side: Side = (params["side"] as? String) == "right" ? .right : .left
+            if let text = params["commit"] as? String {
+                c.model.finishEditing(text: text)
+                try await Task.sleep(for: .milliseconds(300))
+            } else {
+                let row = params["row"] as? Int ?? 0
+                guard row >= 0, row < (c.model.textComparison?.rows.count ?? 0) else { throw AgentError("row out of range") }
+                c.model.beginEditing(side: side, rowIndex: row)
+            }
+            var out = describe(c.model)
+            out["unsaved"] = c.model.isDirty
+            return out
+
+        case "debug_snapshot" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            let c = try target()
+            if let w = params["width"] as? Double, let window = c.window {
+                var f = window.frame; f.size.width = w; window.setFrame(f, display: true)
+            }
+            try await Task.sleep(for: .milliseconds(600))
+            guard let path = params["path"] as? String else { throw AgentError("path is required.") }
+            // sheet: true photographs the sheet attached to the window (the save choice).
+            let shot = params["modal"] as? Bool == true ? (NSApp.modalWindow ?? NSApp.windows.first { $0 is NSPanel && $0.isVisible })
+                : (params["sheet"] as? Bool == true ? c.window?.attachedSheet : c.window)
+            return ["ok": Screenshot.write(shot, to: URL(fileURLWithPath: path))]
+
+        case "close_comparison":
+            let c = try target()
+            // Unsaved edits are never dropped silently: the agent saves first, or says to discard.
+            if c.model.isDirty && params["discard_edits"] as? Bool != true {
+                throw AgentError("This comparison has unsaved edits: call save first, or close_comparison with discard_edits true to drop them.")
+            }
+            c.window?.close()
+            return ["ok": true]
+
+        case "debug_windows" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            return ["toolbars": NSApp.windows.compactMap { $0.toolbar?.items.map(\.itemIdentifier.rawValue).joined(separator: ",") },
+                    "modal": NSApp.modalWindow.map { String(describing: type(of: $0)) } ?? "none",
+                    "windows": NSApp.windows.map { "\(type(of: $0)) visible=\($0.isVisible) title=\($0.title)" }]
+
+        case "debug_close" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            // For tests only: closes as the window's close button does (with its questions).
+            let c = try target()
+            DispatchQueue.main.async { c.window?.performClose(nil) }
+            return ["ok": true]
+
+        default:
+            throw AgentError("Unknown method \(method).")
+        }
+    }
+
+    static func source(_ params: [String: Any], _ side: String) throws -> Source? {
+        if let path = params["\(side)_path"] as? String, !path.isEmpty {
+            let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+            guard FileManager.default.fileExists(atPath: url.path) else { throw AgentError("\(side)_path does not exist: \(path)") }
+            return .file(url)
+        }
+        if let text = params["\(side)_text"] as? String {
+            return .text(text, title: params["\(side)_title"] as? String ?? (side == "left" ? "A" : "B"))
+        }
+        return nil
+    }
+
+    static func waitForResult(_ model: ComparisonModel) async throws {
+        for _ in 0..<600 {
+            if !model.isLoading { return }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        throw AgentError("The comparison is still running.")
+    }
+
+    static func describe(_ m: ComparisonModel) -> [String: Any] {
+        var out: [String: Any] = ["comparison_id": m.id, "title": m.title, "summary": m.subtitle]
+        out["left"] = m.left.map { $0.url?.path ?? $0.title } as Any
+        out["right"] = m.right.map { $0.url?.path ?? $0.title } as Any
+        switch m.state {
+        case .text(let t):
+            out["kind"] = "text"
+            out["difference_count"] = t.changeCount
+            out["additions"] = t.additions
+            out["deletions"] = t.deletions
+            out["changes"] = t.changes
+            out["current_difference"] = m.currentChange as Any
+        case .folder(let f):
+            out["kind"] = "folder"
+            out["different"] = f.summary.different
+            out["equal"] = f.summary.equal
+            out["unmatched"] = f.summary.unmatched
+        case .failed(let message):
+            out["kind"] = "error"
+            out["error"] = message
+        case .loading:
+            out["kind"] = "loading"
+        case .empty:
+            out["kind"] = "empty"
+        }
+        return out
+    }
+
+    static func folderResult(_ f: FolderComparison, filter: String?) -> [String: Any] {
+        let items = f.flattened().filter { (item, _) in
+            guard !item.isDirectory else { return false }
+            switch filter {
+            case "different": return item.status == .different || item.status == .kindMismatch
+            case "unmatched": return item.status == .onlyLeft || item.status == .onlyRight
+            case "equal": return item.status == .equal
+            default: return item.status != .equal
+            }
+        }
+        return ["left": f.leftURL.path, "right": f.rightURL.path, "summary": f.summaryDescription,
+                "items": items.prefix(5000).map { ["path": $0.0.id, "status": $0.0.status.rawValue] }]
+    }
+}

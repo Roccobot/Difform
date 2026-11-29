@@ -1,0 +1,119 @@
+import Foundation
+#if canImport(AppKit)
+import AppKit
+#endif
+
+/// The local connection between Difform and its helpers (the `difform` command line tool and
+/// the `difform-mcp` connector for AI agents). The app listens on 127.0.0.1 only and writes the
+/// port and a random token to a file only the current user can read.
+public enum AgentAPI {
+    public static let bundleIdentifier = "com.roccobot.difform"
+
+    public static var supportDirectory: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        return base.appendingPathComponent("Difform", isDirectory: true)
+    }
+
+    public static var endpointFile: URL { supportDirectory.appendingPathComponent("agent-endpoint.json") }
+
+    public struct Endpoint: Codable, Sendable {
+        public var port: UInt16
+        public var token: String
+        public var pid: Int32
+        public var version: String
+        public init(port: UInt16, token: String, pid: Int32, version: String) {
+            self.port = port; self.token = token; self.pid = pid; self.version = version
+        }
+    }
+
+    public static func readEndpoint() -> Endpoint? {
+        guard let data = try? Data(contentsOf: endpointFile),
+              let ep = try? JSONDecoder().decode(Endpoint.self, from: data) else { return nil }
+        // The file may be left over from an app that has quit.
+        if kill(ep.pid, 0) != 0 && errno == ESRCH { return nil }
+        return ep
+    }
+
+    public enum ClientError: Error, LocalizedError {
+        case notRunning, launchFailed(String), server(String), transport(String)
+        public var errorDescription: String? {
+            switch self {
+            case .notRunning: return "Difform is not running."
+            case .launchFailed(let s): return "Difform could not be started: \(s)"
+            case .server(let s): return s
+            case .transport(let s): return "No answer from Difform: \(s)"
+            }
+        }
+    }
+
+    /// Calls one method of the running app. `params` and the result are JSON objects.
+    public static func call(_ method: String, params: [String: Any] = [:], agent: String? = nil, endpoint: Endpoint, timeout: TimeInterval = 30) throws -> Any {
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:\(endpoint.port)/v1/\(method)")!)
+        request.httpMethod = "POST"
+        request.timeoutInterval = timeout
+        request.setValue("Bearer \(endpoint.token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let agent { request.setValue(agent, forHTTPHeaderField: "X-Difform-Agent") }
+        request.httpBody = try JSONSerialization.data(withJSONObject: params)
+
+        let semaphore = DispatchSemaphore(value: 0)
+        let box = Box<Result<Any, Error>>(.failure(ClientError.transport("timeout")))
+        let task = URLSession.shared.dataTask(with: request) { data, response, error in
+            defer { semaphore.signal() }
+            if let error { box.value = .failure(ClientError.transport(error.localizedDescription)); return }
+            guard let data, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                box.value = .failure(ClientError.transport("unreadable answer")); return
+            }
+            if let message = object["error"] as? String { box.value = .failure(ClientError.server(message)); return }
+            box.value = .success(object["result"] ?? NSNull())
+        }
+        task.resume()
+        if semaphore.wait(timeout: .now() + timeout + 1) == .timedOut { task.cancel() }
+        return try box.value.get()
+    }
+
+    #if canImport(AppKit)
+    /// The Difform.app that contains this helper, if the helper lives inside one.
+    public static func enclosingAppURL() -> URL? {
+        var url = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+        if !url.path.hasPrefix("/") {
+            url = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent(CommandLine.arguments[0]).resolvingSymlinksInPath()
+        }
+        while url.path != "/" {
+            url.deleteLastPathComponent()
+            if url.pathExtension == "app" { return url }
+        }
+        return nil
+    }
+
+    /// Returns the endpoint of the running app, starting the app when needed.
+    public static func ensureRunning(timeout: TimeInterval = 15) throws -> Endpoint {
+        if let ep = readEndpoint(), (try? call("status", endpoint: ep, timeout: 2)) != nil { return ep }
+        let appURL = enclosingAppURL() ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier)
+        guard let appURL else { throw ClientError.launchFailed("Difform.app was not found.") }
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = false
+        config.addsToRecentItems = false
+        let sem = DispatchSemaphore(value: 0)
+        let launchError = Box<Error?>(nil)
+        NSWorkspace.shared.openApplication(at: appURL, configuration: config) { _, error in
+            launchError.value = error
+            sem.signal()
+        }
+        _ = sem.wait(timeout: .now() + timeout)
+        if let error = launchError.value { throw ClientError.launchFailed(error.localizedDescription) }
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if let ep = readEndpoint(), (try? call("status", endpoint: ep, timeout: 2)) != nil { return ep }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        throw ClientError.notRunning
+    }
+    #endif
+}
+
+/// A mutable cell shared with a completion handler that runs on another thread.
+public final class Box<T>: @unchecked Sendable {
+    public var value: T
+    public init(_ value: T) { self.value = value }
+}
