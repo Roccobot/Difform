@@ -10,7 +10,14 @@ published under the PolyForm Noncommercial License 1.0.0 (`LICENSE.md`).
 - Side-by-side and unified text comparison, with changed words highlighted.
 - A minimap with every difference at a glance, on the left or on the right.
 - Folder comparison: different, equal and unmatched items, name filter.
-- Drop two files on the Dock icon, or on the window, to compare them.
+- Drop two files on the Dock icon, or on the window, to compare them; a single file dropped on A
+  or B takes that side's place. Which of two files opens as A is set in Settings › General (the
+  older one, the first by name, or the smaller one); more than two files are refused with a
+  notice, or cut to the first two, as you choose there. Only text files and folders are taken.
+- File › Recent comparisons lists the last ten pairs; a right click on a recent pair of the start
+  screen removes it. File › Load test files opens the two sample files.
+- Huge folders: contents compared in parallel on every core, with an animation while it works and
+  a Cancel button (50,000 files a side in about two seconds).
 - Edit either side by hand and resolve differences: ⌘← copies B into A, ⌘→ copies A into B,
   or keep both versions. Undo with ⌘Z, save with ⌘S.
 - Customizable shortcuts: ⌘↓ next difference, ⌘↑ previous difference, ⌘\ or ⌃⇥ swap A and B.
@@ -18,11 +25,14 @@ published under the PolyForm Noncommercial License 1.0.0 (`LICENSE.md`).
   a package with copies of both and a history of every change (.difform), whose files are
   exported with ⌘E. The originals are never touched by a package.
 - A short tour on the first launch, over two sample files of English proverbs (Help › Show the
-  tour opens it again).
+  tour opens it again). Difform › About Difform shows the version and what Difform is built with.
+- .dre and .difform files have their own icons and open in Difform; Settings › Integrations ›
+  Check associations makes sure of it.
 - `difform` command for Terminal and `git difftool`.
 - An MCP connector, so an AI agent such as Claude Code can open comparisons, read differences,
-  move the view, leave notes in the window, edit and save, save comparisons, and change theme
-  and language. Two ways to work with it: agent mode (it shows its work in Difform while you
+  move the view, leave notes in the window, edit and save, save comparisons, replace a side, use
+  the recent comparisons, load the sample files, check the file associations and change the
+  settings, the theme and the language. Two ways to work with it: agent mode (it shows its work in Difform while you
   watch) and interactive agent mode (a chat panel in Difform, answered by a separate Claude Code
   session that Difform starts).
 
@@ -80,7 +90,15 @@ licenza PolyForm Noncommercial 1.0.0 (`LICENSE.md`).
 - Confronto di testi affiancato e unificato, con le parole cambiate evidenziate.
 - Una minimap con tutte le differenze a colpo d'occhio, a sinistra o a destra.
 - Confronto di cartelle: elementi diversi, uguali e senza corrispondenza, filtro per nome.
-- Trascina due file sull'icona nel Dock, o nella finestra, per confrontarli.
+- Trascina due file sull'icona nel Dock, o nella finestra, per confrontarli; un solo file
+  trascinato su A o su B prende il posto di quel lato. Quale dei due file si apre come A si
+  sceglie in Impostazioni › Generali (il meno recente, il primo per nome o il più piccolo); più
+  di due file sono rifiutati con un avviso, oppure ridotti ai primi due, come scegli lì. Sono
+  accettati solo file di testo e cartelle.
+- File › Confronti recenti elenca le ultime dieci coppie; il clic destro su una coppia recente
+  della schermata iniziale la toglie. File › Carica i file di prova apre i due file di esempio.
+- Cartelle enormi: contenuti confrontati in parallelo su tutti i core, con un'animazione mentre
+  lavora e il pulsante Annulla (50.000 file per lato in circa due secondi).
 - Modifica a mano ciascun lato e risolvi le differenze: ⌘← copia B in A, ⌘→ copia A in B,
   oppure tieni entrambe le versioni. ⌘Z annulla, ⌘S salva.
 - Scorciatoie personalizzabili: ⌘↓ differenza successiva, ⌘↑ precedente, ⌘\ o ⌃⇥ scambia A e B.
@@ -88,10 +106,14 @@ licenza PolyForm Noncommercial 1.0.0 (`LICENSE.md`).
   o un cambio di nome), oppure un pacchetto con la copia di entrambi e la cronologia di ogni
   modifica (.difform), i cui file si esportano con ⌘E. Un pacchetto non tocca mai gli originali.
 - Un breve tour al primo avvio, su due file di esempio con proverbi inglesi (Aiuto › Mostra il
-  tour lo riapre).
+  tour lo riapre). Difform › Informazioni su Difform mostra la versione e con che cosa è fatta.
+- I file .dre e .difform hanno le loro icone e si aprono in Difform; Impostazioni › Integrazioni
+  › Verifica associazioni se ne accerta.
 - Comando `difform` per il Terminale e per `git difftool`.
 - Un connettore MCP: un agente AI come Claude Code apre confronti, legge le differenze, sposta la
-  vista, lascia note nella finestra, modifica e salva, salva i confronti e cambia tema e lingua.
+  vista, lascia note nella finestra, modifica e salva, salva i confronti, cambia un lato, usa i
+  confronti recenti, carica i file di prova, verifica le associazioni dei file e cambia
+  impostazioni, tema e lingua.
   Si lavora in due modi: modalità agente (mostra il lavoro in Difform mentre lo guardi) e
   modalità agente interattiva (un pannello di chat in Difform, a cui risponde una sessione di
   Claude Code separata, avviata da Difform). Il connettore chiede gli strumenti all'app aperta e, quando
