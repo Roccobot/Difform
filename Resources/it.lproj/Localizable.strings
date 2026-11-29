@@ -390,3 +390,10 @@
 "Myers' diff algorithm (1986)" = "Algoritmo di Myers (1986)";
 "Patience diff (Bram Cohen)" = "Confronto 'patience' (Bram Cohen)";
 "Published method" = "Metodo pubblicato";
+
+/* Recent comparisons menu */
+"No recent comparisons" = "Nessun confronto recente";
+"Clear recents" = "Cancella recenti";
+"Do you really want to clear the recent comparisons?" = "Vuoi davvero cancellare i confronti recenti?";
+"Clear" = "Cancella";
+"Remove from recents" = "Rimuovi dai recenti";

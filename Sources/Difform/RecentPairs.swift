@@ -58,6 +58,9 @@ final class RecentPairs: ObservableObject {
         }
     }
 
+    /// The most pairs listed in File › Recent comparisons.
+    static let inMenu = 10
+
     func record(left: URL, right: URL, isFolder: Bool) {
         let pair = Pair(left: left.standardizedFileURL.path, right: right.standardizedFileURL.path, isFolder: isFolder, date: Date(),
                         leftBookmark: try? left.bookmarkData(options: Edition.bookmarkOptions, includingResourceValuesForKeys: nil, relativeTo: nil),
@@ -65,6 +68,22 @@ final class RecentPairs: ObservableObject {
         pairs.removeAll { $0 == pair }
         pairs.insert(pair, at: 0)
         if pairs.count > kept { pairs.removeLast(pairs.count - kept) }
+        save()
+    }
+
+    /// Right click › Remove from recents, on the start screen.
+    func remove(_ pair: Pair) {
+        pairs.removeAll { $0 == pair }
+        save()
+    }
+
+    /// File › Recent comparisons › Clear recents.
+    func clear() {
+        pairs.removeAll()
+        save()
+    }
+
+    private func save() {
         UserDefaults.standard.set(pairs.map { p -> [String: Any] in
             var e: [String: Any] = ["left": p.left, "right": p.right, "folder": p.isFolder]
             if let d = p.date { e["date"] = d.timeIntervalSince1970 }
@@ -74,13 +93,17 @@ final class RecentPairs: ObservableObject {
         }, forKey: key)
     }
 
-    var available: [Pair] {
+    /// The pairs whose two items are still there, newest first: the first three on the start
+    /// screen, up to ten in the File menu.
+    var available: [Pair] { available(limit: Self.shown) }
+
+    func available(limit: Int) -> [Pair] {
         let fm = FileManager.default
         func ok(_ path: String, folder: Bool) -> Bool {
             var dir: ObjCBool = false
             return fm.fileExists(atPath: path, isDirectory: &dir) && dir.boolValue == folder
         }
-        return Array(pairs.filter { ok($0.left, folder: $0.isFolder) && ok($0.right, folder: $0.isFolder) }.prefix(Self.shown))
+        return Array(pairs.filter { ok($0.left, folder: $0.isFolder) && ok($0.right, folder: $0.isFolder) }.prefix(limit))
     }
 }
 
@@ -99,6 +122,9 @@ struct RecentPairsView: View {
                     .padding(.leading, 4)
                 ForEach(pairs) { pair in
                     RecentPairRow(pair: pair) { open(pair) }
+                        .contextMenu {
+                            Button(L("Remove from recents")) { recents.remove(pair) }
+                        }
                 }
             }
             // As wide as the drop areas below.

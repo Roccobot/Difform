@@ -99,6 +99,12 @@ enum MainMenu {
         let m = NSMenu(title: L("File"))
         add(.newComparison, to: m)
         add(.openFiles, to: m)
+        // Filled each time it opens (RecentsMenu), so it always shows the pairs still there.
+        let recent = NSMenuItem(title: L("Recent comparisons"), action: nil, keyEquivalent: "")
+        let recentMenu = NSMenu(title: L("Recent comparisons"))
+        recentMenu.delegate = RecentsMenu.shared
+        recent.submenu = recentMenu
+        m.addItem(recent)
         m.addItem(.separator())
         add(.save, to: m)
         add(.saveLeft, to: m)

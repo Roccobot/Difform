@@ -593,6 +593,12 @@ enum AgentHandler {
             guard let path = params["path"] as? String else { throw AgentError("path is required.") }
             return ["ok": Screenshot.write(NSApp.windows.first { $0.title == L("About Difform") }, to: URL(fileURLWithPath: path))]
 
+        case "debug_recents_menu" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            // For tests only: the titles of File › Recent comparisons, as the menu would show them.
+            let menu = NSMenu()
+            RecentsMenu.shared.menuNeedsUpdate(menu)
+            return ["items": menu.items.map { $0.isSeparatorItem ? "---" : "\($0.title)\($0.isEnabled && $0.action != nil ? "" : " (off)")" }]
+
         case "debug_close" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             // For tests only: closes as the window's close button does (with its questions).
             let c = try target()
