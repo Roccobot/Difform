@@ -136,7 +136,7 @@
 "Swap A and B" = "Scambia A e B";
 "System monospaced" = "Monospaziato di sistema";
 "Tab width: %d spaces" = "Larghezza della tabulazione: %d spazi";
-"Text view" = "Vista del testo";
+"View for text files" = "Vista per i file di testo";
 "Text" = "Testo";
 "The command is not inside this copy of Difform. Build the app with 'make' first." = "Questa copia di Difform non contiene il comando. Compila prima l'app con 'make'.";
 "The difform command could not be installed" = "Non è stato possibile installare il comando difform";

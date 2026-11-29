@@ -92,7 +92,7 @@ struct GeneralSettings: View {
                 RoomyPicker(title: L("Minimap"), selection: $prefs.minimapPosition,
                             options: MinimapPosition.allCases.map { ($0, $0.title) },
                             description: L("The minimap shows every difference of the text at a glance."))
-                RoomyPicker(title: L("Text view"), selection: $prefs.viewMode,
+                RoomyPicker(title: L("View for text files"), selection: $prefs.viewMode,
                             options: ViewMode.allCases.map { ($0, $0.title) })
             }
             Section {
@@ -337,13 +337,13 @@ struct IntegrationSettings: View {
                 }
             }
             Section(L("AI agents")) {
-                Toggle(L("Let AI agents use Difform"), isOn: $prefs.agentConnectorEnabled)
-                Text(L("An agent such as Claude Code can open comparisons, read the differences, move to a difference and leave notes under it. Everything it does shows in the window."))
-                    .font(.callout).foregroundStyle(.secondary)
+                // The note belongs to the switch, in the same row (no separator between them).
+                SettingToggle(title: L("Let AI agents use Difform"),
+                              note: L("An agent such as Claude Code can open comparisons, read the differences, move to a difference and leave notes under it. Everything it does shows in the window."),
+                              isOn: $prefs.agentConnectorEnabled)
                 CopyRow(title: L("Claude Code (paste in Terminal)"), text: Integration.claudeCodeCommand)
-                CopyRow(title: L("Claude Code in agent mode with the integrated chat (paste in Terminal)"), text: Integration.claudeChannelCommand)
-                Text(L("Only if your Anthropic account has the Channels feature turned on."))
-                    .font(.callout).foregroundStyle(.secondary)
+                CopyRow(title: L("Claude Code in agent mode with the integrated chat (paste in Terminal)"), text: Integration.claudeChannelCommand,
+                        note: L("Only if your Anthropic account has the Channels feature turned on."))
                 CopyRow(title: L("Other agents (MCP settings)"), text: Integration.mcpJSON)
             }
         }
@@ -354,6 +354,8 @@ struct IntegrationSettings: View {
 struct CopyRow: View {
     let title: String
     let text: String
+    /// A line under the command, in the same row (no separator between them).
+    var note: String? = nil
     @State private var copied = false
 
     var body: some View {
@@ -373,6 +375,9 @@ struct CopyRow: View {
                 .padding(6)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 6).fill(Theme.surfaceHigh))
+            if let note {
+                Text(note).font(.callout).foregroundStyle(.secondary).padding(.top, 2)
+            }
         }
     }
 }
