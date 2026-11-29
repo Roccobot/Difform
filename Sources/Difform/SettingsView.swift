@@ -112,6 +112,45 @@ struct GeneralSettings: View {
                 }
             }
             Section {
+                HStack(alignment: .center, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(L("Dragging more than two files"))
+                        Text(L("Difform is made to compare pairs of items. Choose whether you'd rather get just a notice when you drag more files (the default) or want the first two documents loaded as A and B and the others left out."))
+                            .font(.callout)
+                            .foregroundStyle(Theme.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 12)
+                    Picker("", selection: $prefs.multiDrop) {
+                        ForEach(MultiDrop.allCases) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
+                    .tint(Theme.secondaryText)
+                }
+                // Which two: only while the first two are loaded.
+                if prefs.multiDrop == .firstTwo {
+                    HStack(alignment: .center, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(L("Which two"))
+                            KeyCaps.text(L("`Selection`: the first two as the Finder hands them over. `Name`: the first two in alphabetical order. `Date`: the two modified most recently. Either way the A / B choice above then places them."), boxed: false)
+                                .font(.callout)
+                                .foregroundStyle(Theme.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 12)
+                        Picker("", selection: $prefs.multiDropPick) {
+                            ForEach(MultiDropPick.allCases) { Text($0.title).tag($0) }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .fixedSize()
+                        .tint(Theme.secondaryText)
+                    }
+                }
+            }
+            Section {
                 SettingToggle(title: L("Open comparisons as tabs"), isOn: $prefs.preferTabs)
                 SettingToggle(title: L("Wrap around after the last difference"), isOn: $prefs.wrapAround)
                 SettingToggle(title: L("Line-by-line comparison"),

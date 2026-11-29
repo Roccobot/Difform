@@ -426,3 +426,13 @@
 "Sets which file opens as A (on the left) when two documents are loaded together by dragging them onto the window or the icon. `Date` means the older file; `Name` the first in alphabetical order, `Size` the smaller file. It is only the first view: the two files can swap places at any time with the `⇆` button or with `⌘\\`." = "Definisce quale file è aperto come A (a sinistra) se due documenti sono caricati insieme con trascinamento sulla finestra o sull'icona. `Data` significa il file meno recente; `Nome` il primo in ordine alfabetico, `Dimensione` il file più piccolo. Si tratta solo della vista iniziale: i due file possono essere scambiati di posizione in qualsiasi momento con il pulsante `⇆` o con `⌘\\`.";
 "Date" = "Data";
 "File associations" = "Associazioni dei file";
+
+/* More than two files */
+"Dragging more than two files" = "Trascinamento di più di due file";
+"Difform is made to compare pairs of items. Choose whether you'd rather get just a notice when you drag more files (the default) or want the first two documents loaded as A and B and the others left out." = "Difform è nato per confrontare coppie di elementi. Scegli se preferisci solo un avviso al trascinamento di più file (comportamento predefinito) o se vuoi che i primi due documenti siano caricati come A e B e gli altri scartati.";
+"Ignore (with a notice)" = "Ignora (con avviso)";
+"Load the first 2 files" = "Carica i primi 2 file";
+"Which two" = "Quali due";
+"Selection" = "Selezione";
+"`Selection`: the first two as the Finder hands them over. `Name`: the first two in alphabetical order. `Date`: the two modified most recently. Either way the A / B choice above then places them." = "`Selezione`: i primi due nell'ordine in cui li passa il Finder. `Nome`: i primi due in ordine alfabetico. `Data`: i due modificati più di recente. In ogni caso, poi li dispone il criterio A / B qui sopra.";
+"No files loaded.\nDrag only 1 or 2 files at a time." = "Nessun file caricato.\nTrascina solo 1 o 2 file per volta.";

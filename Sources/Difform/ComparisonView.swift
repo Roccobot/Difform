@@ -428,7 +428,16 @@ enum SupportedFiles {
         if ok.count < urls.count {
             ToastCenter.shared.show(L("Only text files are supported."), symbol: "doc.text.magnifyingglass")
         }
-        return ok
+        // Difform compares pairs: more than two items are refused with a notice, or cut to two
+        // as Settings › General says.
+        guard ok.count > 2 else { return ok }
+        switch Prefs.shared.multiDrop {
+        case .ignore:
+            ToastCenter.shared.show(L("No files loaded.\nDrag only 1 or 2 files at a time."), symbol: "exclamationmark.triangle")
+            return []
+        case .firstTwo:
+            return Prefs.shared.multiDropPick.pick(ok)
+        }
     }
 }
 

@@ -73,6 +73,45 @@ enum ABAssignment: String, CaseIterable, Identifiable {
     }
 }
 
+/// What happens when more than two files are dropped at once.
+enum MultiDrop: String, CaseIterable, Identifiable {
+    case ignore, firstTwo
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .ignore: return L("Ignore (with a notice)")
+        case .firstTwo: return L("Load the first 2 files")
+        }
+    }
+}
+
+/// Which two of them are loaded with MultiDrop.firstTwo (then placed by the A and B choice).
+enum MultiDropPick: String, CaseIterable, Identifiable {
+    case selection, name, date
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .selection: return L("Selection")
+        case .name: return L("Name")
+        case .date: return L("Date")
+        }
+    }
+
+    /// The two to keep: the first two as the Finder hands them over, the first two in
+    /// alphabetical order, or the two modified most recently.
+    func pick(_ urls: [URL]) -> [URL] {
+        switch self {
+        case .selection:
+            return Array(urls.prefix(2))
+        case .name:
+            return Array(urls.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }.prefix(2))
+        case .date:
+            func date(_ u: URL) -> Date { (try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast }
+            return Array(urls.sorted { date($0) > date($1) }.prefix(2))
+        }
+    }
+}
+
 enum ViewMode: String, CaseIterable, Identifiable {
     case blocks, unified
     var id: String { rawValue }
@@ -112,6 +151,8 @@ final class Prefs: ObservableObject {
 
     @Published var minimapPosition: MinimapPosition { didSet { d.set(minimapPosition.rawValue, forKey: "minimapPosition") } }
     @Published var abAssignment: ABAssignment { didSet { d.set(abAssignment.rawValue, forKey: "abAssignment") } }
+    @Published var multiDrop: MultiDrop { didSet { d.set(multiDrop.rawValue, forKey: "multiDrop") } }
+    @Published var multiDropPick: MultiDropPick { didSet { d.set(multiDropPick.rawValue, forKey: "multiDropPick") } }
     @Published var viewMode: ViewMode { didSet { d.set(viewMode.rawValue, forKey: "viewMode") } }
     @Published var appearance: AppearanceChoice { didSet { d.set(appearance.rawValue, forKey: "appearance"); applyAppearance() } }
     @Published var fontName: String { didSet { d.set(fontName, forKey: "fontName") } }
@@ -185,6 +226,8 @@ final class Prefs: ObservableObject {
         ])
         minimapPosition = MinimapPosition(rawValue: d.string(forKey: "minimapPosition") ?? "") ?? .right
         abAssignment = ABAssignment(rawValue: d.string(forKey: "abAssignment") ?? "") ?? .olderLeft
+        multiDrop = MultiDrop(rawValue: d.string(forKey: "multiDrop") ?? "") ?? .ignore
+        multiDropPick = MultiDropPick(rawValue: d.string(forKey: "multiDropPick") ?? "") ?? .selection
         viewMode = ViewMode(rawValue: d.string(forKey: "viewMode") ?? "") ?? .blocks
         appearance = AppearanceChoice(rawValue: d.string(forKey: "appearance") ?? "") ?? .system
         fontName = d.string(forKey: "fontName") ?? ""
