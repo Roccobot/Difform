@@ -616,6 +616,12 @@ enum AgentHandler {
             try await waitForResult(c.model)
             return describe(c.model).merging(["left_dirty": c.model.leftDirty, "right_dirty": c.model.rightDirty]) { a, _ in a }
 
+        case "debug_file_menu" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            // For tests only: the File menu as it is now, after validation.
+            guard let file = NSApp.mainMenu?.items.first(where: { $0.submenu?.title == L("File") })?.submenu else { return ["items": []] }
+            file.update()
+            return ["items": file.items.map { $0.isSeparatorItem ? "---" : "\($0.title) [\($0.action.map(NSStringFromSelector) ?? "-")] \($0.keyEquivalentModifierMask.contains(.shift) ? "⇧" : "")\($0.keyEquivalent)" }]
+
         case "debug_close" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             // For tests only: closes as the window's close button does (with its questions).
             let c = try target()

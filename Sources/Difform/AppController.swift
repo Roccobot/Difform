@@ -285,6 +285,22 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         window.toolbar = toolbar
     }
 
+    /// File › Close the tab / Close the window (⌘W): the tab when the window has several,
+    /// otherwise the window (Settings and the About panel too).
+    @objc func closeCurrent(_ sender: Any?) {
+        (NSApp.keyWindow ?? NSApp.mainWindow)?.performClose(sender)
+    }
+
+    /// File › Close the window (⇧⌘W), shown while the window has tabs: closes all of them.
+    @objc func closeWholeWindow(_ sender: Any?) {
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return }
+        for tab in window.tabbedWindows ?? [window] { tab.performClose(sender) }
+    }
+
+    private var keyWindowHasTabs: Bool {
+        ((NSApp.keyWindow ?? NSApp.mainWindow)?.tabbedWindows?.count ?? 0) > 1
+    }
+
     /// File › Load test files: the two sample files of the tour, in the empty window or, when a
     /// comparison is open, in a new tab or window.
     @objc func loadTestFiles(_ sender: Any?) {
@@ -459,6 +475,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(closeCurrent(_:)) {
+            menuItem.title = keyWindowHasTabs ? L("Close the tab") : L("Close the window")
+            return NSApp.keyWindow ?? NSApp.mainWindow != nil
+        }
+        if menuItem.action == #selector(closeWholeWindow(_:)) {
+            menuItem.isHidden = !keyWindowHasTabs
+            return keyWindowHasTabs
+        }
         let p = Prefs.shared
         switch menuItem.action {
         case #selector(setSideBySide(_:)): menuItem.state = p.viewMode == .blocks ? .on : .off

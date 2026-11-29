@@ -116,7 +116,11 @@ enum MainMenu {
         m.addItem(.separator())
         m.addItem(withTitle: L("Load test files"), action: #selector(AppController.loadTestFiles(_:)), keyEquivalent: "")
         m.addItem(.separator())
-        m.addItem(withTitle: L("Close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        // Difform's own close commands: with NSWindow.performClose macOS retitled the item itself
+        // ('Chiudi finestra', 'Chiudi pannello'); these say 'Close the tab' or 'Close the window'.
+        m.addItem(withTitle: L("Close the window"), action: #selector(AppController.closeCurrent(_:)), keyEquivalent: "w")
+        let whole = m.addItem(withTitle: L("Close the window"), action: #selector(AppController.closeWholeWindow(_:)), keyEquivalent: "w")
+        whole.keyEquivalentModifierMask = [.command, .shift]
         return m
     }
 
