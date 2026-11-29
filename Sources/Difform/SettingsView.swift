@@ -96,15 +96,25 @@ struct GeneralSettings: View {
                             options: ViewMode.allCases.map { ($0, $0.title) })
             }
             Section {
-                Picker(selection: $prefs.abAssignment) {
-                    ForEach(ABAssignment.allCases) { Text($0.title).tag($0) }
-                } label: {
-                    Text(L("A and B assignment"))
-                    KeyCaps.text(L("Sets which file is shown on the left (A) when two documents are loaded together by dragging them onto the window or the Dock icon. By default the file modified least recently is on the left. Either way this is only the first view: the two files can swap places at any time with the `⇆` button or `⌘\\`."), boxed: false)
-                        .foregroundStyle(Theme.secondaryText)
+                // The menu is centered on the whole block, title and note (a picker's own label puts
+                // it level with the title only).
+                HStack(alignment: .center, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(L("Opening as A / B"))
+                        KeyCaps.text(L("Sets which file opens as A (on the left) when two documents are loaded together by dragging them onto the window or the icon. `Date` means the older file; `Name` the first in alphabetical order, `Size` the smaller file. It is only the first view: the two files can swap places at any time with the `⇆` button or with `⌘\\`."), boxed: false)
+                            .font(.callout)
+                            .foregroundStyle(Theme.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 12)
+                    Picker("", selection: $prefs.abAssignment) {
+                        ForEach(ABAssignment.allCases) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
+                    .tint(Theme.secondaryText)
                 }
-                .pickerStyle(.menu)
-                .tint(Theme.secondaryText)
             }
             Section {
                 SettingToggle(title: L("Open comparisons as tabs"), isOn: $prefs.preferTabs)
@@ -183,8 +193,8 @@ struct FolderSettings: View {
             }
             Section {
                 SettingRow(title: L("Skip large files"),
-                           note: L("Set a limit (MB) above which two files of exactly the same size in bytes count as identical. Speeds up comparing folders by not reading heavy files (often videos). Set it to zero to read every file in full.")) {
-                    NumberField(value: $prefs.largeFileLimitMB, range: 0...100_000, step: 50, width: 64)
+                           note: L("Set a limit above which two files of exactly the same size in bytes count as identical. Speeds up comparing folders by not reading heavy files (often videos). Set it to zero to read every file in full.")) {
+                    NumberField(value: $prefs.largeFileLimitMB, range: 0...100_000, step: 50, width: 64, unit: "MB")
                 }
             }
         }
@@ -412,9 +422,12 @@ struct NumberField: View {
     let range: ClosedRange<Int>
     var step: Int = 1
     var width: CGFloat = 40
+    /// The unit, written just before the arrows (MB).
+    var unit: String? = nil
 
     var body: some View {
         HStack(spacing: 4) {
+            if let unit { Text(unit).foregroundStyle(Theme.secondaryText).padding(.trailing, 2) }
             Stepper("", value: $value, in: range, step: step).labelsHidden()
             TextField("", value: Binding(get: { value }, set: { value = min(max($0, range.lowerBound), range.upperBound) }),
                       format: .number.grouping(.never))

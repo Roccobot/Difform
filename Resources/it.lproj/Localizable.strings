@@ -284,7 +284,7 @@
 "Tab width (number of spaces)" = "Larghezza della tabulazione (numero di spazi)";
 "Don't read files larger than (MB)" = "Non leggere i file oltre (MB)";
 "Skip large files" = "Ignora i file grandi";
-"Set a limit (MB) above which two files of exactly the same size in bytes count as identical. Speeds up comparing folders by not reading heavy files (often videos). Set it to zero to read every file in full." = "Imposta un limite (MB) oltre il quale due file con la dimensione dello stesso numero di byte sono considerati identici. Velocizza il confronto tra cartelle evitando di scansionare file pesanti (spesso video). Imposta a zero per far leggere tutti i file per intero.";
+"Set a limit above which two files of exactly the same size in bytes count as identical. Speeds up comparing folders by not reading heavy files (often videos). Set it to zero to read every file in full." = "Imposta un limite oltre il quale due file con la dimensione dello stesso numero di byte sono considerati identici. Velocizza il confronto tra cartelle evitando di scansionare file pesanti (spesso video). Imposta a zero per far leggere tutti i file per intero.";
 "Swap '%@' and '%@'" = "Scambia '%@' e '%@'";
 "macOS theme" = "Tema di macOS";
 "macOS language" = "Lingua di macOS";
@@ -388,10 +388,6 @@
 "Remove from recents" = "Rimuovi dai recenti";
 
 /* A and B, test files, associations */
-"A and B assignment" = "Assegnazione di A e B";
-"Sets which file is shown on the left (A) when two documents are loaded together by dragging them onto the window or the Dock icon. By default the file modified least recently is on the left. Either way this is only the first view: the two files can swap places at any time with the `⇆` button or `⌘\\`." = "Stabilisce quale file è visualizzato a sinistra (A) se due documenti sono caricati insieme con trascinamento sulla finestra o sull'icona del Dock. Per impostazione predefinita, a sinistra appare il file con data di modifica meno recente. In ogni caso, si tratta solo della vista iniziale, e i due file possono essere scambiati di posizione in qualsiasi momento con il pulsante `⇆` o `⌘\\`.";
-"The older one on the left" = "Il meno recente a sinistra";
-"The first in alphabetical order on the left" = "Il primo in ordine alfabetico a sinistra";
 "Load test files" = "Carica i file di prova";
 "Check that .dre and .difform files are opened by Difform." = "Verifica che i file .dre e .difform siano aperti da Difform.";
 "Check associations" = "Verifica associazioni";
@@ -426,3 +422,6 @@
 /* Close */
 "Close the window" = "Chiudi la finestra";
 "Close the tab" = "Chiudi il pannello";
+"Opening as A / B" = "Criterio di apertura come A / B";
+"Sets which file opens as A (on the left) when two documents are loaded together by dragging them onto the window or the icon. `Date` means the older file; `Name` the first in alphabetical order, `Size` the smaller file. It is only the first view: the two files can swap places at any time with the `⇆` button or with `⌘\\`." = "Definisce quale file è aperto come A (a sinistra) se due documenti sono caricati insieme con trascinamento sulla finestra o sull'icona. `Data` significa il file meno recente; `Nome` il primo in ordine alfabetico, `Dimensione` il file più piccolo. Si tratta solo della vista iniziale: i due file possono essere scambiati di posizione in qualsiasi momento con il pulsante `⇆` o con `⌘\\`.";
+"Date" = "Data";

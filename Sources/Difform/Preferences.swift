@@ -45,12 +45,14 @@ enum MinimapPosition: String, CaseIterable, Identifiable {
 /// Which of two files dropped together goes on the left (A). Only the first view: they can be
 /// swapped at any time.
 enum ABAssignment: String, CaseIterable, Identifiable {
-    case olderLeft, alphabeticalLeft
+    /// In this order in Settings: Date, Name, Size.
+    case olderLeft, alphabeticalLeft, smallerLeft
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .olderLeft: return L("The older one on the left")
-        case .alphabeticalLeft: return L("The first in alphabetical order on the left")
+        case .olderLeft: return L("Date")
+        case .alphabeticalLeft: return L("Name")
+        case .smallerLeft: return L("Size")
         }
     }
 
@@ -63,6 +65,10 @@ enum ABAssignment: String, CaseIterable, Identifiable {
             return (a, b)
         case .alphabeticalLeft:
             return b.lastPathComponent.localizedStandardCompare(a.lastPathComponent) == .orderedAscending ? (b, a) : (a, b)
+        case .smallerLeft:
+            func size(_ u: URL) -> Int? { try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize }
+            if let sa = size(a), let sb = size(b), sb < sa { return (b, a) }
+            return (a, b)
         }
     }
 }
