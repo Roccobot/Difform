@@ -100,7 +100,7 @@ struct GeneralSettings: View {
                     ForEach(ABAssignment.allCases) { Text($0.title).tag($0) }
                 } label: {
                     Text(L("A and B assignment"))
-                    KeyCaps.text(L("Sets which file is shown on the left (A) when two documents are loaded together by dragging them onto the window or the Dock icon. By default the file modified least recently is on the left. Either way this is only the first view: the two files can swap places at any time with the `⇆` button or `⌘\\`."))
+                    KeyCaps.text(L("Sets which file is shown on the left (A) when two documents are loaded together by dragging them onto the window or the Dock icon. By default the file modified least recently is on the left. Either way this is only the first view: the two files can swap places at any time with the `⇆` button or `⌘\\`."), boxed: false)
                         .foregroundStyle(Theme.secondaryText)
                 }
                 .pickerStyle(.menu)

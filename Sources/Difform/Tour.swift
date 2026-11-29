@@ -124,6 +124,8 @@ struct TourOverlay: View {
                 Text("\(index + 1)/\(count)").font(.system(size: 11).monospacedDigit()).foregroundStyle(Theme.secondaryText)
             }
             KeyCaps.text(step.text, fontSize: 13)
+                // Every line as tall as one holding a shortcut's box, so the lines are evenly spaced.
+                .lineHeight(.exact(points: 22))
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)

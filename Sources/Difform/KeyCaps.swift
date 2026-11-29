@@ -40,12 +40,15 @@ enum KeyCaps {
         return result + Text(rest)
     }
 
-    /// The text with every `key` turned into a box.
-    static func text(_ string: String, fontSize: CGFloat = NSFont.preferredFont(forTextStyle: .callout).pointSize) -> Text {
+    /// The text with every `key` turned into a box, or only set in bold (`boxed` false: a box
+    /// makes its line taller than the others, which a paragraph with a fixed line height, like
+    /// the tour's, hides).
+    static func text(_ string: String, fontSize: CGFloat = NSFont.preferredFont(forTextStyle: .callout).pointSize, boxed: Bool = true) -> Text {
         var result = Text("")
         for (i, part) in string.components(separatedBy: "`").enumerated() where !part.isEmpty {
             if i % 2 == 1 {
-                result = result + Text(Image(nsImage: image(part, fontSize: fontSize))).baselineOffset(-fontSize * 0.2)
+                result = result + (boxed ? Text(Image(nsImage: image(part, fontSize: fontSize))).baselineOffset(-fontSize * 0.2)
+                                         : Text(part).bold())
             } else {
                 result = result + symbols(part)
             }
