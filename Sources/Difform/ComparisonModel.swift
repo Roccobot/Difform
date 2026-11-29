@@ -324,6 +324,8 @@ final class ComparisonModel: ObservableObject, Identifiable {
         do {
             let a = try load(left), b = try load(right)
             return .text(TextComparison(left: a, right: b, options: options))
+        } catch TextLoadError.binary {
+            return .failed(L("Difform compares only text files and folders: load another file."))
         } catch {
             return .failed(error.localizedDescription)
         }

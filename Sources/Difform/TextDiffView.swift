@@ -258,7 +258,7 @@ struct BlocksRowView: View {
     var perform: (RowAction) -> Void = { _ in }
 
     var body: some View {
-        HStack(spacing: 0) {
+        HalvesLayout(gutter: CenterGutter.width) {
             side(.left, lines: comparison.left.lines, range: row.left, highlights: row.leftHighlights)
             CenterGutter(kind: row.kind, selected: selected, leftEmpty: row.left.isEmpty, rightEmpty: row.right.isEmpty, editable: editable,
                          firstLineHeight: metrics.lineHeight + 2, perform: perform)
@@ -299,6 +299,35 @@ struct BlocksRowView: View {
 }
 
 enum Side { case left, right }
+
+/// Side A, the middle column and side B, the two sides exactly half of what the middle column
+/// leaves each: a stack shares the width by what each side holds, so a side with long lines
+/// took more and the middle line moved away from the swap button above it.
+struct HalvesLayout: Layout {
+    let gutter: CGFloat
+
+    private func half(_ width: CGFloat) -> CGFloat { max(0, (width - gutter) / 2) }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 800
+        let h = half(width)
+        let widths = [h, gutter, h]
+        var height: CGFloat = 0
+        for (view, w) in zip(subviews, widths) {
+            height = max(height, view.sizeThatFits(ProposedViewSize(width: w, height: proposal.height)).height)
+        }
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let h = half(bounds.width)
+        var x = bounds.minX
+        for (view, w) in zip(subviews, [h, gutter, h]) {
+            view.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: w, height: bounds.height))
+            x += w
+        }
+    }
+}
 
 /// What a row asks the comparison to do.
 enum RowAction {
@@ -379,6 +408,9 @@ struct CenterGutter: View {
             Theme.divider.frame(width: 1).frame(maxWidth: .infinity, maxHeight: .infinity)
             if kind != .equal {
                 Theme.background(kind, selected: selected)
+                // The middle line runs through blocks too, in the block's own line color, so the
+                // middle of the window (under the swap button) reads on every row.
+                Theme.line(kind).opacity(selected ? 0.9 : 0.5).frame(width: 1).frame(maxWidth: .infinity, maxHeight: .infinity)
                 // Copy this difference across with one click (shown on the selected one and on hover).
                 // Side by side so they fit a single line, centered on the block.
                 if editable && (selected || hovering) {

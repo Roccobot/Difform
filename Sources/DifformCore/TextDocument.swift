@@ -99,6 +99,19 @@ public enum TextLoadError: Error, LocalizedError, Sendable {
 }
 
 public enum TextLoader {
+    /// Whether a file or folder can be compared: folders always, files when their first 8 KB
+    /// hold no zero byte (or start with a UTF-16 byte order mark), as `decode` decides.
+    public static func isComparable(_ url: URL) -> Bool {
+        var dir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &dir) else { return false }
+        if dir.boolValue { return true }
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return true }
+        defer { try? handle.close() }
+        let probe = (try? handle.read(upToCount: 8192)) ?? Data()
+        if probe.starts(with: [0xFF, 0xFE]) || probe.starts(with: [0xFE, 0xFF]) { return true }
+        return !probe.contains(0)
+    }
+
     /// Reads a file and decodes it as text. Binary files (a zero byte in the first 8 KB)
     /// are refused, so the comparison never shows garbage.
     public static func load(url: URL) throws -> TextDocument {

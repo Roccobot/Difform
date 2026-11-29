@@ -50,7 +50,10 @@ struct ComparisonView: View {
             TourOverlay(model: model, anchors: anchors)
         }
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers, location in
-            loadURLs(providers) { urls in model.accept(urls: urls) }
+            loadURLs(providers) { urls in
+                let ok = SupportedFiles.filter(urls)
+                if !ok.isEmpty { model.accept(urls: ok) }
+            }
             return true
         }
         .overlay {
@@ -370,7 +373,10 @@ struct DropZone: View {
                 let panel = NSOpenPanel()
                 panel.canChooseDirectories = true
                 panel.allowsMultipleSelection = true
-                if panel.runModal() == .OK { accept(panel.urls) }
+                if panel.runModal() == .OK {
+                    let ok = SupportedFiles.filter(panel.urls)
+                    if !ok.isEmpty { accept(ok) }
+                }
             }
             .buttonStyle(.app)
         }
@@ -379,9 +385,25 @@ struct DropZone: View {
         // The half takes a light accent veil while a file is dragged over it.
         .background(Theme.accent.opacity(targeted ? 0.12 : 0))
         .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
-            loadURLs(providers) { accept($0) }
+            loadURLs(providers) { urls in
+                let ok = SupportedFiles.filter(urls)
+                if !ok.isEmpty { accept(ok) }
+            }
             return true
         }
+    }
+}
+
+/// Files dropped or chosen: text files and folders go on, anything else is left out with a
+/// toast, each time.
+@MainActor
+enum SupportedFiles {
+    static func filter(_ urls: [URL]) -> [URL] {
+        let ok = urls.filter { !$0.isFileURL || TextLoader.isComparable($0) }
+        if ok.count < urls.count {
+            ToastCenter.shared.show(L("Only text files are supported."), symbol: "doc.text.magnifyingglass")
+        }
+        return ok
     }
 }
 

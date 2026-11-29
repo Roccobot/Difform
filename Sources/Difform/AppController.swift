@@ -112,7 +112,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         // Saved comparisons open on their own; the other files are paired as before.
         let saved = urls.filter { $0.isFileURL && (ReferenceComparison.readableExtensions + [PackageComparison.fileExtension]).contains($0.pathExtension.lowercased()) }
         for url in saved { _ = openSaved(url) }
-        let fileURLs = urls.filter { $0.isFileURL && !saved.contains($0) }
+        let fileURLs = SupportedFiles.filter(urls.filter { $0.isFileURL && !saved.contains($0) })
         let schemeURLs = urls.filter { $0.scheme == "difform" }
         schemeURLs.forEach(handleSchemeURL)
         guard !fileURLs.isEmpty else { return }

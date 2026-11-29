@@ -414,3 +414,7 @@
 "Difform now opens .dre and .difform files" = "Ora Difform apre i file .dre e .difform";
 "Claude Code in agent mode with the integrated chat (paste in Terminal)" = "Claude Code in modalità agentica con chat integrata (da incollare nel Terminale)";
 "Only if your Anthropic account has the Channels feature turned on." = "Solo se il tuo account Anthropic ha la funzionalità Canali attiva.";
+
+/* Files that aren't text */
+"Only text files are supported." = "Sono supportati solo i file di testo.";
+"Difform compares only text files and folders: load another file." = "Difform confronta solo file di testo e cartelle: carica un altro file.";
