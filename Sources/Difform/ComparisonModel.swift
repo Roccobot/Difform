@@ -225,7 +225,8 @@ final class ComparisonModel: ObservableObject, Identifiable {
     func accept(urls: [URL], preferRight: Bool = false) {
         guard !urls.isEmpty else { return }
         if urls.count >= 2 {
-            setSides(left: .file(urls[0]), right: .file(urls[1]))
+            let (a, b) = prefs.abAssignment.arrange(urls[0], urls[1])
+            setSides(left: .file(a), right: .file(b))
         } else if preferRight || (left != nil && right == nil) {
             setSides(left: left, right: .file(urls[0]))
         } else {

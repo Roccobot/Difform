@@ -350,13 +350,13 @@
 "Two files, A and B" = "Due file, A e B";
 "Drop two files or folders on the window or on the Dock icon. A is on the left, B on the right: %@ swaps them." = "Trascina due file o due cartelle sulla finestra o sull'icona nel Dock. A è a sinistra, B a destra: %@ li scambia.";
 "Move between differences" = "Spostarsi fra le differenze";
-"↓ and ↑ (or %@ and %@) go to the next and previous difference. The minimap at the side shows them all: click it to jump." = "↓ e ↑ (oppure %@ e %@) portano alla differenza successiva e a quella precedente. La minimappa a lato le mostra tutte: con un clic ci si sposta.";
+"`↓` and `↑` (or %@ and %@) go to the next and previous difference. The minimap at the side shows them all: click it to jump." = "`↓` e `↑` (oppure %@ e %@) portano alla differenza successiva e a quella precedente. La minimappa a lato le mostra tutte: con un clic ci si sposta.";
 "Read, then edit" = "Prima leggi, poi modifica";
 "Files open read-only (the lock). %@ edits the selected difference, %@ edits both files whole and, pressed again, applies the changes. %@ copies B's version into A, %@ copies A's into B." = "I file si aprono in sola lettura (il lucchetto). %@ modifica la differenza selezionata, %@ modifica i due file per intero e, premuto di nuovo, applica le modifiche. %@ copia in A la versione di B, %@ copia in B quella di A.";
 "How to compare" = "Come confrontare";
 "These switches change the comparison: the most important is the line-by-line comparison (off by default), which counts every changed line as a difference of its own. Then whitespace, wrapping, line numbers, hiding unchanged lines and invisible characters." = "Questi interruttori cambiano il confronto: il più importante è il confronto riga per riga (disattivato di serie), che conta ogni riga cambiata come una differenza a sé. Poi spazi, a capo automatico, numeri di riga, righe uguali compresse e caratteri invisibili.";
 "That's all" = "È tutto";
-"Every shortcut can be changed in Settings › Shortcuts (%@,). This tour is in the Help menu." = "Ogni scorciatoia si può cambiare in Impostazioni › Scorciatoie (%@,). Questo tour è nel menu Aiuto.";
+"Every shortcut can be changed in Settings › Shortcuts (%@). This tour is in the Help menu." = "Ogni scorciatoia si può cambiare in Impostazioni › Scorciatoie (%@). Questo tour è nel menu Aiuto.";
 
 /* Save choice sheet */
 "Save comparison" = "Salva confronto";
@@ -383,7 +383,7 @@
 "%@ items listed · contents of %@ of %@ files compared" = "%@ elementi elencati · contenuto confrontato per %@ file su %@";
 
 /* About */
-"Info" = "Info";
+"Info" = "Informazioni";
 "Version %@" = "Versione %@";
 "Libraries and resources" = "Librerie e risorse";
 "App made by Rocco 'Roccobot' Casadei, 2026" = "App creata da Rocco 'Roccobot' Casadei, 2026";
@@ -397,3 +397,20 @@
 "Do you really want to clear the recent comparisons?" = "Vuoi davvero cancellare i confronti recenti?";
 "Clear" = "Cancella";
 "Remove from recents" = "Rimuovi dai recenti";
+
+/* A and B, test files, associations */
+"A and B assignment" = "Assegnazione di A e B";
+"Sets which file is shown on the left (A) when two documents are loaded together by dragging them onto the window or the Dock icon. By default the file modified least recently is on the left. Either way this is only the first view: the two files can swap places at any time with the `⇆` button or `⌘\\`." = "Stabilisce quale file è visualizzato a sinistra (A) se due documenti sono caricati insieme con trascinamento sulla finestra o sull'icona del Dock. Per impostazione predefinita, a sinistra appare il file con data di modifica meno recente. In ogni caso, si tratta solo della vista iniziale, e i due file possono essere scambiati di posizione in qualsiasi momento con il pulsante `⇆` o `⌘\\`.";
+"The older one on the left" = "Il meno recente a sinistra";
+"The first in alphabetical order on the left" = "Il primo in ordine alfabetico a sinistra";
+"Load test files" = "Carica file di prova";
+"Check that .dre and .difform files are opened by Difform." = "Verifica che i file .dre e .difform siano aperti da Difform.";
+"Check associations" = "Verifica associazioni";
+"no app" = "nessuna app";
+"Difform opens .dre and .difform files." = "Difform apre i file .dre e .difform.";
+"Some saved comparisons don't open in Difform." = "Alcuni confronti salvati non si aprono in Difform.";
+".%@ files open with %@." = "I file .%@ si aprono con %@.";
+"Use Difform" = "Usa Difform";
+"Difform now opens .dre and .difform files" = "Ora Difform apre i file .dre e .difform";
+"Claude Code in agent mode with the integrated chat (paste in Terminal)" = "Claude Code in modalità agentica con chat integrata (da incollare nel Terminale)";
+"Only if your Anthropic account has the Channels feature turned on." = "Solo se il tuo account Anthropic ha la funzionalità Canali attiva.";

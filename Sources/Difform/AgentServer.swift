@@ -599,6 +599,15 @@ enum AgentHandler {
             RecentsMenu.shared.menuNeedsUpdate(menu)
             return ["items": menu.items.map { $0.isSeparatorItem ? "---" : "\($0.title)\($0.isEnabled && $0.action != nil ? "" : " (off)")" }]
 
+        case "debug_settings" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            // For tests only: opens Settings on a tab and saves a picture of the window.
+            SettingsState.shared.tab = params["tab"] as? String ?? "general"
+            AppController.shared.showSettings(nil)
+            try await Task.sleep(for: .milliseconds(700))
+            guard let path = params["path"] as? String else { throw AgentError("path is required.") }
+            let w = NSApp.windows.first { $0.isVisible && $0.toolbar?.identifier == "DifformSettingsToolbar" } ?? NSApp.keyWindow
+            return ["ok": Screenshot.write(w, to: URL(fileURLWithPath: path))]
+
         case "debug_close" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             // For tests only: closes as the window's close button does (with its questions).
             let c = try target()

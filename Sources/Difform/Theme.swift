@@ -96,6 +96,9 @@ enum Theme {
     static let secondaryText = dynamic(0x5B6360, 0xA8A8A8)            // testo-secondario
     static let outline = dynamic(0x79817D, 0x8E8E8E)                  // contorno
     static let divider = dynamic(0xDAD9D5, 0x3A3A3A)                  // linea
+    /// The boxes of keyboard shortcuts in running text (KeyCaps).
+    static let nsKeyCapFill = ns(0xEDECE8, 0x333333)
+    static let nsKeyCapEdge = ns(0xD2D0CB, 0x4A4A4A)
     static let error = dynamic(0xB3261E, 0xF2B8B5)                    // errore
     /// Push buttons: fill, fill under the pointer, fill while pressed, outline. Light: white
     /// with a cool grey outline and a soft shadow; dark: greys.

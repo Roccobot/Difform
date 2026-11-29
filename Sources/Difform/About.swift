@@ -72,7 +72,7 @@ struct AboutView: View {
                 Text(L("App made by Rocco 'Roccobot' Casadei, 2026"))
                     .font(.system(size: 13))
                 Link(destination: URL(string: "https://roccobot.me")!) {
-                    Text("roccobot.me").underline().foregroundStyle(Theme.accentText)
+                    Text("roccobot.me").foregroundStyle(Theme.accentText)
                 }
                 .font(.system(size: 13))
                 .pointerStyle(.link)

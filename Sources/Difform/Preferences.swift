@@ -42,6 +42,31 @@ enum MinimapPosition: String, CaseIterable, Identifiable {
     }
 }
 
+/// Which of two files dropped together goes on the left (A). Only the first view: they can be
+/// swapped at any time.
+enum ABAssignment: String, CaseIterable, Identifiable {
+    case olderLeft, alphabeticalLeft
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .olderLeft: return L("The older one on the left")
+        case .alphabeticalLeft: return L("The first in alphabetical order on the left")
+        }
+    }
+
+    /// The two items in their order for this choice: A first, B second.
+    func arrange(_ a: URL, _ b: URL) -> (URL, URL) {
+        switch self {
+        case .olderLeft:
+            func date(_ u: URL) -> Date? { try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }
+            if let da = date(a), let db = date(b), db < da { return (b, a) }
+            return (a, b)
+        case .alphabeticalLeft:
+            return b.lastPathComponent.localizedStandardCompare(a.lastPathComponent) == .orderedAscending ? (b, a) : (a, b)
+        }
+    }
+}
+
 enum ViewMode: String, CaseIterable, Identifiable {
     case blocks, unified
     var id: String { rawValue }
@@ -80,6 +105,7 @@ final class Prefs: ObservableObject {
     private let d = UserDefaults.standard
 
     @Published var minimapPosition: MinimapPosition { didSet { d.set(minimapPosition.rawValue, forKey: "minimapPosition") } }
+    @Published var abAssignment: ABAssignment { didSet { d.set(abAssignment.rawValue, forKey: "abAssignment") } }
     @Published var viewMode: ViewMode { didSet { d.set(viewMode.rawValue, forKey: "viewMode") } }
     @Published var appearance: AppearanceChoice { didSet { d.set(appearance.rawValue, forKey: "appearance"); applyAppearance() } }
     @Published var fontName: String { didSet { d.set(fontName, forKey: "fontName") } }
@@ -152,6 +178,7 @@ final class Prefs: ObservableObject {
             "diffPalette": DiffPalette.clear.id,
         ])
         minimapPosition = MinimapPosition(rawValue: d.string(forKey: "minimapPosition") ?? "") ?? .right
+        abAssignment = ABAssignment(rawValue: d.string(forKey: "abAssignment") ?? "") ?? .olderLeft
         viewMode = ViewMode(rawValue: d.string(forKey: "viewMode") ?? "") ?? .blocks
         appearance = AppearanceChoice(rawValue: d.string(forKey: "appearance") ?? "") ?? .system
         fontName = d.string(forKey: "fontName") ?? ""

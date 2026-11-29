@@ -114,6 +114,8 @@ enum MainMenu {
         add(.exportPackage, to: m)
         add(.revert, to: m)
         m.addItem(.separator())
+        m.addItem(withTitle: L("Load test files"), action: #selector(AppController.loadTestFiles(_:)), keyEquivalent: "")
+        m.addItem(.separator())
         m.addItem(withTitle: L("Close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         return m
     }

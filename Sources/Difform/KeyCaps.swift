@@ -1,0 +1,42 @@
+import AppKit
+import SwiftUI
+
+/// Keyboard shortcuts in running text, each in its own small rounded box (like inline code, in
+/// the system font): write them between backticks, as in "swap them with `⌘\`".
+enum KeyCaps {
+    /// A shortcut drawn as a box, sized for text of `fontSize`; it draws itself each time it is
+    /// shown, so its colors follow the light or dark theme.
+    static func image(_ key: String, fontSize: CGFloat) -> NSImage {
+        let font = NSFont.systemFont(ofSize: fontSize - 2, weight: .medium)
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.labelColor]
+        let textSize = (key as NSString).size(withAttributes: attributes)
+        // No taller than the line, so a box never pushes its line apart from the others.
+        let size = NSSize(width: ceil(textSize.width) + 8, height: ceil(fontSize * 1.1))
+        let image = NSImage(size: size, flipped: false) { rect in
+            let box = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
+            Theme.nsKeyCapFill.setFill()
+            box.fill()
+            Theme.nsKeyCapEdge.setStroke()
+            box.lineWidth = 1
+            box.stroke()
+            let origin = NSPoint(x: (rect.width - textSize.width) / 2, y: (rect.height - textSize.height) / 2)
+            (key as NSString).draw(at: origin, withAttributes: [.font: font, .foregroundColor: NSColor.labelColor])
+            return true
+        }
+        image.accessibilityDescription = key
+        return image
+    }
+
+    /// The text with every `key` turned into a box.
+    static func text(_ string: String, fontSize: CGFloat = NSFont.preferredFont(forTextStyle: .callout).pointSize) -> Text {
+        var result = Text("")
+        for (i, part) in string.components(separatedBy: "`").enumerated() where !part.isEmpty {
+            if i % 2 == 1 {
+                result = result + Text(Image(nsImage: image(part, fontSize: fontSize))).baselineOffset(-fontSize * 0.2)
+            } else {
+                result = result + Text(part)
+            }
+        }
+        return result
+    }
+}

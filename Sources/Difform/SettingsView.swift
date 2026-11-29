@@ -96,11 +96,30 @@ struct GeneralSettings: View {
                             options: ViewMode.allCases.map { ($0, $0.title) })
             }
             Section {
+                Picker(selection: $prefs.abAssignment) {
+                    ForEach(ABAssignment.allCases) { Text($0.title).tag($0) }
+                } label: {
+                    Text(L("A and B assignment"))
+                    KeyCaps.text(L("Sets which file is shown on the left (A) when two documents are loaded together by dragging them onto the window or the Dock icon. By default the file modified least recently is on the left. Either way this is only the first view: the two files can swap places at any time with the `⇆` button or `⌘\\`."))
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                .pickerStyle(.menu)
+                .tint(Theme.secondaryText)
+            }
+            Section {
                 SettingToggle(title: L("Open comparisons as tabs"), isOn: $prefs.preferTabs)
                 SettingToggle(title: L("Wrap around after the last difference"), isOn: $prefs.wrapAround)
                 SettingToggle(title: L("Line-by-line comparison"),
                               note: L("Every changed line is a difference of its own: three changed lines in a row count as three."),
                               isOn: $prefs.lineByLine)
+            }
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(L("Check that .dre and .difform files are opened by Difform."))
+                        .font(.callout)
+                        .foregroundStyle(Theme.secondaryText)
+                    Button(L("Check associations")) { AppController.shared.checkFileAssociations() }
+                }
             }
         }
         .formStyle(.grouped)
@@ -322,8 +341,8 @@ struct IntegrationSettings: View {
                 Text(L("An agent such as Claude Code can open comparisons, read the differences, move to a difference and leave notes under it. Everything it does shows in the window."))
                     .font(.callout).foregroundStyle(.secondary)
                 CopyRow(title: L("Claude Code (paste in Terminal)"), text: Integration.claudeCodeCommand)
-                CopyRow(title: L("Claude Code with Difform's continuous chat (start it this way)"), text: Integration.claudeChannelCommand)
-                Text(L("A preview that Anthropic turns on account by account: if Claude Code says channels are not available, the agent reads the chat only while it works."))
+                CopyRow(title: L("Claude Code in agent mode with the integrated chat (paste in Terminal)"), text: Integration.claudeChannelCommand)
+                Text(L("Only if your Anthropic account has the Channels feature turned on."))
                     .font(.callout).foregroundStyle(.secondary)
                 CopyRow(title: L("Other agents (MCP settings)"), text: Integration.mcpJSON)
             }

@@ -116,17 +116,24 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         let schemeURLs = urls.filter { $0.scheme == "difform" }
         schemeURLs.forEach(handleSchemeURL)
         guard !fileURLs.isEmpty else { return }
-        // A window still waiting for its second file takes a single file.
-        if fileURLs.count == 1, let waiting = controllers.last(where: { $0.model.left != nil && $0.model.right == nil }) {
-            waiting.model.accept(urls: fileURLs)
+        // A window still waiting for its second file takes a single file dropped on the Dock
+        // icon, and the two are then placed by the A and B choice in Settings.
+        if fileURLs.count == 1, let waiting = controllers.last(where: { ($0.model.left == nil) != ($0.model.right == nil) }),
+           let first = waiting.model.left?.url ?? waiting.model.right?.url {
+            let (a, b) = Prefs.shared.abAssignment.arrange(first, fileURLs[0])
+            waiting.model.setSides(left: .file(a), right: .file(b))
             waiting.window?.makeKeyAndOrderFront(nil)
             return
         }
+        // Two files dropped together are placed by that choice too; a single one goes into A.
         var i = 0
         while i < fileURLs.count {
-            let a = fileURLs[i]
-            let b = i + 1 < fileURLs.count ? fileURLs[i + 1] : nil
-            openComparison(left: .file(a), right: b.map { .file($0) })
+            if i + 1 < fileURLs.count {
+                let (a, b) = Prefs.shared.abAssignment.arrange(fileURLs[i], fileURLs[i + 1])
+                openComparison(left: .file(a), right: .file(b))
+            } else {
+                openComparison(left: .file(fileURLs[i]), right: nil)
+            }
             i += 2
         }
     }
@@ -276,6 +283,45 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         toolbar.displayMode = .iconOnly
         toolbar.centeredItemIdentifiers = [SettingsToolbar.tabsID]
         window.toolbar = toolbar
+    }
+
+    /// File › Load test files: the two sample files of the tour, in the empty window or, when a
+    /// comparison is open, in a new tab or window.
+    @objc func loadTestFiles(_ sender: Any?) {
+        guard let samples = Self.copySamples() else { NSSound.beep(); return }
+        _ = openComparison(left: .file(samples.0), right: .file(samples.1))
+    }
+
+    /// Settings › General › Check associations: whether Difform opens .dre and .difform files,
+    /// and if not, offers to make it so.
+    func checkFileAssociations() {
+        let app = Bundle.main.bundleURL.standardizedFileURL
+        var others: [(String, String)] = []
+        for (id, ext) in [("com.roccobot.difform.reference", ReferenceComparison.fileExtension), ("com.roccobot.difform.package", PackageComparison.fileExtension)] {
+            guard let type = UTType(id) else { continue }
+            let handler = NSWorkspace.shared.urlForApplication(toOpen: type)?.standardizedFileURL
+            if handler != app {
+                let name = handler.map { FileManager.default.displayName(atPath: $0.path) } ?? L("no app")
+                others.append((ext, name))
+            }
+        }
+        let alert = NSAlert()
+        if others.isEmpty {
+            alert.messageText = L("Difform opens .dre and .difform files.")
+            alert.addButton(withTitle: L("OK"))
+            alert.runModal()
+            return
+        }
+        alert.messageText = L("Some saved comparisons don't open in Difform.")
+        alert.informativeText = others.map { LF(".%@ files open with %@.", $0.0, $0.1) }.joined(separator: "\n")
+        alert.addButton(withTitle: L("Use Difform"))
+        alert.addButton(withTitle: L("Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        for id in ["com.roccobot.difform.reference", "com.roccobot.difform.package"] {
+            guard let type = UTType(id) else { continue }
+            NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpen: type) { _ in }
+        }
+        ToastCenter.shared.show(L("Difform now opens .dre and .difform files"), symbol: "checkmark")
     }
 
     /// Difform › About Difform: the information panel (also in Settings › Info).
