@@ -21,6 +21,9 @@ struct DiffTableView: NSViewRepresentable {
     /// A double click on a row: its index and where across the list it happened (0...1).
     /// Returns true when it handled the click (an editor opened), so the click goes no further.
     var onDoubleClick: (Int, CGFloat) -> Bool = { _, _ in false }
+    /// With the minimap shown the scroll bar is left out: the minimap scrolls the same text, at
+    /// the same size, beside it.
+    var showsScroller = true
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -73,6 +76,7 @@ struct DiffTableView: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
+        if scroll.hasVerticalScroller != showsScroller { scroll.hasVerticalScroller = showsScroller }
         let c = context.coordinator
         let old = c.parent
         c.parent = self

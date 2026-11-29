@@ -162,7 +162,8 @@ struct TextDiffView: View {
                 }
                 perform(.edit(side), rowIndex: index)
                 return model.editing != nil
-            }
+            },
+            showsScroller: prefs.minimapPosition == .hidden
         )
     }
 
