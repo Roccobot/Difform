@@ -48,7 +48,7 @@ make install    # copies the app to /Applications
 - **Mac App Store** (`make appstore`, bundle id `com.roccobot.macos.difform`): runs in Apple's
   sandbox, without the command line tool, Git setup and the agent connector. See `AppStore.md`.
 
-The download page is in `Site/` (a single static page).
+The download page is <https://roccobot.github.io/Difform/>.
 
 ### Command line
 ```
@@ -134,7 +134,7 @@ licenza PolyForm Noncommercial 1.0.0 (`LICENSE.md`).
   di Apple, senza comando per il Terminale, configurazione di Git e connettore per gli agenti.
   I dettagli sono in `AppStore.md`.
 
-La pagina di download è in `Site/` (una pagina statica).
+La pagina di download è <https://roccobot.github.io/Difform/>.
 
 ### Compilazione
 `make` crea `build/Difform.app`, `make install` la copia in Applicazioni.

@@ -93,9 +93,10 @@ Il Mac è il computer personale di Rocco, e le istanze di prova compaiono sul su
 
 ## 🌐 Il sito
 
-- **La pagina di download vivrà in `Difform/` del repo dell'hub**, servita da GitHub Pages su
-  <https://roccobot.github.io/Difform/> (scelta di Rocco del 2026-11-29), come quella di Aomidori.
-  La sorgente di oggi è `Site/index.html` di questo repo.
+- **La pagina di download vive in `Difform/` del repo dell'hub**, servita da GitHub Pages su
+  <https://roccobot.github.io/Difform/> (scelta di Rocco del 2026-11-29, online dallo stesso
+  giorno), come quella di Aomidori. Si modifica là, con un commit dell'hub in italiano: è l'unica
+  copia, e `Site/`, dove era nata, è uscita da questo repo.
 - `APP_STORE_URL` nello script della pagina è provvisorio (una ricerca): si sostituisce col link
   vero quando l'app ha il suo Apple ID su App Store Connect. Sette tocchi sull'icona trasformano il
   pulsante in 'Scarica la versione completa', che porta all'ultima release di GitHub.
