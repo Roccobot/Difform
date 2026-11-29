@@ -27,6 +27,19 @@ enum KeyCaps {
         return image
     }
 
+    /// Plain text in which every {name} is the SF Symbol of that name.
+    private static func symbols(_ string: String) -> Text {
+        var result = Text("")
+        var rest = Substring(string)
+        while let open = rest.firstIndex(of: "{"), let close = rest[open...].firstIndex(of: "}") {
+            result = result + Text(rest[..<open])
+            let name = String(rest[rest.index(after: open)..<close])
+            result = result + Text(Image(systemName: name))
+            rest = rest[rest.index(after: close)...]
+        }
+        return result + Text(rest)
+    }
+
     /// The text with every `key` turned into a box.
     static func text(_ string: String, fontSize: CGFloat = NSFont.preferredFont(forTextStyle: .callout).pointSize) -> Text {
         var result = Text("")
@@ -34,7 +47,7 @@ enum KeyCaps {
             if i % 2 == 1 {
                 result = result + Text(Image(nsImage: image(part, fontSize: fontSize))).baselineOffset(-fontSize * 0.2)
             } else {
-                result = result + Text(part)
+                result = result + symbols(part)
             }
         }
         return result

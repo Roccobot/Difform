@@ -15,14 +15,16 @@ enum Tour {
         // Shortcuts between backticks: the card draws each in its own box (KeyCaps).
         func key(_ c: CommandID) -> String { "`" + (ShortcutStore.shared.shortcut(for: c)?.display ?? "?") + "`" }
         return [
-            TourStepInfo(area: .paths, title: L("Two files, A and B"),
-                         text: LF("Drop two files or folders on the window or on the Dock icon. A is on the left, B on the right: %@ swaps them.", key(.swapSides))),
-            TourStepInfo(area: .text, title: L("Move between differences"),
-                         text: LF("`↓` and `↑` (or %@ and %@) go to the next and previous difference. The minimap at the side shows them all: click it to jump.", key(.nextChange), key(.previousChange))),
-            TourStepInfo(area: .toolbar, title: L("Read, then edit"),
-                         text: LF("Files open read-only (the lock). %@ edits the selected difference, %@ edits both files whole and, pressed again, applies the changes. %@ copies B's version into A, %@ copies A's into B.",
-                                  key(.editSelected), key(.editWholeFiles), key(.copyToLeft), key(.copyToRight))),
-            TourStepInfo(area: .toggles, title: L("How to compare"),
+            // {symbol} draws that SF Symbol in the text, as the toolbar shows it.
+            TourStepInfo(area: .paths, title: L("Left and right = A and B"),
+                         text: L("Compare two text files by opening them from Difform or by dragging them, together or one at a time, onto the app's window or the Dock icon. One shows on the left (A), the other on the right (B).")),
+            TourStepInfo(area: .text, title: L("From one difference to the next"),
+                         text: LF("Use the arrows at the bottom right or %@ and %@ to move from one result to the next. The minimap at the side shows them all at a glance and works as a visual scroll bar.",
+                                  key(.previousChange), key(.nextChange))),
+            TourStepInfo(area: .toolbar, title: L("Read, correct, edit"),
+                         text: LF("At first the files are read-only ({lock.fill}). Click the open lock or press %@ to switch to semi-manual mode. Click {pencil} or press %@ to enter free editing. %@ always confirms the changes. With the buttons beside a difference, or %@ %@, you copy A's version into B or the other way round.",
+                                  key(.editSelected), key(.editWholeFiles), key(.editWholeFiles), key(.copyToRight), key(.copyToLeft))),
+            TourStepInfo(area: .toggles, title: L("Switches"),
                          text: L("These switches change the comparison: the most important is the line-by-line comparison (off by default), which counts every changed line as a difference of its own. Then whitespace, wrapping, line numbers, hiding unchanged lines and invisible characters.")),
             TourStepInfo(area: .whole, title: L("That's all"),
                          text: LF("Every shortcut can be changed in Settings › Shortcuts (%@). This tour is in the Help menu.", "`⌘,`")),

@@ -347,13 +347,6 @@
 "Skip the tour" = "Salta il tour";
 "Next" = "Avanti";
 "Back" = "Indietro";
-"Two files, A and B" = "Due file, A e B";
-"Drop two files or folders on the window or on the Dock icon. A is on the left, B on the right: %@ swaps them." = "Trascina due file o due cartelle sulla finestra o sull'icona nel Dock. A è a sinistra, B a destra: %@ li scambia.";
-"Move between differences" = "Spostarsi fra le differenze";
-"`↓` and `↑` (or %@ and %@) go to the next and previous difference. The minimap at the side shows them all: click it to jump." = "`↓` e `↑` (oppure %@ e %@) portano alla differenza successiva e a quella precedente. La minimappa a lato le mostra tutte: con un clic ci si sposta.";
-"Read, then edit" = "Prima leggi, poi modifica";
-"Files open read-only (the lock). %@ edits the selected difference, %@ edits both files whole and, pressed again, applies the changes. %@ copies B's version into A, %@ copies A's into B." = "I file si aprono in sola lettura (il lucchetto). %@ modifica la differenza selezionata, %@ modifica i due file per intero e, premuto di nuovo, applica le modifiche. %@ copia in A la versione di B, %@ copia in B quella di A.";
-"How to compare" = "Come confrontare";
 "These switches change the comparison: the most important is the line-by-line comparison (off by default), which counts every changed line as a difference of its own. Then whitespace, wrapping, line numbers, hiding unchanged lines and invisible characters." = "Questi interruttori cambiano il confronto: il più importante è il confronto riga per riga (disattivato di serie), che conta ogni riga cambiata come una differenza a sé. Poi spazi, a capo automatico, numeri di riga, righe uguali compresse e caratteri invisibili.";
 "That's all" = "È tutto";
 "Every shortcut can be changed in Settings › Shortcuts (%@). This tour is in the Help menu." = "Ogni scorciatoia si può cambiare in Impostazioni › Scorciatoie (%@). Questo tour è nel menu Aiuto.";
@@ -421,3 +414,12 @@
 
 /* Replacing a side */
 "You're about to add %@ in place of %@, which will be closed: do you want to save its changes?" = "Stai per aggiungere %@ al posto di %@, che sarà chiuso: vuoi salvare le sue modifiche?";
+
+/* Tour, revised texts */
+"Left and right = A and B" = "Sinistra e destra = A e B";
+"Compare two text files by opening them from Difform or by dragging them, together or one at a time, onto the app's window or the Dock icon. One shows on the left (A), the other on the right (B)." = "Confronta due file di testo aprendoli da Difform o trascinandoli insieme o uno per volta sulla finestra dell'app o sull'icona del Dock. Uno sarà visualizzato a sinistra (A), l'altro a destra (B).";
+"From one difference to the next" = "Da una differenza all'altra";
+"Use the arrows at the bottom right or %@ and %@ to move from one result to the next. The minimap at the side shows them all at a glance and works as a visual scroll bar." = "Usa le frecce in basso a destra oppure %@ e %@ per passare da un risultato all'altro. La mini-mappa a lato le mostra tutte a colpo d'occhio, e fa da barra di scorrimento visuale.";
+"Read, correct, edit" = "Leggi, correggi, modifica";
+"At first the files are read-only ({lock.fill}). Click the open lock or press %@ to switch to semi-manual mode. Click {pencil} or press %@ to enter free editing. %@ always confirms the changes. With the buttons beside a difference, or %@ %@, you copy A's version into B or the other way round." = "All'inizio i file sono in sola lettura ({lock.fill}). Con un clic sul lucchetto aperto o %@ passi alla modalità semi-manuale. Con un clic su {pencil} o %@ entri in modalità modifica libera. %@ conferma sempre le modifiche. Con i pulsanti contestuali o %@ %@ copi la versione di A in B o viceversa.";
+"Switches" = "Interruttori";
