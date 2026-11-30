@@ -777,6 +777,92 @@ def check_platform_marks(path):
     print(f'Segni dei sistemi sullo stesso centro, contando la sola forma, quelli del titolo e quelli della cartella ({len(every)}), a 390 e 1280px.')
 
 
+MAC_MARKS = '''async () => {
+  const h1 = document.querySelector('.intro-title-row h1');
+  const marks = [...h1.querySelectorAll('.df-mark-os-apple, .df-mark-device-laptop')];
+  if (!marks.length) return null;
+  const title = [...h1.querySelectorAll('.df-title, .df-title-short')].find(t => t.getClientRects().length);
+  const style = getComputedStyle(title);
+  const ctx = document.createElement('canvas').getContext('2d');
+  ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  const probe = document.createElement('span');
+  probe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+  title.append(probe);
+  const base = probe.getBoundingClientRect().top;
+  probe.remove();
+  const out = [];
+  for (const mark of marks) {
+    const name = mark.classList.contains('df-mark-os-apple') ? 'os-apple' : 'device-laptop';
+    const svg = new DOMParser().parseFromString(await (await fetch(`assets/${name}.svg`)).text(), 'image/svg+xml');
+    const [, vy, , vh] = svg.documentElement.getAttribute('viewBox').split(/\\s+/).map(Number);
+    let d = svg.querySelector('path').getAttribute('d');
+    // For the apple only the body counts: the leaf is its second subpath, and sticks out above
+    // the x-height as Android's antennas do.
+    if (name === 'os-apple') d = d.slice(0, d.search(/[zZ]/) + 1);
+    const host = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d);
+    host.append(path);
+    document.body.append(host);
+    const box = path.getBBox();
+    host.remove();
+    const rect = mark.getBoundingClientRect();
+    out.push({
+      name,
+      inkTop: rect.top + (box.y - vy) / vh * rect.height,
+      inkBottom: rect.top + (box.y + box.height - vy) / vh * rect.height,
+      inkLeft: rect.left + box.x / vh * rect.width,
+      box: rect.width,
+    });
+  }
+  return {
+    size: parseFloat(style.fontSize),
+    xTop: base - ctx.measureText('m').actualBoundingBoxAscent,
+    base,
+    end: title.getBoundingClientRect().left + ctx.measureText(title.textContent).actualBoundingBoxRight,
+    marks: out,
+    opacity: getComputedStyle(h1.querySelector('.df-platform')).opacity,
+  };
+}'''
+
+
+def check_mac_marks(path):
+    """The apple and the laptop are small on purpose, 85% of the 0.62em box (card Mele,
+    2026-11-30, Rocco's choice Mele-04), with the apple's body and the laptop's flat bottom on the title's baseline, and
+    the marks at 70% opacity. Over HTTP, at the phone's and the desktop's title size, with Roboto
+    loaded; a page without the marks passes."""
+    from playwright.sync_api import sync_playwright
+    handler = functools.partial(Quiet, directory=str(Path(path).resolve().parent))
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f'http://127.0.0.1:{server.server_port}/{Path(path).name}'
+    measured = False
+    try:
+        with sync_playwright() as pw:
+            engine = launch_chromium(pw, 'Chromium non disponibile: misura dei segni di macOS non verificata.')
+            for width in (390, 1280):
+                page = engine.new_page(viewport={'width': width, 'height': 800})
+                page.goto(url)
+                page.evaluate('document.fonts.ready')
+                page.wait_for_timeout(300)
+                m = page.evaluate(MAC_MARKS)
+                page.close()
+                if m is None:
+                    continue
+                measured = True
+                # One pixel, as for Android's head: Chromium rounds the text's ascent to whole
+                # pixels and the marks are not rounded.
+                for mark in m['marks']:
+                    assert abs(mark['box'] - 0.527 * m['size']) <= 0.5, (f"{width}px: {mark['name']} non è all'85% della misura di prima", m)
+                    assert abs(mark['inkBottom'] - m['base']) <= 1, (f"{width}px: {mark['name']} non poggia sulla linea di base", m)
+                assert m['opacity'] == '0.7', (f'{width}px: i segni non sono al 70% di opacità', m)
+            engine.close()
+    finally:
+        server.shutdown()
+    if measured:
+        print("Mela e portatile all'85% della misura di prima, sulla linea di base e al 70% di opacità, a 390 e 1280px.")
+
+
 def check_back_button(path):
     """Back closes Altro's panel and stays on the page, and leaving asks first (the user's request,
     2026-10-16: on Android the Back of the phone left the document). On a phone, with real touches,
@@ -3351,6 +3437,7 @@ def check(path):
     check_keyboard_focus(path)
     check_altro_reaches_last_attachment(path)
     check_altro_strip_and_zip(path)
+    check_mac_marks(path)
     check_back_button(path)
     check_line_ends(path)
     check_account_chip(path)
