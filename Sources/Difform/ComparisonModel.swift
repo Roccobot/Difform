@@ -94,7 +94,44 @@ final class ComparisonModel: ObservableObject, Identifiable {
     /// edit by hand meanwhile. Ends when the agent says so, or after a few quiet minutes.
     @Published var agentLive = false
     /// The short tour shown at the first launch: the step on screen, or nil.
-    @Published var tourStep: Int?
+    @Published var tourStep: Int? { didSet { tourFocus = .next } }
+    /// The tour card's button the keyboard is on: Next at every step.
+    @Published var tourFocus: TourButton = .next
+    /// Next (Done on the last step): the card's button, and Return while the tour is open.
+    func advanceTour() {
+        guard let step = tourStep else { return }
+        tourStep = step + 1 < Tour.steps.count ? step + 1 : nil
+    }
+
+    /// The buttons the card shows at this step, in their order: no Close on the last step, no Back
+    /// on the first.
+    var tourButtons: [TourButton] {
+        guard let step = tourStep else { return [] }
+        return TourButton.allCases.filter { b in
+            switch b {
+            case .close: return step + 1 < Tour.steps.count
+            case .back: return step > 0
+            case .next: return true
+            }
+        }
+    }
+
+    /// Tab (forward) and Shift-Tab (backward) on the card, round the buttons it shows.
+    func moveTourFocus(backward: Bool) {
+        let buttons = tourButtons
+        guard let i = buttons.firstIndex(of: tourFocus), !buttons.isEmpty else { tourFocus = .next; return }
+        tourFocus = buttons[(i + (backward ? buttons.count - 1 : 1)) % buttons.count]
+    }
+
+    /// Return or Space on the card: the chosen button.
+    func pressTourFocus() {
+        guard let step = tourStep else { return }
+        switch tourFocus {
+        case .close: tourStep = nil
+        case .back: tourStep = max(0, step - 1)
+        case .next: advanceTour()
+        }
+    }
     /// Agent mode: the chat panel under the comparison.
     let agentChat = AgentChat()
     var agentLiveUntil = Date.distantPast

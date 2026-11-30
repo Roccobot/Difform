@@ -1,6 +1,6 @@
 # Rules.md: regole del progetto Difform (repo `Roccobot/Difform`)
 
-> **Versione**: 1.5
+> **Versione**: 1.6
 >
 > **Cos'è questo file.** Il testo completo delle regole di **Difform**. Vale per **tutti gli
 > agenti**: il nucleo, cioè ogni regola in una riga, vive in `AGENTS.md`, e questo file ne dà il
@@ -71,6 +71,9 @@ Il Mac è il computer personale di Rocco, e le istanze di prova compaiono sul su
   - ⚠️ **Il sì finisce quando finiscono le prove**: fermato `caffeinate` e dichiarato il lavoro a
     schermo concluso, una prova nuova (anche per una correzione chiesta da Rocco subito dopo) vuole
     una domanda nuova (sua correzione del 2026-11-30).
+  - **La copia di Rocco si può chiudere**, se è aperta: lo si chiede con una domanda a scelta
+    multipla a parte, accanto a quella dello schermo, e la si chiude come con `Esci` (sua
+    autorizzazione del 2026-11-30).
   - **Le istanze si collegano alla copia di Rocco**: per le prove si usa l'istanza di
     `build/Difform.app`, e a fine prove si riapre in background la sua copia,
     `~/Applications/Difform.app`, perché il connettore MCP resti collegato a lei (sua indicazione

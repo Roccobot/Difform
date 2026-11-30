@@ -10,6 +10,10 @@ struct TourStepInfo {
     let text: String
 }
 
+/// The card's buttons, for the keyboard (KeyRouter): Tab and Shift-Tab move between them, Return
+/// and Space press the chosen one, and every step starts on Next.
+enum TourButton: CaseIterable { case close, back, next }
+
 enum Tour {
     @MainActor static var steps: [TourStepInfo] {
         // Shortcuts between backticks: the card draws each in its own box (KeyCaps).
@@ -23,7 +27,7 @@ enum Tour {
                          text: LF("Use the arrows at the bottom right or %@ and %@ to move from one result to the next. The minimap at the side shows them all at a glance and works as a visual scroll bar.",
                                   key(.previousChange), key(.nextChange))),
             TourStepInfo(area: .toolbar, title: L("Read, correct, edit"),
-                         text: LF("At first the files are read-only {lock.fill}. Click the open\nlock {lock.open.fill} or press %@ to switch to semi-manual mode. Click {square.and.pencil} or press %@ to enter free\u{00A0}editing. %@\u{00A0}confirms the changes.\nWith the buttons beside a difference, or %@ %@, you copy A's version into B or the other way round.",
+                         text: LF("At first both files are read-only {lock.fill}. Click the\nopen lock {lock.open.fill} or press %@ to switch to semi-manual\u{00A0}mode. Click {square.and.pencil} or press %@ to enter free\u{00A0}editing. %@\u{00A0}confirms the changes. With\u{00A0}the\u{00A0}buttons beside a difference, or %@ %@, you copy A's version into B or the other way round.",
                                   key(.editSelected), key(.editWholeFiles), key(.editWholeFiles), key(.copyToRight), key(.copyToLeft))),
             TourStepInfo(area: .toggles, title: L("Switches"),
                          text: L("If you want several consecutive different lines to count each as a change of its own instead of one block, turn on the line-by-line comparison. You can also choose how to treat trailing spaces, whether to show line numbers, whether to collapse long runs of equal lines in the view, and whether long lines wrap.")),
@@ -53,7 +57,7 @@ struct TourOverlay: View {
     @ObservedObject var model: ComparisonModel
     let anchors: [TourArea: Anchor<CGRect>]
     /// The card's height as drawn: it grows with its text (in Italian a step can take seven
-    /// lines), and the card goes above or below the lit part by how tall it really is.
+    /// lines), and decides whether the card fits below or above the lit part.
     @State private var cardHeight: CGFloat = 190
 
     var body: some View {
@@ -87,10 +91,14 @@ struct TourOverlay: View {
                             .offset(x: r.minX, y: r.minY)
                             .allowsHitTesting(false)
                     }
+                    // Placed by its edge (top below the lit part, bottom above it), so it is where it
+                    // belongs in the first frame of a step, buttons included, whatever its height.
+                    let place = cardPlace(lit: lit, size: size)
                     card(step, index: index, count: steps.count)
                         .frame(width: 380)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
-                        .offset(cardOffset(lit: lit, size: size))
+                        .frame(width: 380, height: max(0, place.height), alignment: place.alignment)
+                        .offset(x: place.x, y: place.y)
                 }
             }
             .ignoresSafeArea()
@@ -111,14 +119,15 @@ struct TourOverlay: View {
         }
     }
 
-    private func cardOffset(lit: CGRect?, size: CGSize) -> CGSize {
+    /// The band the card goes in (from y, as tall as height) and where in it: its top below the lit
+    /// part when there is room, its bottom above it, otherwise centered on it, or on the window.
+    private func cardPlace(lit: CGRect?, size: CGSize) -> (x: CGFloat, y: CGFloat, height: CGFloat, alignment: Alignment) {
         let width: CGFloat = 380, height = cardHeight
-        guard let lit else { return CGSize(width: (size.width - width) / 2, height: (size.height - height) / 2) }
+        guard let lit else { return ((size.width - width) / 2, 0, size.height, .center) }
         let x = min(max(16, lit.midX - width / 2), size.width - width - 16)
-        // Below the lit part when there is room, otherwise above it, otherwise inside it.
-        if lit.maxY + 16 + height < size.height { return CGSize(width: x, height: lit.maxY + 16) }
-        if lit.minY - 16 - height > 0 { return CGSize(width: x, height: lit.minY - 16 - height) }
-        return CGSize(width: x, height: lit.midY - height / 2)
+        if lit.maxY + 16 + height < size.height { return (x, lit.maxY + 16, size.height - lit.maxY - 16, .top) }
+        if lit.minY - 16 - height > 0 { return (x, 0, lit.minY - 16, .bottom) }
+        return (x, lit.minY, lit.height, .center)
     }
 
     private func card(_ step: TourStepInfo, index: Int, count: Int) -> some View {
@@ -140,17 +149,17 @@ struct TourOverlay: View {
                     Button(L("Close")) { model.tourStep = nil }
                         .buttonStyle(.plain)
                         .font(.system(size: 12))
-                        .foregroundStyle(Theme.secondaryText)
+                        // Chosen with Tab, it takes the accent, as Back takes a ring.
+                        .foregroundStyle(model.tourFocus == .close ? Theme.accent : Theme.secondaryText)
                 }
                 Spacer()
                 if index > 0 {
-                    Button(L("Back")) { model.tourStep = index - 1 }.buttonStyle(AppButtonStyle(compact: true))
+                    Button(L("Back")) { model.tourStep = index - 1 }
+                        .buttonStyle(AppButtonStyle(compact: true, focused: model.tourFocus == .back))
                 }
-                Button(index + 1 < count ? L("Next") : L("Done")) {
-                    model.tourStep = index + 1 < count ? index + 1 : nil
-                }
-                .buttonStyle(ProminentButtonStyle(tint: Theme.accent, compact: true))
-                .keyboardShortcut(.defaultAction)
+                Button(index + 1 < count ? L("Next") : L("Done")) { model.advanceTour() }
+                    .buttonStyle(ProminentButtonStyle(tint: Theme.accent, compact: true))
+                    .keyboardShortcut(.defaultAction)
             }
         }
         .padding(16)

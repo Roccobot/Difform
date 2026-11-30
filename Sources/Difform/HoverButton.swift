@@ -7,14 +7,17 @@ import SwiftUI
 struct AppButtonStyle: ButtonStyle {
     /// Smaller, for the status bar.
     var compact = false
+    /// Chosen with the keyboard (Tab on the tour's card): a ring in the accent says so.
+    var focused = false
     func makeBody(configuration: Configuration) -> some View {
-        AppButton(configuration: configuration, compact: compact)
+        AppButton(configuration: configuration, compact: compact, focused: focused)
     }
 }
 
 private struct AppButton: View {
     let configuration: ButtonStyle.Configuration
     var compact = false
+    var focused = false
     @State private var hovering = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var enabled
@@ -37,10 +40,14 @@ private struct AppButton: View {
                 }
                 .shadow(color: .black.opacity(colorScheme == .light ? 0.07 : 0), radius: 1.5, y: 1)
             }
+            .overlay {
+                if focused { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.accent, lineWidth: 2).padding(-3) }
+            }
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .opacity(enabled ? 1 : 0.6)
-            .onHover { hovering = $0 }
-            .animation(.easeOut(duration: 0.12), value: hovering)
+            // Only the color change is animated: an animation tied to hovering would also move the button
+            // when it changes place under the pointer (the tour's card, when it moves to the next step).
+            .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hovering = h } }
     }
 }
 
@@ -66,8 +73,9 @@ private struct HoverIcon: View {
                     .fill(Color.primary.opacity(configuration.isPressed ? 0.16 : (hovering && enabled ? 0.09 : 0)))
             )
             .contentShape(Rectangle())
-            .onHover { hovering = $0 }
-            .animation(.easeOut(duration: 0.12), value: hovering)
+            // Only the color change is animated: an animation tied to hovering would also move the button
+            // when it changes place under the pointer (the tour's card, when it moves to the next step).
+            .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hovering = h } }
     }
 }
 
@@ -92,8 +100,9 @@ struct HoverHighlight: ViewModifier {
                     .fill(Color.primary.opacity(hovering && enabled ? 0.10 : 0))
                     .allowsHitTesting(false)
             )
-            .onHover { hovering = $0 }
-            .animation(.easeOut(duration: 0.12), value: hovering)
+            // Only the color change is animated: an animation tied to hovering would also move the button
+            // when it changes place under the pointer (the tour's card, when it moves to the next step).
+            .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hovering = h } }
     }
 }
 
@@ -144,8 +153,9 @@ private struct ProminentButton: View {
                 .fill(Color.black.opacity(configuration.isPressed ? 0.18 : (hovering ? 0.09 : 0))))
             .opacity(enabled ? 1 : 0.5)
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .onHover { hovering = $0 }
-            .animation(.easeOut(duration: 0.12), value: hovering)
+            // Only the color change is animated: an animation tied to hovering would also move the button
+            // when it changes place under the pointer (the tour's card, when it moves to the next step).
+            .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hovering = h } }
     }
 }
 
