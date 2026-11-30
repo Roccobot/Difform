@@ -51,6 +51,8 @@ enum ComparisonState {
     case loading
     case text(TextComparison)
     case folder(FolderComparison)
+    /// One side (or both) couldn't be loaded: each half shows its text or why it is missing.
+    case partial(left: LoadedSide, right: LoadedSide)
     case failed(String)
 }
 
@@ -92,7 +94,44 @@ final class ComparisonModel: ObservableObject, Identifiable {
     /// edit by hand meanwhile. Ends when the agent says so, or after a few quiet minutes.
     @Published var agentLive = false
     /// The short tour shown at the first launch: the step on screen, or nil.
-    @Published var tourStep: Int?
+    @Published var tourStep: Int? { didSet { tourFocus = .next } }
+    /// The tour card's button the keyboard is on: Next at every step.
+    @Published var tourFocus: TourButton = .next
+    /// Next (Done on the last step): the card's button, and Return while the tour is open.
+    func advanceTour() {
+        guard let step = tourStep else { return }
+        tourStep = step + 1 < Tour.steps.count ? step + 1 : nil
+    }
+
+    /// The buttons the card shows at this step, in their order: no Close on the last step, no Back
+    /// on the first.
+    var tourButtons: [TourButton] {
+        guard let step = tourStep else { return [] }
+        return TourButton.allCases.filter { b in
+            switch b {
+            case .close: return step + 1 < Tour.steps.count
+            case .back: return step > 0
+            case .next: return true
+            }
+        }
+    }
+
+    /// Tab (forward) and Shift-Tab (backward) on the card, round the buttons it shows.
+    func moveTourFocus(backward: Bool) {
+        let buttons = tourButtons
+        guard let i = buttons.firstIndex(of: tourFocus), !buttons.isEmpty else { tourFocus = .next; return }
+        tourFocus = buttons[(i + (backward ? buttons.count - 1 : 1)) % buttons.count]
+    }
+
+    /// Return or Space on the card: the chosen button.
+    func pressTourFocus() {
+        guard let step = tourStep else { return }
+        switch tourFocus {
+        case .close: tourStep = nil
+        case .back: tourStep = max(0, step - 1)
+        case .next: advanceTour()
+        }
+    }
     /// Agent mode: the chat panel under the comparison.
     let agentChat = AgentChat()
     var agentLiveUntil = Date.distantPast
@@ -193,6 +232,8 @@ final class ComparisonModel: ObservableObject, Identifiable {
         case .empty: return left == nil && right == nil ? L("Drop two files or folders") : L("Drop the second file or folder")
         case .loading: return L("Comparing…")
         case .failed(let message): return message
+        // Each half says what happened to its file; the title bar doesn't repeat it.
+        case .partial: return ""
         case .text(let t):
             if t.isIdentical { return t.bytesDiffer ? L("No differences, apart from ignored ones") : L("The texts are identical") }
             return Self.countsText(additions: t.additions, deletions: t.deletions, changes: t.changes)
@@ -316,18 +357,30 @@ final class ComparisonModel: ObservableObject, Identifiable {
     nonisolated static func compute(left: Source, right: Source, options: DiffOptions, folderOptions: FolderOptions,
                                     cancel: CancelFlag = CancelFlag(), progress: (@Sendable (FolderProgress) -> Void)? = nil) -> ComparisonState {
         if left.isDirectory || right.isDirectory {
+            // A folder's partner that is gone can't be told from a file: it was a folder too.
+            for source in [left, right] {
+                if let url = source.url, !FileManager.default.fileExists(atPath: url.path) {
+                    return .failed(LF("The folder %@ is no longer available.", url.lastPathComponent))
+                }
+            }
             guard left.isDirectory, right.isDirectory, let lu = left.url, let ru = right.url else {
                 return .failed(L("A folder can only be compared with another folder."))
             }
             return .folder(FolderComparison(left: lu, right: ru, options: folderOptions, cancel: cancel, progress: progress))
         }
-        do {
-            let a = try load(left), b = try load(right)
-            return .text(TextComparison(left: a, right: b, options: options))
-        } catch TextLoadError.binary {
-            return .failed(L("Difform compares only text files and folders: load another file."))
-        } catch {
-            return .failed(error.localizedDescription)
+        switch TextPair(left: LoadedSide.load { try load(left) }, right: LoadedSide.load { try load(right) }) {
+        case .both(let a, let b): return .text(TextComparison(left: a, right: b, options: options))
+        case .partial(let a, let b): return .partial(left: a, right: b)
+        }
+    }
+
+    /// What a half of the window says about a file it couldn't load, in the interface's language.
+    nonisolated static func message(for error: TextLoadError) -> String {
+        switch error {
+        case .missing(let name): return LF("The file %@ is no longer available.", name)
+        case .binary: return L("Difform compares only text files and folders: load another file.")
+        case .unknownEncoding(let name): return LF("The text encoding of %@ couldn't be detected.", name)
+        case .unreadable(let name, _): return LF("%@ seems to be unreadable.\nCheck that you have access to the file and to the folder that contains it.", name)
         }
     }
 

@@ -18,6 +18,9 @@ final class ToastCenter: ObservableObject {
     static let visibleSeconds = 1.8
 
     func show(_ text: String, symbol: String) {
+        // The screenshot mode's scenes show the app at rest: no notice over the text, unless the
+        // scene is the notice itself (DIFFORM_DEMO_TOAST).
+        if AppController.shared.screenshotMode, ProcessInfo.processInfo.environment["DIFFORM_DEMO_TOAST"] == nil { return }
         let toast = Toast(id: UUID(), symbol: symbol, text: text)
         withAnimation(.easeOut(duration: 0.18)) { current = toast }
         hideTask?.cancel()

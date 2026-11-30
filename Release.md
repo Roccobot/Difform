@@ -19,9 +19,24 @@ dell'Apple ID:
 xcrun notarytool store-credentials difform-notary --apple-id "TUO_APPLE_ID" --team-id J6SM3AC6V9
 ```
 
+## La chiave degli aggiornamenti
+
+La versione completa si aggiorna da sé con Sparkle, che installa un aggiornamento solo se lo zip
+porta la firma della chiave di Difform. La chiave c'è dal 30 novembre 2026: la privata vive nel
+portachiavi del Mac (account `difform`) e nella tua copia di riserva, `difform-sparkle-key.zip`,
+mai nel repo; la pubblica è in `Resources/Info.plist`, alla voce `SUPublicEDKey`. Se la privata
+sparisce dal portachiavi (un Mac nuovo), si rimette dalla copia di riserva, dalla cartella del
+clone dopo un `make`:
+
+```
+.build/artifacts/sparkle/Sparkle/bin/generate_keys --account difform -f difform-sparkle-private.key
+```
+
+Senza la chiave, `make release` si ferma alla firma dello zip.
+
 ## A ogni versione
 
-1. Aggiorna i numeri in `Resources/Info.plist`: `CFBundleShortVersionString` (per esempio `1.1`)
+1. Aggiorna i numeri in `Resources/Info.plist`: `CFBundleShortVersionString` (per esempio `1.3.0`, sempre a tre numeri)
    e `CFBundleVersion` (un numero più alto del precedente).
 2. Nel Terminale, dalla cartella `app`:
 
@@ -29,14 +44,29 @@ xcrun notarytool store-credentials difform-notary --apple-id "TUO_APPLE_ID" --te
 make release
 ```
 
-   Firma l'app e i due strumenti con il Developer ID, la manda ad Apple, aspetta la risposta
-   (di solito qualche minuto), allega il timbro della notarizzazione e prepara
-   `build/Release/Difform-<versione>.zip`.
-3. Pubblica la versione su GitHub (sostituisci `1.1` con la versione):
+   La chiave degli aggiornamenti si prende dal portachiavi: al primo rilascio macOS chiede il
+   permesso, e tu scegli `Consenti sempre`. Solo se il portachiavi non l'ha (un Mac nuovo, prima di
+   rimetterla), si firma con la copia di riserva, presa dal tuo archivio:
 
 ```
-gh release create v1.1 build/Release/Difform-1.1.zip --title "Difform 1.1" --notes "Le novità di questa versione."
+unzip -p difform-sparkle-key.zip difform-sparkle-private.key | make release SPARKLE_KEY="--ed-key-file -"
 ```
 
-Il tasto della pagina, dopo l'easter egg, punta da solo all'ultima versione pubblicata: il sito
-non va toccato.
+   Firma l'app, i due strumenti e Sparkle con il Developer ID, la manda ad Apple, aspetta la
+   risposta (di solito qualche minuto), allega il timbro della notarizzazione e prepara
+   `build/Release/Difform-<versione>.zip`. Poi firma lo zip con la chiave degli aggiornamenti e
+   scrive `build/Release/appcast-item.xml`, la voce della versione per l'elenco degli
+   aggiornamenti.
+3. Pubblica la versione su GitHub (sostituisci `1.3.0` con la versione):
+
+```
+gh release create v1.3.0 build/Release/Difform-1.3.0.zip --title "Difform 1.3.0" --notes "Le novità di questa versione."
+```
+
+4. La voce di `build/Release/appcast-item.xml` va in cima all'elenco degli aggiornamenti,
+   `Difform/appcast.xml` del repo dell'hub, dentro `<channel>`; col push dell'hub le copie
+   installate la vedono (al più entro un giorno, o subito con `Controlla aggiornamenti…`). L'elenco
+   va pubblicato **dopo** la release di GitHub, perché punta al suo zip.
+
+Il tasto della pagina, dopo l'easter egg, punta da solo all'ultima versione pubblicata: il resto
+del sito non va toccato.

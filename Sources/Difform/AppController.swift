@@ -11,6 +11,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     private var openedSomething = false
     private var settingsWindow: NSWindow?
     var screenshotMode = false
+    var launchedByAgent = false
     var agentServer: AgentServer?
 
     // MARK: Lifecycle
@@ -30,8 +31,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             agentServer?.start()
             claimFileTypes()
         }
+        #if !APPSTORE
+        Updater.shared.start(testInstance: screenshotMode || ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil)
+        #endif
         DispatchQueue.main.async { [self] in
-            guard !openedSomething && !screenshotMode else { return }
+            // Started by the agent connector (--launched-by-agent): no window of its own, so an agent
+            // working out of sight leaves the screen as it was.
+            guard !openedSomething && !screenshotMode && !launchedByAgent else { return }
             // The very first launch opens the two sample files and the short tour.
             if !UserDefaults.standard.bool(forKey: "firstLaunchDone"), let samples = Self.copySamples() {
                 UserDefaults.standard.set(true, forKey: "firstLaunchDone")
@@ -201,10 +207,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     // MARK: Windows
 
     @discardableResult
-    func openComparison(left: Source?, right: Source?, label: String? = nil, activate: Bool = true, tabbedWith: NSWindow? = nil) -> ComparisonWindowController {
+    /// `visible` false keeps the window off the screen: an agent's comparison out of sight
+    /// (AgentPresence), which never takes the person's empty window.
+    func openComparison(left: Source?, right: Source?, label: String? = nil, activate: Bool = true, tabbedWith: NSWindow? = nil, visible: Bool = true) -> ComparisonWindowController {
         openedSomething = true
         // Reuse an untouched empty window instead of piling up windows.
-        if let empty = controllers.first(where: { $0.model.left == nil && $0.model.right == nil && $0.model.notes.isEmpty }), tabbedWith == nil {
+        if visible, let empty = controllers.first(where: { $0.model.left == nil && $0.model.right == nil && $0.model.notes.isEmpty }), tabbedWith == nil {
             empty.model.label = label
             empty.model.setSides(left: left, right: right)
             if activate { empty.window?.makeKeyAndOrderFront(nil); NSApp.activate() }
@@ -213,6 +221,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         let model = ComparisonModel(left: left, right: right, label: label)
         let controller = ComparisonWindowController(model: model)
         controllers.append(controller)
+        if !visible {
+            controller.window?.center()
+            return controller
+        }
         if let host = tabbedWith ?? (Prefs.shared.preferTabs ? NSApp.keyWindow : nil), let window = controller.window, host.tabbingIdentifier == window.tabbingIdentifier {
             host.addTabbedWindow(window, ordered: .above)
         } else if let last = controllers.dropLast().last?.window, let window = controller.window {
@@ -231,6 +243,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
 
     func windowClosed(_ controller: ComparisonWindowController) {
         controllers.removeAll { $0 === controller }
+        AgentPresence.shared.forget(controller.model.id)
     }
 
     func controller(id: String?) -> ComparisonWindowController? {
@@ -344,6 +357,24 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     @objc func showAbout(_ sender: Any?) { AboutWindow.show() }
 
     @objc func showSettings(_ sender: Any?) {
+        makeSettingsWindowIfNeeded()
+        if screenshotMode {
+            settingsWindow?.orderFrontRegardless()
+        } else {
+            settingsWindow?.makeKeyAndOrderFront(nil)
+            NSApp.activate()
+        }
+    }
+
+    /// The settings on a tab, for the agent's screenshot: on the screen, or, out of sight, made
+    /// and drawn without showing it.
+    func settingsWindowForAgent(tab: String, onScreen: Bool) -> NSWindow? {
+        SettingsState.shared.tab = tab
+        if onScreen { showSettings(nil) } else { makeSettingsWindowIfNeeded() }
+        return settingsWindow
+    }
+
+    private func makeSettingsWindowIfNeeded() {
         if settingsWindow == nil {
             // The page starts below the toolbar: running it under the glass made the bar light up
             // on hover and flash at every change of tab.
@@ -355,15 +386,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             window.contentViewController = NSHostingController(rootView: SettingsView())
             installSettingsToolbar(in: window)
             window.setContentSize(NSSize(width: 720, height: 560))
+            // In the screenshot mode, the App Store's 1280 by 800 points, title bar included, like the
+            // comparison's window.
+            if screenshotMode { window.setFrame(NSRect(x: 80, y: 80, width: 1280, height: 800), display: true) }
             window.isReleasedWhenClosed = false
             window.center()
             settingsWindow = window
-        }
-        if screenshotMode {
-            settingsWindow?.orderFrontRegardless()
-        } else {
-            settingsWindow?.makeKeyAndOrderFront(nil)
-            NSApp.activate()
         }
     }
 
@@ -483,6 +511,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             menuItem.isHidden = !keyWindowHasTabs
             return keyWindowHasTabs
         }
+        #if !APPSTORE
+        if menuItem.action == #selector(checkForUpdates(_:)) { return Updater.shared.canCheckForUpdates }
+        #endif
         let p = Prefs.shared
         switch menuItem.action {
         case #selector(setSideBySide(_:)): menuItem.state = p.viewMode == .blocks ? .on : .off

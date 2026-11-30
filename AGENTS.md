@@ -12,7 +12,7 @@
 
 # Core.md: il nucleo delle regole universali
 
-> **Versione**: 3.36
+> **Versione**: 3.37
 >
 > **Cos'è questo file.** Le regole che ogni agente ha **sempre**, su ogni piattaforma e in ogni
 > repo di Roccobot: una per riga, col rimando al perché. Un rimando col solo segno `§` è una
@@ -112,6 +112,9 @@ Un file più specifico vince **dove parla**, e il suo silenzio non è una deroga
 - **Una sessione locale registra nell'inventario del Mac quello che installa fuori da un repo**, e
   dopo due giorni chiede se tenerlo; si cancella solo con la skill `mac-cleanup`, e la cronologia
   delle sessioni mai a mano (§ '📦 Le sessioni locali tengono leggero il Mac').
+- **I file di un progetto vivono nel suo clone** (esclusi da `.gitignore` se privati), quelli di
+  prova in `~/Developer/_TestFiles/`, e nessuna chiave di firma resta sul disco fuori dal
+  portachiavi (§ '🗂️ I file di un progetto vivono nel suo clone').
 - **Un passo che può fare solo l'utente**: si prepara il resto e gli si scrivono i clic in ordine,
   col modo di verificare; finché il clic manca, la cosa non è fatta.
 - **Modifica pesante o strutturale** (architettura, flusso dati, segreti, admin, deploy, molte
@@ -288,15 +291,22 @@ Un file più specifico vince **dove parla**, e il suo silenzio non è una deroga
 - ⚠️⚠️ **`MECHANICS.md` e `mechanics.json` non entrano mai nel repo**, si aggiornano a ogni
   modifica di una funzione, e nessun file del repo nomina i materiali che citano (`Rules.md`
   § '🔒 Che cosa non entra mai nel repo').
-- **Dopo ogni modifica**: `make`, `make appstore`, `swift test` e la verifica di Craft Anything
-  (`rebuild_check`); due edizioni, un codice solo, con `Edition.isAppStore` (`Rules.md` § '🧰 Build
-  e prove').
+- **Dopo ogni modifica**: `make`, `make appstore` e `swift test`; due edizioni, un codice solo, con
+  `Edition.isAppStore` (`Rules.md` § '🧰 Build e prove').
+- ⚠️⚠️ **Ogni miglioria o funzione nuova rilevante entra negli strumenti e nel manuale del connettore
+  MCP** della versione completa; per lo Store niente in più (`Rules.md` § '🧰 Build e prove').
+- ⚠️⚠️ **Nessuna istanza di prova senza il sì di Rocco alla domanda a scelta multipla**, poi
+  `caffeinate` e nessuna domanda fino al resoconto (`Rules.md` § '🧪 Prove sull'app senza disturbare
+  Rocco').
 - **Le prove sull'app non disturbano Rocco**: in background, senza avvisi modali, e dopo si rimette
   tutto com'era (`Rules.md` § '🧪 Prove sull'app senza disturbare Rocco').
 - **Interfaccia in inglese e italiano** con `L("...")` e `Localizable.strings` senza chiavi doppie;
   commenti e messaggi di commit in inglese (`Rules.md` § '🗣️ Lingue').
-- **Ramo principale `main`**; versione SemVer da `Resources/Info.plist`; **push e release solo
+- **Ramo principale `main`**; versione SemVer a tre numeri (1.2.0) da `Resources/Info.plist`; **push e release solo
   quando li chiede Rocco** (`Rules.md` § '🌿 Ramo, versione e pubblicazione').
+- **La versione completa si aggiorna con Sparkle 2**, l'edizione dello Store no; la chiave privata
+  EdDSA vive solo nel portachiavi di Rocco (`Rules.md` § '🔔 Gli aggiornamenti della versione
+  completa (Sparkle)').
 - **Il collaudo** passa dal documento di feedback: fonte `docs/Feedback.md`, pagina generata da
   `scripts/feedback-build.py` e servita dal Worker `difform-feedback`; si aggiorna a ogni versione
   pubblicata (`Rules.md` § '🔁 Il documento di feedback').

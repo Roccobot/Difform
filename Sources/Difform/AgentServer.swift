@@ -151,6 +151,13 @@ enum AgentHandler {
             guard let c = app.controller(id: id) else {
                 throw AgentError(id == nil ? "No comparison is open." : "No comparison has id \(id!).")
             }
+            // Live: the comparison the agent acts on comes to the front, so the person sees it.
+            let presence = AgentPresence.shared
+            if presence.mode.bringsWindowForward, !presence.isHidden(c.model.id) {
+                NSApp.activate()
+                c.window?.makeKeyAndOrderFront(nil)
+                c.model.keepAgentLive()
+            }
             return c
         }
 
@@ -192,8 +199,12 @@ enum AgentHandler {
         case "open_comparison":
             let left = try source(params, "left")
             let right = try source(params, "right")
-            let activate = params["activate"] as? Bool ?? true
-            let c = app.openComparison(left: left, right: right, label: params["label"] as? String, activate: activate)
+            // Out of sight the window stays off the screen; live it comes to the front.
+            let presence = AgentPresence.shared
+            let activate = presence.mode == .live || (presence.mode == .visible && params["activate"] as? Bool ?? true)
+            let c = app.openComparison(left: left, right: right, label: params["label"] as? String, activate: activate,
+                                       visible: presence.mode.showsNewWindows)
+            if !presence.mode.showsNewWindows { presence.keepHidden(c) } else if presence.mode == .live { c.model.keepAgentLive() }
             if let agent { c.model.agentActivity = AgentActivity(author: agent, message: L("opened this comparison")) }
             try await waitForResult(c.model)
             if params["wait"] as? Bool == true {
@@ -247,7 +258,8 @@ enum AgentHandler {
             c.model.select(change: index, scroll: params["scroll"] as? Bool ?? true)
             c.model.agentFocus = index
             activity(c, (params["message"] as? String) ?? LF("is looking at difference %d", index + 1))
-            c.window?.orderFront(nil)
+            // Out of sight the window stays off the screen.
+            if !AgentPresence.shared.isHidden(c.model.id) { c.window?.orderFront(nil) }
             return ["comparison_id": c.model.id, "index": index]
 
         case "go_to_line":
@@ -396,16 +408,38 @@ enum AgentHandler {
                     "note": open ? (arrived.isEmpty ? "Nothing yet: call wait_for_message again." : "Do what they ask, answer with send_message, then wait again.")
                                  : "The person closed agent mode: stop waiting."]
 
-        case "follow_live":
-            let c = try target()
-            if params["on"] as? Bool ?? true {
-                NSApp.activate()
-                c.window?.makeKeyAndOrderFront(nil)
-                c.model.keepAgentLive()
-            } else {
-                c.model.agentLive = false
+        case "set_agent_mode":
+            guard let mode = (params["mode"] as? String).flatMap(AgentWorkMode.init(rawValue:)) else {
+                throw AgentError("mode must be headless, live or visible.")
             }
-            return ["live": c.model.agentLive]
+            AgentPresence.shared.set(mode)
+            if mode != .live { app.controllers.forEach { $0.model.agentLive = false } }
+            return ["mode": mode.rawValue]
+
+        case "screenshot":
+            // The window drawn by Difform itself, so out of sight too; a sheet on it is drawn over it.
+            let window: NSWindow?
+            if params["target"] as? String == "settings" {
+                window = app.settingsWindowForAgent(tab: params["tab"] as? String ?? "general",
+                                                    onScreen: AgentPresence.shared.mode.showsNewWindows)
+                try await Task.sleep(for: .milliseconds(400))
+            } else {
+                window = try target().window
+            }
+            guard let data = Screenshot.pngData(window), let image = NSBitmapImageRep(data: data) else {
+                throw AgentError("Difform could not draw that window.")
+            }
+            var out: [String: Any] = ["image_base64": data.base64EncodedString(), "mime_type": "image/png",
+                                      "width": image.pixelsWide, "height": image.pixelsHigh]
+            if let path = params["path"] as? String {
+                guard path.hasPrefix("/") else { throw AgentError("path must be an absolute path.") }
+                var url = URL(fileURLWithPath: path)
+                if url.pathExtension.lowercased() != "png" { url = url.appendingPathExtension("png") }
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: url)
+                out["path"] = url.path
+            }
+            return out
 
         case "save_comparison":
             let c = try target()
@@ -483,6 +517,24 @@ enum AgentHandler {
             activity(c, L("swapped A and B"))
             try await waitForResult(c.model)
             return describe(c.model)
+
+        case "reload_comparison":
+            // Try again in the window: the files once more (unsaved edits stay, as reload keeps them).
+            let c = try target()
+            c.model.reload()
+            try await waitForResult(c.model)
+            return describe(c.model)
+
+        case "check_for_updates":
+            #if APPSTORE
+            throw AgentError("The Mac App Store updates this edition of Difform.")
+            #else
+            guard Updater.shared.canCheckForUpdates else {
+                throw AgentError("Updates can't be checked now: a check is under way, or this copy has no update key or runs as a test instance.")
+            }
+            Updater.shared.checkForUpdates(nil)
+            return ["ok": true]
+            #endif
 
         case "set_options":
             let p = Prefs.shared
@@ -674,8 +726,10 @@ enum AgentHandler {
             return describe(c.model).merging(["left_dirty": c.model.leftDirty, "right_dirty": c.model.rightDirty]) { a, _ in a }
 
         case "debug_file_menu" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
-            // For tests only: the File menu as it is now, after validation.
-            guard let file = NSApp.mainMenu?.items.first(where: { $0.submenu?.title == L("File") })?.submenu else { return ["items": []] }
+            // For tests only: the File menu (or the one named by `menu`, such as Difform) as it is
+            // now, after validation.
+            let title = params["menu"] as? String ?? L("File")
+            guard let file = NSApp.mainMenu?.items.first(where: { $0.submenu?.title == title })?.submenu else { return ["items": []] }
             file.update()
             return ["items": file.items.map { $0.isSeparatorItem ? "---" : "\($0.title) [\($0.action.map(NSStringFromSelector) ?? "-")] \($0.keyEquivalentModifierMask.contains(.shift) ? "⇧" : "")\($0.keyEquivalent)" }]
 
@@ -712,6 +766,8 @@ enum AgentHandler {
 
     static func describe(_ m: ComparisonModel) -> [String: Any] {
         var out: [String: Any] = ["comparison_id": m.id, "title": m.title, "summary": m.subtitle]
+        // Out of sight (headless mode) the window is off the screen.
+        out["on_screen"] = !AgentPresence.shared.isHidden(m.id)
         out["left"] = m.left.map { $0.url?.path ?? $0.title } as Any
         out["right"] = m.right.map { $0.url?.path ?? $0.title } as Any
         switch m.state {
@@ -730,6 +786,13 @@ enum AgentHandler {
         case .failed(let message):
             out["kind"] = "error"
             out["error"] = message
+        case .partial(let left, let right):
+            // One file (or both) couldn't be loaded; the other is still shown.
+            out["kind"] = "error"
+            let errors = [left.error, right.error].compactMap { $0.map(ComparisonModel.message(for:)) }
+            out["error"] = errors.joined(separator: " ")
+            if let e = left.error { out["left_error"] = ComparisonModel.message(for: e) }
+            if let e = right.error { out["right_error"] = ComparisonModel.message(for: e) }
         case .loading:
             out["kind"] = "loading"
         case .empty:

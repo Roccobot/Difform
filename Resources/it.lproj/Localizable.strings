@@ -208,14 +208,14 @@
 "~ changed line: the highlighted parts differ between A and B" = "~ riga modificata: le parti evidenziate sono diverse fra A e B";
 "− line only in A (removed in B)" = "− riga solo in A (eliminata in B)";
 "+ line only in B (added)" = "+ riga solo in B (aggiunta)";
-"Theme" = "Tema";
+"Colors" = "Colori";
 "Sea" = "Mare";
 "High legibility" = "Alta leggibilità";
 "Classic" = "Classico";
 "Teal for changes, rose for deletions, lime for additions." = "Verde acqua per le modifiche, rosa per le eliminazioni, verde lime per le aggiunte.";
 "Blue, orange and bluish green: told apart by most people with color blindness." = "Blu, arancione e verde bluastro: si distinguono anche con le forme più comuni di daltonismo.";
 "Blue for changes, red for deletions, green for additions." = "Blu per le modifiche, rosso per le eliminazioni, verde per le aggiunte.";
-"The colors of the highlighted lines. Each palette keeps its own intensity; the previews show the light and the dark theme." = "I colori delle righe evidenziate. Ogni tavolozza ha la sua intensità; le anteprime mostrano il tema chiaro e il tema scuro.";
+"Choose the color scheme for Difform's interface and for the highlighted lines. Each scheme has its own intensity slider." = "Scegli la combinazione di colori per l'interfaccia di Difform e per le righe evidenziate. Ogni combinazione ha il proprio selettore di intensità.";
 "Highlight intensity" = "Intensità delle evidenziature";
 "Reset" = "Ripristina";
 "Same line" = "Riga uguale";
@@ -413,7 +413,7 @@
 "From one difference to the next" = "Da una differenza all'altra";
 "Use the arrows at the bottom right or %@ and %@ to move from one result to the next. The minimap at the side shows them all at a glance and works as a visual scroll bar." = "Usa le frecce in basso a destra oppure %@ e %@ per passare da un risultato all'altro. La mini-mappa a lato le mostra tutte a colpo d'occhio, e fa da barra di scorrimento visuale.";
 "Read, correct, edit" = "Leggi, correggi, modifica";
-"At first the files are read-only ({lock.fill}). Click the open lock or press %@ to switch to semi-manual mode. Click {pencil} or press %@ to enter free editing. %@ always confirms the changes. With the buttons beside a difference, or %@ %@, you copy A's version into B or the other way round." = "All'inizio i file sono in sola lettura ({lock.fill}). Con un clic sul lucchetto aperto o %@ passi alla modalità semi-manuale. Con un clic su {pencil} o %@ entri in modalità modifica libera. %@ conferma sempre le modifiche. Con i pulsanti contestuali o %@ %@ copi la versione di A in B o viceversa.";
+"At first both files are read-only {lock.fill}. Click the open lock\U00A0{lock.open.fill} or\U00A0press\U00A0%@ to switch to semi-manual\U00A0mode. Click {square.and.pencil} or\U00A0press\U00A0%@ to\U00A0enter free\U00A0editing. %@\U00A0confirms the changes. With\U00A0the\U00A0buttons beside a difference, or %@ %@, you copy A's version into B or\U00A0the\U00A0other way round." = "All'inizio i file sono in sola lettura {lock.fill}. Con un clic sul lucchetto aperto\U00A0{lock.open.fill}\U00A0o\U00A0%@ passi alla modalità semi-manuale. Con un clic su\U00A0{square.and.pencil}\U00A0o\U00A0%@ entri in modalità modifica libera. %@\U00A0conferma\U00A0le\U00A0modifiche.\nCon i pulsanti contestuali o %@ %@ copi la versione di A in B o viceversa.";
 "Switches" = "Interruttori";
 "If you want several consecutive different lines to count each as a change of its own instead of one block, turn on the line-by-line comparison. You can also choose how to treat trailing spaces, whether to show line numbers, whether to collapse long runs of equal lines in the view, and whether long lines wrap." = "Se vuoi che più righe diverse consecutive contino ciascuna come una modifica a sé anziché come un blocco unico, attiva il confronto riga per riga. Puoi anche decidere come valutare gli spazi in fondo, se mostrare i numeri di riga, se comprimere nella vista molte righe uguali, se le righe lunghe devono andare a capo.";
 "All set!" = "Tutto pronto!";
@@ -437,3 +437,11 @@
 "loaded %@ on %@" = "ha caricato %@ in %@";
 
 "`Selection`: the first two as the Finder hands them over. `Name`: the first two in alphabetical order. `Date`: the two modified most recently. Either way the A / B choice then places them." = "`Selezione`: i primi due nell'ordine in cui li passa il Finder. `Nome`: i primi due in ordine alfabetico. `Data`: i due modificati più di recente. In ogni caso, poi li dispone il criterio A / B.";
+"The file %@ is no longer available." = "Il file %@ non è più disponibile.";
+"The folder %@ is no longer available." = "La cartella %@ non è più disponibile.";
+"%@ seems to be unreadable.\nCheck that you have access to the file and to the folder that contains it." = "%@ sembra illeggibile.\nVerifica di avere accesso al file e alla cartella che lo contiene.";
+"The text encoding of %@ couldn't be detected." = "Non è stato possibile rilevare la codifica del testo di %@.";
+"Check for updates…" = "Controlla aggiornamenti…";
+"An agent is using Difform out of sight" = "Un agente sta usando Difform senza finestre";
+"Show and watch live" = "Mostra e segui dal vivo";
+"Agent" = "Agente";

@@ -50,19 +50,20 @@ Servono l'iscrizione all'Apple Developer Program (99 dollari l'anno) e Xcode.
    - un *provisioning profile* di tipo Mac App Store per quell'App ID.
 2. **Su App Store Connect** → App → `+` → nuova app macOS con lo stesso bundle ID, nome, lingua
    principale e SKU.
-3. **Firmare e impacchettare**, dalla cartella `app`:
+3. **Firmare e impacchettare**, dalla radice del clone, con l'albero tutto committato:
    ```
-   cp ~/Downloads/Difform_AppStore.provisionprofile build/AppStore/Difform.app/Contents/embedded.provisionprofile
-   codesign --force --options runtime --entitlements Resources/AppStore.entitlements \
-     --sign "Apple Distribution: <nome> (<team id>)" build/AppStore/Difform.app
-   productbuild --component build/AppStore/Difform.app /Applications \
-     --sign "3rd Party Mac Developer Installer: <nome> (<team id>)" build/AppStore/Difform.pkg
+   make appstore-pkg
    ```
-   Per far accettare l'app, i permessi devono contenere anche `com.apple.application-identifier`
-   e `com.apple.developer.team-identifier` con il team id: si aggiungono a una copia di
-   `AppStore.entitlements` al momento della firma.
+   Il risultato è `build/AppStorePkg/Difform-<versione>.pkg`, firmato con *Apple Distribution* e
+   *3rd Party Mac Developer Installer* (dal Portachiavi) e col profilo Mac App Store di
+   `difform-profiles/com.roccobot.macos.difform.provisionprofile` del clone (la cartella è esclusa
+   da git, perché il repo è pubblico); certificati e profilo
+   si cambiano con `STORE_IDENTITY`, `STORE_INSTALLER_IDENTITY` e `STORE_PROFILE`. Lo script
+   (`Tools/appstore-pkg.sh`) toglie la quarantena al profilo (Apple rifiuta il pacchetto,
+   ITMS-91109), aggiunge ai permessi gli identificativi che il profilo concede e le chiavi che Xcode
+   scrive in ogni app, e si ferma se l'app non è nella sandbox o contiene Sparkle.
 4. **Caricare** `Difform.pkg` con l'app *Transporter* (gratuita sul Mac App Store), poi su App Store
-   Connect compilare la scheda (descrizione, schermate da `Assets/Screenshots`, categoria Strumenti
+   Connect compilare la scheda (descrizione, schermate a 2560 × 1600 da `Assets/Screenshots`, categoria Strumenti
    per sviluppatori, privacy: nessun dato raccolto) e mandarla in revisione.
 
 ## Prima di ogni invio

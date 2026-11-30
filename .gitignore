@@ -11,6 +11,9 @@ Assets/Mockups/
 # Craft Anything's working sheet of the app's behaviour: kept on disk, out of the repository.
 MECHANICS.md
 mechanics.json
+# The Mac App Store provisioning profile (Tools/appstore-pkg.sh): kept in the clone, out of the
+# repository.
+difform-profiles/
 
 # The feedback document's tools (cloud/feedback, scripts/js-tests): installed dependencies and caches.
 node_modules/

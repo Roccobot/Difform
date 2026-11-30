@@ -32,8 +32,9 @@ published under the PolyForm Noncommercial License 1.0.0 (`LICENSE.md`).
 - An MCP connector, so an AI agent such as Claude Code can open comparisons, read differences,
   move the view, leave notes in the window, edit and save, save comparisons, replace a side, use
   the recent comparisons, load the sample files, check the file associations and change the
-  settings, the theme and the language. Two ways to work with it: agent mode (it shows its work in Difform while you
-  watch) and interactive agent mode (a chat panel in Difform, answered by a separate Claude Code
+  settings, the theme and the language, and take screenshots of a comparison or of Settings. Three ways to work with
+  it: headless (out of sight, with an icon in the menu bar and in the windows' toolbar while it is in use), live (every
+  step in front of you) and interactive agent mode (a chat panel in Difform, answered by a separate Claude Code
   session that Difform starts).
 
 ### Build
@@ -45,6 +46,7 @@ make install    # copies the app to /Applications
 
 ### Editions
 - **Download** (`make`): everything above, including the command line tool and the agent connector.
+  It updates itself with Sparkle (`Check for updates…` in the Difform menu).
 - **Mac App Store** (`make appstore`, bundle id `com.roccobot.macos.difform`): runs in Apple's
   sandbox, without the command line tool, Git setup and the agent connector. See `AppStore.md`.
 
@@ -129,7 +131,7 @@ licenza PolyForm Noncommercial 1.0.0 (`LICENSE.md`).
 
 ### Edizioni
 - **Da scaricare** (`make`): tutto quanto sopra, comando per il Terminale e connettore per gli
-  agenti compresi.
+  agenti compresi. Si aggiorna da sé con Sparkle (`Controlla aggiornamenti…` nel menu Difform).
 - **Mac App Store** (`make appstore`, bundle id `com.roccobot.macos.difform`): gira nella sandbox
   di Apple, senza comando per il Terminale, configurazione di Git e connettore per gli agenti.
   I dettagli sono in `AppStore.md`.

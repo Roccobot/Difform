@@ -14,7 +14,7 @@ final class SettingsState: ObservableObject {
         ["general", "theme", "text", "folders", "shortcuts", "integrations", "info"]
     }
     static var tabTitles: [String] {
-        [L("General"), L("Theme"), L("Text"), L("Folders"), L("Shortcuts"), L("Integrations"), L("Info")]
+        [L("General"), L("Colors"), L("Text"), L("Folders"), L("Shortcuts"), L("Integrations"), L("Info")]
     }
 }
 

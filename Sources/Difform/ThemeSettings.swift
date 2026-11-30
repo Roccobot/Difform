@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Settings › Theme: the highlight palettes, each with a preview in both themes and its own
+/// Settings › Colors: the color schemes, each with a preview in both themes and its own
 /// intensity slider.
 struct ThemeSettings: View {
     @ObservedObject var prefs = Prefs.shared
@@ -14,7 +14,7 @@ struct ThemeSettings: View {
                     PaletteRows(palette: palette)
                 } header: {
                     if index == 0 {
-                        Text(L("The colors of the highlighted lines. Each palette keeps its own intensity; the previews show the light and the dark theme."))
+                        Text(L("Choose the color scheme for Difform's interface and for the highlighted lines. Each scheme has its own intensity slider."))
                             .font(.callout).foregroundStyle(Theme.secondaryText)
                     }
                 }

@@ -73,7 +73,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0</string>
+	<string>1.3.0</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -86,7 +86,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>6</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.developer-tools</string>
 	<key>LSMinimumSystemVersion</key>
@@ -142,5 +142,9 @@
 			</dict>
 		</dict>
 	</array>
+	<key>SUPublicEDKey</key>
+	<string>yDOn+7T+ClkSy2TvUxuchnnPPUOR9Et6AGc6ilgdsPQ=</string>
+	<key>SUFeedURL</key>
+	<string>https://roccobot.github.io/Difform/appcast.xml</string>
 </dict>
 </plist>

@@ -87,12 +87,12 @@ version = declared[1]
 
 
 def round_key(text):
-    """The order of a round or version: SlimVer as decimals, SemVer part by part, every SemVer
-    after every SlimVer, as `round_key` in AIV's generator (DF-14 of the Vaglio review, 2026-11-13,
-    for the order of Aggiornamenti recenti). Compared as tuples of integers, SlimVer is not a
-    decimal: 2.9 came after 2.10."""
-    parts = text.split('.')
-    return (1, *map(int, parts)) if len(parts) == 3 else (0, float(text), 0, 0)
+    """The order of a round or version. Difform never used SlimVer: its 1.0 and 1.1 were SemVer
+    with two numbers, and from 1.2.0 it has three, so every version compares part by part as
+    integers, padded to three (1.1 is 1.1.0, before 1.2.0). AIV's and Aomidori's generators
+    read a two-part version as SlimVer, which here put 999.00 before 1.3.0."""
+    parts = [int(part) for part in text.split('.')]
+    return tuple(parts + [0] * (3 - len(parts)))
 
 
 if round_key(version) > round_key(app_version):
@@ -299,7 +299,10 @@ if labels_match:
         for comment in re.findall(r'<!--(.*?)-->', raw, re.S):
             named = re.match(r'\s*chiavi:(.*)', comment, re.S)
             if named:
-                label_keys.update(named[1].replace(',', ' ').split())
+                # Difform's keys are English sentences with spaces: written one per line after
+                # `chiavi:`, each line is a key; on the same line they are split at spaces.
+                lines = [line.strip() for line in named[1].split('\n')[1:] if line.strip()]
+                label_keys.update(lines or named[1].replace(',', ' ').split())
 
 
 # Optional "Domande" section, after the tests and before the labels (the user's rule of

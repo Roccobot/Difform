@@ -18,6 +18,21 @@ enum KeyRouter {
 
     private static func route(_ event: NSEvent) -> Bool {
         if isRecording { return false }
+        // While the tour is open its card has the keyboard, wherever the window's focus is (the
+        // comparison under the card would take these keys otherwise): Tab and Shift-Tab move
+        // between its buttons, Return, Enter and Space press the chosen one (Next at every step).
+        if let c = (event.window ?? NSApp.keyWindow)?.windowController as? ComparisonWindowController,
+           c.model.tourStep != nil {
+            let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            if event.keyCode == 48, mods.isEmpty || mods == .shift {
+                c.model.moveTourFocus(backward: mods == .shift)
+                return true
+            }
+            if [36, 76, 49].contains(event.keyCode), mods.isEmpty {
+                c.model.pressTourFocus()
+                return true
+            }
+        }
         let store = ShortcutStore.shared
         let editingText = NSApp.keyWindow?.firstResponder is NSTextView
         // An open editor answers Esc (cancel) and ⌘↩ (apply) even when the keyboard is elsewhere

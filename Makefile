@@ -1,6 +1,7 @@
 # Builds Difform.app (release, Apple Silicon) with the command line tool and the agent connector.
 #   make          build build/Difform.app
 #   make appstore build the Mac App Store edition (build/AppStore/Difform.app)
+#   make appstore-pkg  sign it for the Store and make the package for Transporter (build/AppStorePkg)
 #   make release  sign, notarize and zip the full version (build/Release)
 #   make test     run the engine's tests
 #   make install  copy the app to /Applications
@@ -10,11 +11,28 @@
 #   make clean
 
 APP      := build/Difform.app
+# Sparkle.framework from the binary package (Package.swift); its tools are in the bin folder.
+SPARKLE     = $(shell find .build/artifacts -type d -path '*/Sparkle.xcframework/macos-*/Sparkle.framework' -prune | head -n 1)
+SPARKLE_BIN := .build/artifacts/sparkle/Sparkle/bin
+# Where sign_update takes the update key: the Keychain (account difform), or, with
+# SPARKLE_KEY="--ed-key-file -", standard input (the key from the backup zip, piped in, so macOS
+# shows no Keychain prompt and no copy of the key lands in a file).
+SPARKLE_KEY ?= --account difform
+# Signs Sparkle's nested code inside out, then the framework: $(1) is the codesign command with its
+# identity, $(2) the app's Contents folder. No --deep: it would sign the Downloader without its
+# entitlements.
+define sign_sparkle
+	$(1) --preserve-metadata=entitlements "$(2)/Frameworks/Sparkle.framework/Versions/B/XPCServices/Downloader.xpc"
+	$(1) "$(2)/Frameworks/Sparkle.framework/Versions/B/XPCServices/Installer.xpc"
+	$(1) "$(2)/Frameworks/Sparkle.framework/Versions/B/Autoupdate"
+	$(1) "$(2)/Frameworks/Sparkle.framework/Versions/B/Updater.app"
+	$(1) "$(2)/Frameworks/Sparkle.framework"
+endef
 CONTENTS := $(APP)/Contents
 CONFIG   ?= release
 BIN      = $(shell swift build -c $(CONFIG) --arch arm64 --show-bin-path)
 
-.PHONY: all app appstore release test install clean icon icon-files glyph doc-icons
+.PHONY: all app appstore appstore-pkg release test install clean icon icon-files glyph doc-icons
 
 all: app
 
@@ -26,7 +44,7 @@ app: icon
 	cp "$(BIN)/difform-cli" "$(CONTENTS)/Helpers/difform"
 	cp "$(BIN)/difform-mcp" "$(CONTENTS)/Helpers/difform-mcp"
 	cp Resources/Info.plist "$(CONTENTS)/Info.plist"
-	cp -R Resources/en.lproj Resources/it.lproj Resources/Samples "$(CONTENTS)/Resources/"
+	cp -R Resources/en.lproj Resources/it.lproj Resources/Samples Resources/MenuBarIcon.pdf "$(CONTENTS)/Resources/"
 	cp build/AppIcon.icns "$(CONTENTS)/Resources/AppIcon.icns"
 	# The icon of the information panel: the standard light look, as Icon Composer draws it.
 	cp build/icon-1024.png "$(CONTENTS)/Resources/AboutIcon.png"
@@ -50,6 +68,13 @@ app: icon
 		cp build/icon-car/Assets.car "$(CONTENTS)/Resources/Assets.car"; \
 	else echo "actool not found: shipping the flat icon only"; fi
 	printf 'APPL????' > "$(CONTENTS)/PkgInfo"
+	# Sparkle (automatic updates of the full version), from the official binary package SwiftPM
+	# fetched, where the executable's rpath looks. ditto keeps the framework's symlinks; the binaries
+	# stay universal, as Sparkle ships them (ditto --arch doesn't thin signed code).
+	mkdir -p "$(CONTENTS)/Frameworks"
+	ditto "$(SPARKLE)" "$(CONTENTS)/Frameworks/Sparkle.framework"
+	otool -L "$(CONTENTS)/MacOS/Difform" | grep -q '@rpath/Sparkle.framework/' || { echo "The app does not link Sparkle through @rpath." >&2; exit 1; }
+	$(call sign_sparkle,codesign --force --sign -,$(CONTENTS))
 	codesign --force --sign - "$(CONTENTS)/Helpers/difform"
 	codesign --force --sign - "$(CONTENTS)/Helpers/difform-mcp"
 	codesign --force --sign - "$(APP)"
@@ -101,16 +126,25 @@ glyph:
 # AppStore.md says how to sign it and send it to Apple.
 APPSTORE_APP := build/AppStore/Difform.app
 appstore: app
-	swift build -c $(CONFIG) --arch arm64 --scratch-path .build-appstore -Xswiftc -DAPPSTORE --product Difform
+	DIFFORM_APPSTORE=1 swift build -c $(CONFIG) --arch arm64 --scratch-path .build-appstore -Xswiftc -DAPPSTORE --product Difform
 	mkdir -p build/AppStore
-	# Everything but the helpers (the command line tool and the agent connector).
-	rsync -a --delete --delete-excluded --exclude Contents/Helpers "$(APP)/" "$(APPSTORE_APP)/"
-	cp "$$(swift build -c $(CONFIG) --arch arm64 --scratch-path .build-appstore --show-bin-path)/Difform" "$(APPSTORE_APP)/Contents/MacOS/Difform"
+	# Everything but the helpers (the command line tool and the agent connector), the agent's menu
+	# bar icon, and Sparkle, which the Store does not allow: it updates the app itself.
+	rsync -a --delete --delete-excluded --exclude Contents/Helpers --exclude Contents/Frameworks --exclude Contents/Resources/MenuBarIcon.pdf "$(APP)/" "$(APPSTORE_APP)/"
+	cp "$$(DIFFORM_APPSTORE=1 swift build -c $(CONFIG) --arch arm64 --scratch-path .build-appstore --show-bin-path)/Difform" "$(APPSTORE_APP)/Contents/MacOS/Difform"
+	if otool -L "$(APPSTORE_APP)/Contents/MacOS/Difform" | grep -q Sparkle; then echo "The App Store edition links Sparkle." >&2; exit 1; fi
+	-/usr/libexec/PlistBuddy -c "Delete :SUFeedURL" "$(APPSTORE_APP)/Contents/Info.plist"
+	-/usr/libexec/PlistBuddy -c "Delete :SUPublicEDKey" "$(APPSTORE_APP)/Contents/Info.plist"
 	/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.roccobot.macos.difform" "$(APPSTORE_APP)/Contents/Info.plist"
 	-/usr/libexec/PlistBuddy -c "Add :LSApplicationCategoryType string public.app-category.developer-tools" "$(APPSTORE_APP)/Contents/Info.plist"
 	-/usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" "$(APPSTORE_APP)/Contents/Info.plist"
 	codesign --force --sign - --entitlements Resources/AppStore.entitlements --options runtime "$(APPSTORE_APP)"
 	@echo "Built $(APPSTORE_APP)"
+
+# The Mac App Store package for Transporter (Tools/appstore-pkg.sh): signed with Apple Distribution
+# and the Mac App Store profile, from a tree with nothing uncommitted. AppStore.md has the steps.
+appstore-pkg: appstore
+	Tools/appstore-pkg.sh
 
 # The full version for the download page: signed with the Developer ID certificate (hardened
 # runtime), notarized by Apple with the notarytool profile difform-notary, stapled and zipped in
@@ -121,6 +155,7 @@ VERSION = $(shell /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString"
 release: app
 	mkdir -p build/Release
 	rsync -a --delete "$(APP)/" build/Release/Difform.app/
+	$(call sign_sparkle,codesign --force --timestamp --options runtime --sign "$(DEVELOPER_ID)",build/Release/Difform.app/Contents)
 	codesign --force --timestamp --options runtime --sign "$(DEVELOPER_ID)" build/Release/Difform.app/Contents/Helpers/difform
 	codesign --force --timestamp --options runtime --sign "$(DEVELOPER_ID)" build/Release/Difform.app/Contents/Helpers/difform-mcp
 	codesign --force --timestamp --options runtime --sign "$(DEVELOPER_ID)" build/Release/Difform.app
@@ -128,7 +163,11 @@ release: app
 	xcrun notarytool submit build/Release/Difform-$(VERSION).zip --keychain-profile "$(NOTARY_PROFILE)" --wait
 	xcrun stapler staple build/Release/Difform.app
 	ditto -c -k --keepParent build/Release/Difform.app build/Release/Difform-$(VERSION).zip
-	@echo "Ready: build/Release/Difform-$(VERSION).zip"
+	# The appcast entry for the site (Release.md): the zip signed with the EdDSA key (SPARKLE_KEY),
+	# the signature Sparkle checks before it installs an update.
+	python3 Tools/appcast_item.py "$(VERSION)" "$$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' Resources/Info.plist)" \
+		"$$($(SPARKLE_BIN)/sign_update $(SPARKLE_KEY) build/Release/Difform-$(VERSION).zip)" > build/Release/appcast-item.xml
+	@echo "Ready: build/Release/Difform-$(VERSION).zip and build/Release/appcast-item.xml"
 
 test:
 	swift test

@@ -68,14 +68,28 @@ public final class MCPSession {
             let arguments = params["arguments"] as? [String: Any] ?? [:]
             do {
                 let result = try link.callTool(name, arguments: arguments, agent: agentName)
-                let data = try JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes, .fragmentsAllowed])
-                return ["jsonrpc": "2.0", "id": id, "result": ["content": [["type": "text", "text": String(data: data, encoding: .utf8) ?? "{}"]], "isError": false] as [String: Any]]
+                return ["jsonrpc": "2.0", "id": id, "result": ["content": try Self.content(for: result), "isError": false] as [String: Any]]
             } catch {
                 return ["jsonrpc": "2.0", "id": id, "result": ["content": [["type": "text", "text": error.localizedDescription]], "isError": true] as [String: Any]]
             }
         default:
             return ["jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": "Method not found: \(method)"]]
         }
+    }
+
+    /// The content items of a tool's answer: its JSON as text, and, when the app sends a picture
+    /// (image_base64 and mime_type, from the screenshot tool), the picture first, as an image the
+    /// agent sees, with the rest of the answer as text.
+    public static func content(for result: Any) throws -> [[String: Any]] {
+        func text(_ value: Any) throws -> [String: Any] {
+            let data = try JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes, .fragmentsAllowed])
+            return ["type": "text", "text": String(data: data, encoding: .utf8) ?? "{}"]
+        }
+        guard var answer = result as? [String: Any], let image = answer.removeValue(forKey: "image_base64") as? String else {
+            return [try text(result)]
+        }
+        let mime = answer.removeValue(forKey: "mime_type") as? String ?? "image/png"
+        return [["type": "image", "data": image, "mimeType": mime], try text(answer)]
     }
 
     /// Asked every second: one channel notification per window where the person wrote in the

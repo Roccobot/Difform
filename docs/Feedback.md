@@ -18,7 +18,7 @@ Il campo del dispositivo resta come l'hai compilato; Altro e allegati liberi si 
 
 Per avere subito un confronto aperto c'è `File` › `Carica i file di prova`. Per le prove coi trascinamenti servono anche tre o quattro file di testo qualsiasi, nel Finder.
 
-Il giro non ha etichette testuali: i testi italiani della 1.0 sono quelli pubblicati, e da qui in avanti ogni testo nuovo o cambiato compare qui da approvare.
+Le etichette testuali di questo giro sono i testi italiani nuovi o cambiati dalla 1.1 alla 1.3.0, già pubblicati e mai passati da qui.
 
 | Voce | Stato | Commento dell'utente | Azione successiva |
 |---|---|---|---|
@@ -42,6 +42,50 @@ In `Impostazioni` › `Generali` accendi `Apri i confronti in pannelli della ste
 ## 4. Le associazioni dei file
 
 In `Impostazioni` › `Integrazioni`, in fondo, c'è la sezione `Associazioni dei file`. Premi `Verifica associazioni`: dice se i file `.dre` e `.difform` si aprono con Difform, o con quale altra app. Se un tipo si apre con un'altra app, `Usa Difform` lo riporta a Difform, e un doppio clic su un file di quel tipo nel Finder lo apre in Difform. Dimmi anche se nel Finder l'icona dei file `.difform` è quella di Difform o una generica.
+
+## Etichette testuali
+
+### e-Colors · I colori dell'interfaccia
+<!-- chiavi:
+Choose the color scheme for Difform's interface and for the highlighted lines. Each scheme has its own intensity slider.
+-->
+Colori
+Scegli la combinazione di colori per l'interfaccia di Difform e per le righe evidenziate. Ogni combinazione ha il proprio selettore di intensità.
+
+### e-Agent · L'agente che usa Difform
+<!-- chiavi:
+An agent is using Difform out of sight
+Show and watch live
+-->
+Agente
+Un agente sta usando Difform senza finestre
+Mostra e segui dal vivo
+
+### e-aggiornamenti · Il controllo degli aggiornamenti
+<!-- chiavi:
+Check for updates…
+-->
+Controlla aggiornamenti…
+
+### e-modifica · La spiegazione dei modi di modifica
+<!-- chiavi:
+At first both files are read-only {lock.fill}. Click the open lock\U00A0{lock.open.fill} or\U00A0press\U00A0%@ to switch to semi-manual\U00A0mode. Click {square.and.pencil} or\U00A0press\U00A0%@ to\U00A0enter free\U00A0editing. %@\U00A0confirms the changes. With\U00A0the\U00A0buttons beside a difference, or %@ %@, you copy A's version into B or\U00A0the\U00A0other way round.
+-->
+All'inizio i file sono in sola lettura 🔒. Con un clic sul lucchetto aperto 🔓 o [tasto] passi alla modalità semi-manuale. Con un clic su ✏️ o [tasto] entri in modalità modifica libera. [tasto] conferma le modifiche.
+Con i pulsanti contestuali o [tasto] [tasto] copi la versione di A in B o viceversa.
+
+### e-file · Gli avvisi sui file
+<!-- chiavi:
+%@ seems to be unreadable.\nCheck that you have access to the file and to the folder that contains it.
+The file %@ is no longer available.
+The folder %@ is no longer available.
+The text encoding of %@ couldn't be detected.
+-->
+'nome' sembra illeggibile.
+Verifica di avere accesso al file e alla cartella che lo contiene.
+Il file 'nome' non è più disponibile.
+La cartella 'nome' non è più disponibile.
+Non è stato possibile rilevare la codifica del testo di 'nome'.
 
 ## Prossimi passi
 

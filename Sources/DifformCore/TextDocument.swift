@@ -86,15 +86,57 @@ public struct TextDocument: Sendable {
     }
 }
 
-public enum TextLoadError: Error, LocalizedError, Sendable {
+public enum TextLoadError: Error, LocalizedError, Equatable, Sendable {
+    /// The file is not there any more: deleted, moved or on a disk no longer connected.
+    case missing(String)
     case binary(String)
+    /// None of the text encodings Difform knows reads it.
+    case unknownEncoding(String)
+    /// The file is there but can't be read (permissions, a read error); the system's reason.
     case unreadable(String, String)
+
+    /// The file's name, which every case carries.
+    public var fileName: String {
+        switch self {
+        case .missing(let name), .binary(let name), .unknownEncoding(let name), .unreadable(let name, _): return name
+        }
+    }
 
     public var errorDescription: String? {
         switch self {
+        case .missing(let name): return "The file \(name) is no longer available."
         case .binary(let name): return "\(name) is not a text file."
+        case .unknownEncoding(let name): return "\(name) uses a text encoding Difform doesn't know."
         case .unreadable(let name, let reason): return "\(name) can't be read: \(reason)"
         }
+    }
+}
+
+/// One side of a text comparison as it was loaded: its text, or why it couldn't be.
+public enum LoadedSide: Sendable {
+    case document(TextDocument)
+    case failed(TextLoadError)
+
+    public var document: TextDocument? { if case .document(let d) = self { return d } else { return nil } }
+    public var error: TextLoadError? { if case .failed(let e) = self { return e } else { return nil } }
+
+    /// Loads a side, keeping a load error as the side's state.
+    public static func load(_ read: () throws -> TextDocument) -> LoadedSide {
+        do { return .document(try read()) }
+        catch let error as TextLoadError { return .failed(error) }
+        catch { return .failed(.unreadable("", error.localizedDescription)) }
+    }
+}
+
+/// What a text comparison can show of two files: both texts, compared, or each side on its own
+/// when one of them (or both) couldn't be loaded, so a file that is still there stays on screen.
+public enum TextPair: Sendable {
+    case both(TextDocument, TextDocument)
+    case partial(left: LoadedSide, right: LoadedSide)
+
+    public init(left: LoadedSide, right: LoadedSide) {
+        if let a = left.document, let b = right.document { self = .both(a, b) }
+        else { self = .partial(left: left, right: right) }
     }
 }
 
@@ -119,6 +161,7 @@ public enum TextLoader {
         do {
             data = try Data(contentsOf: url, options: [.mappedIfSafe])
         } catch {
+            if !FileManager.default.fileExists(atPath: url.path) { throw TextLoadError.missing(url.lastPathComponent) }
             throw TextLoadError.unreadable(url.lastPathComponent, error.localizedDescription)
         }
         return try decode(data: data, title: url.lastPathComponent, path: url.path)
@@ -149,6 +192,6 @@ public enum TextLoader {
         if let s = String(data: data, encoding: .macOSRoman) {
             return TextDocument(title: title, path: path, text: s, encodingName: "Mac OS Roman", byteCount: data.count)
         }
-        throw TextLoadError.unreadable(title, "unknown text encoding")
+        throw TextLoadError.unknownEncoding(title)
     }
 }

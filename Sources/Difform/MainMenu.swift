@@ -72,6 +72,10 @@ enum MainMenu {
     private static func appMenu() -> NSMenu {
         let m = NSMenu(title: "Difform")
         m.addItem(withTitle: L("About Difform"), action: #selector(AppController.showAbout(_:)), keyEquivalent: "")
+        #if !APPSTORE
+        // Sparkle's usual place, with no shortcut, as in other Mac apps; the Store updates its edition.
+        m.addItem(withTitle: L("Check for updates…"), action: #selector(AppController.checkForUpdates(_:)), keyEquivalent: "")
+        #endif
         m.addItem(.separator())
         m.addItem(withTitle: L("Settings…"), action: #selector(AppController.showSettings(_:)), keyEquivalent: ",")
         // The App Store edition runs in the sandbox, which can't install a command or set up Git.
