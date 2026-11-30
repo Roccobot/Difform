@@ -1,6 +1,6 @@
 # Rules.md: regole del progetto Difform (repo `Roccobot/Difform`)
 
-> **Versione**: 1.2
+> **Versione**: 1.3
 >
 > **Cos'è questo file.** Il testo completo delle regole di **Difform**. Vale per **tutti gli
 > agenti**: il nucleo, cioè ogni regola in una riga, vive in `AGENTS.md`, e questo file ne dà il
@@ -17,9 +17,9 @@
 - **Licenza PolyForm Noncommercial 1.0.0** (`LICENSE.md`): gratuita per l'uso personale e non
   commerciale, codice pubblico.
 - **Il clone vive in `~/Developer/Difform`**, accanto agli altri (richiesta di Rocco del
-  2026-11-29). Il progetto di Craft Anything (`~/Developer/Craft Anything`) lo trova ancora in
-  `app/`, che da quel giorno è un collegamento al clone: è nato là, e Craft Anything ci lavora
-  come prima. I comandi qui sotto si lanciano dalla radice del clone.
+  2026-11-29). È nato nel progetto di Craft Anything (`~/Developer/Craft Anything`), che lo trova
+  ancora in `app/`, un collegamento al clone; dal 2026-11-30 Craft Anything non serve più al
+  lavoro (sua indicazione). I comandi qui sotto si lanciano dalla radice del clone.
 - **Sessione titolare**: `Difform | Aomidori`, locale sul Mac di Rocco (registro del brief).
 
 ## 🔒 Che cosa non entra mai nel repo
@@ -43,10 +43,16 @@ Dalla radice del clone:
 | `make test` | le prove del motore, `DifformCore` |
 | `make glyph`, `make doc-icons` | l'icona dell'app e le icone dei documenti `.dre` e `.difform`, disegnate con Core Graphics |
 
-- **Dopo ogni modifica**: `make`, `make appstore`, `swift test` e la verifica di Craft Anything
-  (`rebuild_check`).
+- **Dopo ogni modifica**: `make`, `make appstore` e `swift test`. La verifica di Craft Anything
+  (`rebuild_check`) non si fa più dal 2026-11-30 (indicazione di Rocco).
 - **Due edizioni, un codice solo**: le parti escluse dallo Store dipendono da `Edition.isAppStore`,
   vero con `-D APPSTORE`. Mai un secondo file che fa la stessa cosa.
+- ⚠️⚠️ **Ogni miglioria o funzione nuova rilevante entra anche negli strumenti e nel manuale del
+  connettore MCP** della versione completa (regola di Rocco del 2026-11-30): uno strumento in
+  `ToolCatalog.tools`, la sua voce in `methodForTool`, il metodo in `AgentServer`, e una riga nel
+  manuale `ToolCatalog.instructions`, che le prove di `MCPSessionTests` confrontano con l'elenco.
+  L'edizione dello Store non ha connettore, comando né accesso libero al disco, e per lei non si
+  aggiunge niente: riceve le stesse funzioni dell'interfaccia, dallo stesso codice.
 
 ## 🧪 Prove sull'app senza disturbare Rocco
 

@@ -24,7 +24,7 @@ public enum ToolCatalog {
         "label": ["type": "string", "description": "Window title."],
      ])],
     ["name": "list_comparisons",
-     "description": "List the comparisons open in Difform with their ids and difference counts.",
+     "description": "List the comparisons open in Difform with their ids and difference counts. A text comparison with a file that can't be loaded (deleted, moved, unreadable) has kind error and left_error or right_error, and still shows the other file on its half.",
      "inputSchema": schema([:])],
     ["name": "get_differences",
      "description": "Read the differences of a comparison. format 'structured' (default) lists each difference with its index, kind (change, deletion, insertion), line numbers and text of both sides; 'unified' returns a unified diff; 'summary' only the counts. For folders it lists the files that differ.",
@@ -151,6 +151,12 @@ public enum ToolCatalog {
     ["name": "show_tour",
      "description": "Show Difform's short tour (five steps over the window, each lighting one part) in a comparison, from the first step or a given one (1-5); step 0 closes it.",
      "inputSchema": schema(["comparison_id": idProp, "step": ["type": "integer", "minimum": 0, "maximum": 5]])],
+    ["name": "reload_comparison",
+     "description": "Load a comparison's files again, as Try again does in the window: a file that was missing and is back where it was comes back. Unsaved edits stay as they are.",
+     "inputSchema": schema(["comparison_id": idProp])],
+    ["name": "check_for_updates",
+     "description": "Check for a new version of Difform (the download edition, with Sparkle): Sparkle's window shows the person the outcome, and they choose whether to install. Difform also checks once a day on its own, if they agreed.",
+     "inputSchema": schema([:])],
     ["name": "close_comparison",
      "description": "Close a comparison window. With unsaved edits it refuses: save first, or pass discard_edits true to drop them.",
      "inputSchema": schema(["comparison_id": idProp, "discard_edits": ["type": "boolean"]])],
@@ -167,6 +173,7 @@ public enum ToolCatalog {
     "replace_side": "replace_side", "list_recent_comparisons": "list_recent_comparisons",
     "remove_recent_comparison": "remove_recent_comparison", "clear_recent_comparisons": "clear_recent_comparisons",
     "load_test_files": "load_test_files", "check_file_associations": "check_file_associations",
+    "reload_comparison": "reload_comparison", "check_for_updates": "check_for_updates",
     "save_comparison": "save_comparison", "open_saved_comparison": "open_saved_comparison", "export_files": "export_files",
     "agent_mode": "agent_mode", "interactive_agent_mode": "interactive_agent_mode", "wait_for_message": "wait_for_message", "send_message": "send_message",
 ]
@@ -182,7 +189,9 @@ public enum ToolCatalog {
     check_file_associations (which app opens them).
     - Comparisons: open_comparison (two files, two folders or two texts), list_comparisons, \
     get_differences (structured, unified or summary), swap_sides, replace_side (another file on \
-    one side), close_comparison, load_test_files (the tour's sample files).
+    one side), reload_comparison (the files again, as Try again), close_comparison, \
+    load_test_files (the tour's sample files). A file that can't be loaded leaves the other on its \
+    half: list_comparisons says which side and why (left_error, right_error).
     - Recent comparisons: list_recent_comparisons, remove_recent_comparison, \
     clear_recent_comparisons.
     - Moving the view: go_to_difference, go_to_line.
@@ -193,6 +202,7 @@ public enum ToolCatalog {
     opens as A, more than two files dropped, tabs, wrap around), \
     set_appearance (light, dark or system theme), set_language (english, italian or system), \
     show_tour (the five-step tour of the window, for a person new to Difform).
+    - The app: check_for_updates (a new version, shown in Sparkle's window).
     - Changing files: set_edit_mode (read_only or semi_manual), apply_difference (copy one side's \
     version to the other, or keep both), save (both sides, or only left or right).
     - Working with the person: follow_live (they watch your edits in Difform), agent_mode (a chat \

@@ -484,6 +484,24 @@ enum AgentHandler {
             try await waitForResult(c.model)
             return describe(c.model)
 
+        case "reload_comparison":
+            // Try again in the window: the files once more (unsaved edits stay, as reload keeps them).
+            let c = try target()
+            c.model.reload()
+            try await waitForResult(c.model)
+            return describe(c.model)
+
+        case "check_for_updates":
+            #if APPSTORE
+            throw AgentError("The Mac App Store updates this edition of Difform.")
+            #else
+            guard Updater.shared.canCheckForUpdates else {
+                throw AgentError("Updates can't be checked now: a check is under way, or this copy has no update key or runs as a test instance.")
+            }
+            Updater.shared.checkForUpdates(nil)
+            return ["ok": true]
+            #endif
+
         case "set_options":
             let p = Prefs.shared
             if let v = params["ignore_whitespace"] as? Bool { p.ignoreWhitespace = v }

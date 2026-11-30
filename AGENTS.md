@@ -288,9 +288,10 @@ Un file più specifico vince **dove parla**, e il suo silenzio non è una deroga
 - ⚠️⚠️ **`MECHANICS.md` e `mechanics.json` non entrano mai nel repo**, si aggiornano a ogni
   modifica di una funzione, e nessun file del repo nomina i materiali che citano (`Rules.md`
   § '🔒 Che cosa non entra mai nel repo').
-- **Dopo ogni modifica**: `make`, `make appstore`, `swift test` e la verifica di Craft Anything
-  (`rebuild_check`); due edizioni, un codice solo, con `Edition.isAppStore` (`Rules.md` § '🧰 Build
-  e prove').
+- **Dopo ogni modifica**: `make`, `make appstore` e `swift test`; due edizioni, un codice solo, con
+  `Edition.isAppStore` (`Rules.md` § '🧰 Build e prove').
+- ⚠️⚠️ **Ogni miglioria o funzione nuova rilevante entra negli strumenti e nel manuale del connettore
+  MCP** della versione completa; per lo Store niente in più (`Rules.md` § '🧰 Build e prove').
 - ⚠️⚠️ **Nessuna istanza di prova senza il sì di Rocco alla domanda a scelta multipla**, poi
   `caffeinate` e nessuna domanda fino al resoconto (`Rules.md` § '🧪 Prove sull'app senza disturbare
   Rocco').
