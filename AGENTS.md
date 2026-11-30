@@ -291,6 +291,8 @@ Un file più specifico vince **dove parla**, e il suo silenzio non è una deroga
 - ⚠️⚠️ **`MECHANICS.md` e `mechanics.json` non entrano mai nel repo**, si aggiornano a ogni
   modifica di una funzione, e nessun file del repo nomina i materiali che citano (`Rules.md`
   § '🔒 Che cosa non entra mai nel repo').
+- **Tutto ciò che riguarda Difform vive nel clone**, escluso da `.gitignore` se privato; le chiavi
+  segrete restano fuori anche da lì (`Rules.md` § '🔒 Che cosa non entra mai nel repo').
 - **Dopo ogni modifica**: `make`, `make appstore` e `swift test`; due edizioni, un codice solo, con
   `Edition.isAppStore` (`Rules.md` § '🧰 Build e prove').
 - ⚠️⚠️ **Ogni miglioria o funzione nuova rilevante entra negli strumenti e nel manuale del connettore

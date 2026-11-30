@@ -1,6 +1,6 @@
 # Rules.md: regole del progetto Difform (repo `Roccobot/Difform`)
 
-> **Versione**: 1.6
+> **Versione**: 1.7
 >
 > **Cos'è questo file.** Il testo completo delle regole di **Difform**. Vale per **tutti gli
 > agenti**: il nucleo, cioè ogni regola in una riga, vive in `AGENTS.md`, e questo file ne dà il
@@ -28,6 +28,12 @@
 - ⚠️⚠️ **`MECHANICS.md` e `mechanics.json` restano fuori, e non si pubblicano mai**: sono la scheda
   del comportamento che Craft Anything tiene per l'app, e citano i materiali studiati all'inizio.
   Vivono nella cartella, esclusi da `.gitignore`, e si aggiornano a ogni modifica di una funzione.
+- ⚠️ **Tutto ciò che riguarda Difform vive nella cartella del clone**, mai in una cartella accanto
+  (indicazione di Rocco del 2026-11-30): quello che non va pubblicato si esclude da `.gitignore`.
+  Il primo caso è il profilo dello Store, in `difform-profiles/`, che `Tools/appstore-pkg.sh` cerca
+  lì. ⚠️ **Le chiavi segrete restano fuori anche dalla cartella**: la chiave privata di Sparkle vive
+  nel portachiavi e nello ZIP di riserva, che va nell'archivio di Rocco, perché un file escluso da
+  `.gitignore` entra comunque in un `git add -f` e in ogni copia della cartella.
   Per lo stesso motivo nessun file del repo, regole comprese, nomina quei materiali.
 - Fuori dal repo anche `Assets/Mockups` (le prove di disegno, circa 30 MB), `build/`, `.build/` e
   `.build-appstore/`, e i file `.DS_Store`.
