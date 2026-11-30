@@ -44,7 +44,9 @@ Senza la chiave, `make release` si ferma alla firma dello zip.
 make release
 ```
 
-   Per firmare con la chiave della copia di riserva, senza la finestra del portachiavi:
+   La chiave degli aggiornamenti si prende dal portachiavi: al primo rilascio macOS chiede il
+   permesso, e tu scegli `Consenti sempre`. Solo se il portachiavi non l'ha (un Mac nuovo, prima di
+   rimetterla), si firma con la copia di riserva, presa dal tuo archivio:
 
 ```
 unzip -p difform-sparkle-key.zip difform-sparkle-private.key | make release SPARKLE_KEY="--ed-key-file -"

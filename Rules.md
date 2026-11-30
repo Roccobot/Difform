@@ -28,15 +28,17 @@
 - ⚠️⚠️ **`MECHANICS.md` e `mechanics.json` restano fuori, e non si pubblicano mai**: sono la scheda
   del comportamento che Craft Anything tiene per l'app, e citano i materiali studiati all'inizio.
   Vivono nella cartella, esclusi da `.gitignore`, e si aggiornano a ogni modifica di una funzione.
+  Per lo stesso motivo nessun file del repo, regole comprese, nomina quei materiali.
 - ⚠️ **Tutto ciò che riguarda Difform vive nella cartella del clone**, mai in una cartella accanto
   (indicazione di Rocco del 2026-11-30): quello che non va pubblicato si esclude da `.gitignore`.
   Il primo caso è il profilo dello Store, in `difform-profiles/`, che `Tools/appstore-pkg.sh` cerca
-  lì. ⚠️ **Le chiavi segrete restano fuori anche dalla cartella**: la chiave privata di Sparkle vive
-  nel portachiavi e nello ZIP di riserva, che va nell'archivio di Rocco, perché un file escluso da
-  `.gitignore` entra comunque in un `git add -f` e in ogni copia della cartella.
-  ⚠️ **L'altra eccezione sono i file di prova**, che restano in `~/Developer/_TestFiles/Difform/`
-  (scelta di Rocco dello stesso giorno, § '🧪 Prove sull'app senza disturbare Rocco').
-  Per lo stesso motivo nessun file del repo, regole comprese, nomina quei materiali.
+  lì. Due eccezioni:
+  - ⚠️ **le chiavi segrete restano fuori anche dalla cartella**, perché un file escluso da
+    `.gitignore` entra comunque in un `git add -f` e in ogni copia della cartella: la chiave
+    privata di Sparkle è nel portachiavi, e la sua copia di riserva nell'archivio di Rocco (sezione
+    sugli aggiornamenti, più sotto);
+  - **i file di prova restano in `~/Developer/_TestFiles/Difform/`** (scelta di Rocco dello stesso
+    giorno, sezione sulle prove sull'app).
 - Fuori dal repo anche `Assets/Mockups` (le prove di disegno, circa 30 MB), `build/`, `.build/` e
   `.build-appstore/`, e i file `.DS_Store`.
 
@@ -156,6 +158,11 @@ Il Mac è il computer personale di Rocco, e le istanze di prova compaiono sul su
 - ⚠️⚠️ **La chiave privata EdDSA** vive solo nel portachiavi di Rocco (account `difform`) e nella
   sua copia di riserva: mai nel repo né in chat, e mai lasciata in un file. Una copia installata si
   fida solo della chiave pubblica che contiene: persa la privata, quelle copie non si aggiornano più.
+- **Un rilascio firma gli aggiornamenti dal portachiavi** (scelta `Chiavi-01` di Rocco, 2026-11-30):
+  `make release` così com'è, e la prima volta Rocco sceglie `Consenti sempre` nella finestra del
+  portachiavi. La copia di riserva serve solo per rimettere la chiave su un Mac nuovo e vive
+  nell'archivio di Rocco, fuori dal Mac. Fino alla 1.2.2 le release erano firmate dalla copia di
+  riserva, letta con `unzip -p` per non mostrare quella finestra.
 - **La 1.0 non si aggiorna da sé**: Sparkle vale dalla prima versione che lo contiene.
 
 ## 🌐 Il sito
