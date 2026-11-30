@@ -1030,6 +1030,10 @@ def check_path_copy(path):
     folder = Path(path).resolve().parent
     root = Path(__file__).resolve().parents[1]
     local = '~/Library/Application Support/Prova/Alice.epub'
+    # A long path with no spaces, wider than a 320px phone in the code's font: it must wrap at its
+    # slashes and leave the page as wide as the screen (Difform's 1.3.0 round, 2026-11-30: such a
+    # path made the page 408px wide, and the floating keys could not be tapped).
+    long_path = '~/Developer/_TestFiles/Progetto/Cartella-di-prova/Alice-in-Wonderland.epub'
     errors = []
     with tempfile.TemporaryDirectory() as temporary:
         stage = Path(temporary)
@@ -1037,7 +1041,7 @@ def check_path_copy(path):
             if entry.name != Path(path).name:
                 (stage / entry.name).symlink_to(entry)
         source = stage / 'Feedback.md'
-        source.write_text(SYNTHETIC_BLOCKS.replace('Scheda generata dal controllo.', f'Apri `{local}` e poi `Sample.md`.', 1), encoding='utf-8')
+        source.write_text(SYNTHETIC_BLOCKS.replace('Scheda generata dal controllo.', f'Apri `{local}` e poi `Sample.md`, o `{long_path}`.', 1), encoding='utf-8')
         page_copy = stage / Path(path).name
         subprocess.run([sys.executable, str(root / 'scripts/feedback-build.py'),
                         '--source', str(source), '--output', str(page_copy)], check=True, stdout=subprocess.DEVNULL)
@@ -1051,21 +1055,28 @@ def check_path_copy(path):
                 page.on('pageerror', lambda e: errors.append(str(e)))
                 page.goto(url)
                 expect(page.locator('#save')).to_be_enabled()
-                assert page.locator('.card.test p code').count() == 2, 'La scheda di sintesi deve avere due codici.'
-                button = page.locator('.card.test p button.path-copy')
-                expect(button).to_have_count(1)
+                assert page.locator('.card.test p code').count() == 3, 'La scheda di sintesi deve avere tre codici.'
+                expect(page.locator('.card.test p button.path-copy')).to_have_count(2)
+                button = page.locator('.card.test p button.path-copy').first
                 expect(button).to_have_text('Copia')
                 assert button.evaluate('(b) => b.previousElementSibling.tagName') == 'CODE', 'Il tasto va subito dopo il percorso.'
                 button.click()
                 expect(page.locator('.toast')).to_contain_text('Percorso copiato')
                 copied = page.evaluate('navigator.clipboard.readText()')
                 assert copied == local, copied
+                long_code = page.locator('.card.test p code').nth(2)
+                assert long_code.text_content() == long_path, long_code.text_content()
+                page.set_viewport_size({'width': 320, 'height': 800})
+                wide = page.evaluate('document.documentElement.scrollWidth')
+                assert wide <= 320, f'Un percorso lungo allarga la pagina a {wide}px su un telefono da 320.'
+                page.locator('.card.test p button.path-copy').nth(1).click()
+                assert page.evaluate('navigator.clipboard.readText()') == long_path, 'Copia del percorso lungo.'
                 engine.close()
         finally:
             server.shutdown()
             server.server_close()
     assert not errors, 'Errori nella pagina: ' + str(errors)
-    print('Percorsi: il tasto Copia segue un percorso del computer, copia il percorso intero e non compare dopo un codice qualunque.')
+    print('Percorsi: il tasto Copia segue un percorso del computer, copia il percorso intero e non compare dopo un codice qualunque; un percorso lungo va a capo alle barre e non allarga la pagina a 320px.')
 
 
 def check_questions_and_labels(path):
