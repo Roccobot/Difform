@@ -1,0 +1,39 @@
+# One-off: Icon Composer renders the icon's dark look for the feedback document (Rocco's choice
+# Icona-01, 2026-11-30). It runs on a push to its own branch, commits the PNG there, and leaves
+# the repository with the pull request that merges the PNG and removes this file.
+name: Icona scura
+on:
+  push:
+    branches: [claude/icon-dark]
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Rende la variante scura con Icon Composer
+        run: |
+          set -euo pipefail
+          ictool=""
+          for app in /Applications/Xcode*.app; do
+            c="$app/Contents/Applications/Icon Composer.app/Contents/Executables/ictool"
+            if [ -x "$c" ]; then ictool="$c"; echo "Icon Composer: $app"; fi
+          done
+          if [ -z "$ictool" ]; then echo "::error title=Icon Composer non trovato::Nessun Xcode di questo Mac ha Icon Composer."; ls /Applications; exit 1; fi
+          # The same size and flags as the light icon of the site (512px, the Makefile's call).
+          for look in Default Dark; do
+            "$ictool" Assets/Icon/Difform.icon --export-image --output-file "/tmp/icon-$look.png" \
+              --platform macOS --rendition "$look" --width 512 --height 512 --scale 1
+          done
+          cp /tmp/icon-Dark.png publish/assets/icon-dark.png
+          # The default look must match the site's icon.png, or the two would not be a pair.
+          if cmp -s /tmp/icon-Default.png publish/assets/icon.png; then echo "Default identica a icon.png"; else echo "::warning::La variante Default differisce da icon.png"; fi
+      - name: Committa l'icona sul branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add publish/assets/icon-dark.png
+          git commit -m "Feedback: the dark look of the icon, rendered by Icon Composer" -m "Agent: Claude Code"
+          git push origin HEAD:claude/icon-dark
