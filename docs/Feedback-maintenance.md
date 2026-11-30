@@ -610,9 +610,11 @@ del collaudo': una divergenza funzionale non deve esistere).
     40px. Su mobile sono due icone (matita e cestino), con lo stesso nome per il lettore di
     schermo; sul desktop l'icona viene prima della parola, perché le sole parole a colpo d'occhio
     si confondevano (sue istruzioni del 2026-10-06).
-- Collegamenti esterni in nuova scheda con `noopener noreferrer`. La favicon del DF è per ora
-  l'icona dell'app, `assets/icon.png` (in AIV e in Aomidori è il blocco note col glifo dell'app
-  intagliato, `assets/feedback-favicon.svg`, un disegno che per Difform non c'è ancora).
+- Collegamenti esterni in nuova scheda con `noopener noreferrer`. La favicon del DF è il solo glifo
+  di Difform, coi tratti uniti in una forma piatta, in `#43B59E` pieno (scelta di Rocco del
+  2026-11-30): `assets/feedback-favicon.svg`, con `assets/feedback-favicon.png` a 32 px per i
+  browser che non leggono l'SVG. Nasce da `Assets/Icon/Difform-glyph-mono.svg`; in AIV e in
+  Aomidori la favicon del DF è invece il blocco note col glifo dell'app intagliato.
 - `Azzera tutto` richiede conferma e riguarda la bozza su tutti i dispositivi.
   Un comando disabilitato non indica un caricamento: cursore normale e aspetto coerente,
   anche per il selettore di `Importa`.
