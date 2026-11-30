@@ -1,7 +1,7 @@
 // Draws the menu bar icon (Resources/MenuBarIcon.pdf) from the mono glyph
-// (Assets/Icon/Difform-glyph-mono.svg): the two lines and the curve, stroked as in the SVG and
-// merged into one solid shape with no overlaps, so the template image macOS tints has the same
-// opacity everywhere and reads clearly at menu bar size. It also writes the merged shape as an
+// (Assets/Icon/Difform-glyph-mono.svg): the two lines and the curve, stroked and merged into one
+// solid shape with no overlaps, so the template image macOS tints has the same opacity everywhere
+// and reads clearly at menu bar size. It also writes the merged shape as an
 // SVG (Assets/Icon/Difform-menubar.svg), to look at and edit.
 //   swift Tools/MakeMenuBarIcon.swift Assets/Icon/Difform-glyph-mono.svg Resources/MenuBarIcon.pdf Assets/Icon/Difform-menubar.svg
 // Author: Rocco Casadei, a.k.a. Roccobot
@@ -16,13 +16,27 @@ func numbers(_ pattern: String) -> [[CGFloat]] {
         (1..<m.numberOfRanges).map { CGFloat(Double(svg[Range(m.range(at: $0), in: svg)!])!) }
     }
 }
-let width = numbers(#"stroke-width="([\d.]+)""#)[0][0]
+// The glyph in the menu bar: 15 points tall, with a 2-point stroke, a little heavier than the
+// system's icons there (about 14 points, 1.5-point strokes), and 90% opaque, which keeps it from
+// standing out among them (the owner's choice). Optional arguments 4, 5 and 6 try other values.
+let height = args.count > 4 ? CGFloat(Double(args[4])!) : 15
+let strokePoints = args.count > 5 ? CGFloat(Double(args[5])!) : 2
+let opacity = args.count > 6 ? CGFloat(Double(args[6])!) : 0.9
 let lines = numbers(#"<line [^>]*?x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)""#)
 let pointsText = svg.range(of: #"points="[^"]+""#, options: .regularExpression).map { String(svg[$0]) }!
 let curvePoints = pointsText.dropFirst("points=\"".count).dropLast().split(separator: " ").map { pair -> CGPoint in
     let v = pair.split(separator: ",").map { CGFloat(Double($0)!) }
     return CGPoint(x: v[0], y: v[1])
 }
+
+// The height of the centerlines, without the round caps: the glyph's box is that plus one stroke,
+// so the stroke in SVG units that comes out strokePoints wide once the box is `height` tall is
+// strokePoints * centerline / (height - strokePoints).
+let centerline: CGFloat = {
+    let ys = lines.flatMap { [$0[1], $0[3]] } + curvePoints.map(\.y)
+    return ys.max()! - ys.min()!
+}()
+let width = strokePoints * centerline / (height - strokePoints)
 
 func stroked(_ path: CGPath) -> CGPath {
     path.copy(strokingWithWidth: width, lineCap: .round, lineJoin: .round, miterLimit: 10)
@@ -35,8 +49,9 @@ shapes.append({ let p = CGMutablePath(); p.addLines(between: curvePoints); retur
 let glyph = shapes.dropFirst().reduce(shapes[0]) { $0.union($1, using: .winding) }
 let box = glyph.boundingBoxOfPath
 
-// The PDF: the glyph 16 points tall, centered on an 18-point square, the size of a menu bar icon.
-let side: CGFloat = 18, height: CGFloat = 16
+// The PDF: the glyph `height` points tall, centered on an 18-point square, the size of a menu bar
+// icon.
+let side: CGFloat = 18
 let scale = height / box.height
 var media = CGRect(x: 0, y: 0, width: side, height: side)
 let pdf = CGContext(URL(fileURLWithPath: args[2]) as CFURL, mediaBox: &media, nil)!
@@ -46,7 +61,7 @@ pdf.translateBy(x: side / 2, y: side / 2)
 pdf.scaleBy(x: scale, y: -scale)
 pdf.translateBy(x: -box.midX, y: -box.midY)
 pdf.addPath(glyph)
-pdf.setFillColor(CGColor(gray: 0, alpha: 1))
+pdf.setFillColor(CGColor(gray: 0, alpha: opacity))
 pdf.fillPath(using: .winding)
 pdf.endPDFPage()
 pdf.closePDF()
@@ -68,7 +83,7 @@ glyph.applyWithBlock { element in
 let out = """
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <title>Difform glyph for the menu bar: one solid shape, made by Tools/MakeMenuBarIcon.swift</title>
-  <path d="\(d)" fill="#000000"/>
+  <path d="\(d)" fill="#000000" fill-opacity="\(opacity)"/>
 </svg>
 
 """
