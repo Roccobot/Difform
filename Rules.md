@@ -1,6 +1,6 @@
 # Rules.md: regole del progetto Difform (repo `Roccobot/Difform`)
 
-> **Versione**: 1.8
+> **Versione**: 1.9
 >
 > **Cos'è questo file.** Il testo completo delle regole di **Difform**. Vale per **tutti gli
 > agenti**: il nucleo, cioè ogni regola in una riga, vive in `AGENTS.md`, e questo file ne dà il
@@ -72,6 +72,10 @@ Il Mac è il computer personale di Rocco, e le istanze di prova compaiono sul su
   - **Come**: le prove si raggruppano alla fine del lavoro, le domande che il lavoro può far nascere
     si fanno tutte prima, e poi si chiede una volta sola lo schermo, dicendo quali prove e per quanto
     tempo. Il lavoro che non apre finestre (`make`, `swift test`, regole) continua intanto.
+  - ⚠️ **La domanda gli chiede anche come**: senza finestre a schermo (la modalità `headless`, con le
+    foto fatte da `screenshot`, `debug_snapshot` e, per il tour, `debug_tour`) oppure con le finestre
+    visibili. La sessione non sceglie per lui e poi non presenta la scelta come sua (sua correzione
+    del 2026-11-30: *Avresti dovuto chiedermi tu se volevo o no una sessione headless*).
   - **Dopo il sì**: si aspettano almeno 20 secondi prima della prima istanza, si avvia `caffeinate`,
     e non si fanno altre domande fino al resoconto; una scelta che nasce intanto si prende con
     l'opzione consigliata e si scrive nel resoconto. A fine prove `caffeinate` si ferma.
