@@ -1,6 +1,6 @@
 # Rules.md: regole del progetto Difform (repo `Roccobot/Difform`)
 
-> **Versione**: 1.7
+> **Versione**: 1.8
 >
 > **Cos'è questo file.** Il testo completo delle regole di **Difform**. Vale per **tutti gli
 > agenti**: il nucleo, cioè ogni regola in una riga, vive in `AGENTS.md`, e questo file ne dà il
@@ -170,6 +170,26 @@ Il Mac è il computer personale di Rocco, e le istanze di prova compaiono sul su
 - `APP_STORE_URL` nello script della pagina è provvisorio (una ricerca): si sostituisce col link
   vero quando l'app ha il suo Apple ID su App Store Connect. Sette tocchi sull'icona trasformano il
   pulsante in 'Scarica la versione completa', che porta all'ultima release di GitHub.
+
+## 🔁 Il documento di feedback
+
+- **Il collaudo passa dal documento di feedback** (DF), nato il 2026-11-29 come clone di quello di
+  Aomidori (voce `Diorama` del brief, richiesta di Rocco: *per il momento clone di Aomidori*):
+  fonte `docs/Feedback.md`, pagina `publish/feedback.html` generata da `scripts/feedback-build.py`,
+  servita dal Worker `difform-feedback` (<https://difform-feedback.roccobot-b90.workers.dev/feedback>)
+  coi dati nel progetto Supabase che i DF condividono, con nomi che cominciano con `difform_` e
+  `difform-`. Come si aggiorna e si pubblica: `docs/Feedback-maintenance.md`; il servizio e la sua
+  configurazione: `cloud/feedback/README.md`.
+- **Si aggiorna a ogni versione pubblicata**, con una prova per ogni funzione nuova o cambiata, e
+  le etichette dei testi italiani nuovi o cambiati: il generatore si ferma se un testo di
+  `Resources/it.lproj/Localizable.strings` non è né approvato in `docs/Labels-approved.json` né fra
+  le etichette del giro. Il registro parte dai testi della 1.0, già pubblicati.
+- **Una modifica al funzionamento del DF vale anche per quelli di AIV e di Aomidori**, e viceversa
+  (`Roccobot.md` § '🔁 Il giro del collaudo'): il codice condiviso tiene gli stessi commenti, così
+  un confronto fra le copie mostra le sole differenze vere.
+- **Il deploy lo fa il flusso `Feedback cloud`** a ogni push su `main` che tocca il DF, dopo le
+  verifiche; sulle pull request gira la sola verifica, perché il repo è pubblico e i minuti sono
+  gratuiti.
 
 ## 🤝 Come si lavora con Rocco
 

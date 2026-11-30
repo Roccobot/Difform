@@ -1,0 +1,12 @@
+{
+  "name": "difform-feedback-cloud",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node worker-test.mjs && node supabase-sql-test.mjs && node supabase-test.mjs && node supabase-preflight-test.mjs && node feedback-transfer-test.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.5.10",
+    "wrangler": "4.151.1"
+  }
+}
