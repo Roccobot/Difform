@@ -79,7 +79,8 @@ func launch() {
                 }
                 let empty = ProcessInfo.processInfo.environment["DIFFORM_DEMO_EMPTY"] != nil
                 let c = controller.openComparison(left: empty ? nil : left, right: empty ? nil : right, activate: false)
-                c.window?.setFrame(NSRect(x: 80, y: 80, width: 1240, height: 720), display: true)
+                // 1280 by 800 points: 2560 by 1600 pixels on a Retina screen, a size the Mac App Store takes.
+                c.window?.setFrame(NSRect(x: 80, y: 80, width: 1280, height: 800), display: true)
                 c.window?.orderFrontRegardless()
                 if ProcessInfo.processInfo.environment["DIFFORM_DEMO_NOTE"] != nil {
                     c.model.agentActivity = AgentActivity(author: "Claude Code", message: "is looking at difference 2")
