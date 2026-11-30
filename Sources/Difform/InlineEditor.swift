@@ -45,6 +45,8 @@ struct PlainTextEditor: NSViewRepresentable {
     var takesFocus = true
     /// A line to start on (0-based): the caret goes to its start and the view scrolls to it.
     var caretLine: Int? = nil
+    /// False shows a file that can only be read (the half of a comparison whose other file is gone).
+    var editable = true
     let onCommit: () -> Void
     let onCancel: () -> Void
 
@@ -179,6 +181,7 @@ struct PlainTextEditor: NSViewRepresentable {
         scroll.hasVerticalScroller = true
         let view = KeyTextView(frame: .zero)
         view.isRichText = false
+        view.isEditable = editable
         view.allowsUndo = true
         view.isAutomaticQuoteSubstitutionEnabled = false
         view.isAutomaticDashSubstitutionEnabled = false

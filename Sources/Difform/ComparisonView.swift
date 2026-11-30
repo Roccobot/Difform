@@ -112,13 +112,13 @@ struct ComparisonView: View {
         case .loading:
             LoadingView(model: model)
         case .failed(let message):
-            VStack(spacing: 10) {
-                Image(systemName: "exclamationmark.triangle").font(.system(size: 30)).foregroundStyle(Theme.secondaryText)
-                Text(message).multilineTextAlignment(.center)
-                Button(L("Try again")) { model.reload() }.buttonStyle(.app)
+            LoadFailureView(message: message) { model.reload() }
+        case .partial(let left, let right):
+            HStack(spacing: 0) {
+                LoadedSideView(side: left) { model.reload() }
+                Divider()
+                LoadedSideView(side: right) { model.reload() }
             }
-            .padding(30)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .text(let t):
             if t.left.lines.isEmpty && t.right.lines.isEmpty {
                 Text(L("Both texts are empty")).foregroundStyle(Theme.secondaryText).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -679,5 +679,43 @@ struct FormatMenu: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .tip(L("Encoding and line endings used when saving"))
+    }
+}
+
+/// Why a comparison or a side couldn't be loaded, with the warning sign and Try again, which loads
+/// it again (a file put back where it was comes back).
+struct LoadFailureView: View {
+    let message: String
+    let retry: () -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle").font(.system(size: 30)).foregroundStyle(Theme.secondaryText)
+            Text(message).multilineTextAlignment(.center)
+            Button(L("Try again"), action: retry).buttonStyle(.app)
+        }
+        .padding(30)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// One half of a comparison whose other file couldn't be loaded: the text, read-only, or the
+/// reason this file is missing.
+struct LoadedSideView: View {
+    let side: LoadedSide
+    let retry: () -> Void
+    @ObservedObject private var prefs = Prefs.shared
+
+    var body: some View {
+        switch side {
+        case .document(let document):
+            PlainTextEditor(text: .constant(document.text), font: prefs.nsFont,
+                            language: prefs.syntaxColors ? SyntaxLanguage.forFile(document.title) : nil,
+                            caretAtEnd: false, takesFocus: false, editable: false,
+                            onCommit: {}, onCancel: {})
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .failed(let error):
+            LoadFailureView(message: ComparisonModel.message(for: error), retry: retry)
+        }
     }
 }

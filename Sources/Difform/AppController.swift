@@ -30,6 +30,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             agentServer?.start()
             claimFileTypes()
         }
+        #if !APPSTORE
+        Updater.shared.start(testInstance: screenshotMode || ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil)
+        #endif
         DispatchQueue.main.async { [self] in
             guard !openedSomething && !screenshotMode else { return }
             // The very first launch opens the two sample files and the short tour.
@@ -483,6 +486,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             menuItem.isHidden = !keyWindowHasTabs
             return keyWindowHasTabs
         }
+        #if !APPSTORE
+        if menuItem.action == #selector(checkForUpdates(_:)) { return Updater.shared.canCheckForUpdates }
+        #endif
         let p = Prefs.shared
         switch menuItem.action {
         case #selector(setSideBySide(_:)): menuItem.state = p.viewMode == .blocks ? .on : .off

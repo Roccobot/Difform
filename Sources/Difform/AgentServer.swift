@@ -730,6 +730,13 @@ enum AgentHandler {
         case .failed(let message):
             out["kind"] = "error"
             out["error"] = message
+        case .partial(let left, let right):
+            // One file (or both) couldn't be loaded; the other is still shown.
+            out["kind"] = "error"
+            let errors = [left.error, right.error].compactMap { $0.map(ComparisonModel.message(for:)) }
+            out["error"] = errors.joined(separator: " ")
+            if let e = left.error { out["left_error"] = ComparisonModel.message(for: e) }
+            if let e = right.error { out["right_error"] = ComparisonModel.message(for: e) }
         case .loading:
             out["kind"] = "loading"
         case .empty:

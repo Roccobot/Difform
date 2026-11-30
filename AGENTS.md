@@ -291,12 +291,18 @@ Un file più specifico vince **dove parla**, e il suo silenzio non è una deroga
 - **Dopo ogni modifica**: `make`, `make appstore`, `swift test` e la verifica di Craft Anything
   (`rebuild_check`); due edizioni, un codice solo, con `Edition.isAppStore` (`Rules.md` § '🧰 Build
   e prove').
+- ⚠️⚠️ **Nessuna istanza di prova senza il sì di Rocco alla domanda a scelta multipla**, poi
+  `caffeinate` e nessuna domanda fino al resoconto (`Rules.md` § '🧪 Prove sull'app senza disturbare
+  Rocco').
 - **Le prove sull'app non disturbano Rocco**: in background, senza avvisi modali, e dopo si rimette
   tutto com'era (`Rules.md` § '🧪 Prove sull'app senza disturbare Rocco').
 - **Interfaccia in inglese e italiano** con `L("...")` e `Localizable.strings` senza chiavi doppie;
   commenti e messaggi di commit in inglese (`Rules.md` § '🗣️ Lingue').
 - **Ramo principale `main`**; versione SemVer da `Resources/Info.plist`; **push e release solo
   quando li chiede Rocco** (`Rules.md` § '🌿 Ramo, versione e pubblicazione').
+- **La versione completa si aggiorna con Sparkle 2**, l'edizione dello Store no; la chiave privata
+  EdDSA vive solo nel portachiavi di Rocco (`Rules.md` § '🔔 Gli aggiornamenti della versione
+  completa (Sparkle)').
 - **Il sito** è <https://roccobot.github.io/Difform/>, dalla cartella `Difform/` dell'hub
   (`Rules.md` § '🌐 Il sito').
 - **Modalità 'decidi tu'**: una decisione della sessione si annuncia con 'Ho deciso:', la domanda,

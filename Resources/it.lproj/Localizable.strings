@@ -208,14 +208,14 @@
 "~ changed line: the highlighted parts differ between A and B" = "~ riga modificata: le parti evidenziate sono diverse fra A e B";
 "− line only in A (removed in B)" = "− riga solo in A (eliminata in B)";
 "+ line only in B (added)" = "+ riga solo in B (aggiunta)";
-"Theme" = "Tema";
+"Colors" = "Colori";
 "Sea" = "Mare";
 "High legibility" = "Alta leggibilità";
 "Classic" = "Classico";
 "Teal for changes, rose for deletions, lime for additions." = "Verde acqua per le modifiche, rosa per le eliminazioni, verde lime per le aggiunte.";
 "Blue, orange and bluish green: told apart by most people with color blindness." = "Blu, arancione e verde bluastro: si distinguono anche con le forme più comuni di daltonismo.";
 "Blue for changes, red for deletions, green for additions." = "Blu per le modifiche, rosso per le eliminazioni, verde per le aggiunte.";
-"The colors of the highlighted lines. Each palette keeps its own intensity; the previews show the light and the dark theme." = "I colori delle righe evidenziate. Ogni tavolozza ha la sua intensità; le anteprime mostrano il tema chiaro e il tema scuro.";
+"Choose the color scheme for Difform's interface and for the highlighted lines. Each scheme has its own intensity slider." = "Scegli la combinazione di colori per l'interfaccia di Difform e per le righe evidenziate. Ogni combinazione ha il proprio selettore di intensità.";
 "Highlight intensity" = "Intensità delle evidenziature";
 "Reset" = "Ripristina";
 "Same line" = "Riga uguale";
@@ -437,3 +437,8 @@
 "loaded %@ on %@" = "ha caricato %@ in %@";
 
 "`Selection`: the first two as the Finder hands them over. `Name`: the first two in alphabetical order. `Date`: the two modified most recently. Either way the A / B choice then places them." = "`Selezione`: i primi due nell'ordine in cui li passa il Finder. `Nome`: i primi due in ordine alfabetico. `Data`: i due modificati più di recente. In ogni caso, poi li dispone il criterio A / B.";
+"The file %@ is no longer available." = "Il file %@ non è più disponibile.";
+"The folder %@ is no longer available." = "La cartella %@ non è più disponibile.";
+"The file %@ can't be read." = "Il file %@ non si può leggere.";
+"Difform doesn't recognize the text encoding of %@." = "Difform non riconosce la codifica del testo di %@.";
+"Check for updates…" = "Controlla aggiornamenti…";

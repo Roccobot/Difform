@@ -51,6 +51,8 @@ enum ComparisonState {
     case loading
     case text(TextComparison)
     case folder(FolderComparison)
+    /// One side (or both) couldn't be loaded: each half shows its text or why it is missing.
+    case partial(left: LoadedSide, right: LoadedSide)
     case failed(String)
 }
 
@@ -193,6 +195,8 @@ final class ComparisonModel: ObservableObject, Identifiable {
         case .empty: return left == nil && right == nil ? L("Drop two files or folders") : L("Drop the second file or folder")
         case .loading: return L("Comparing…")
         case .failed(let message): return message
+        // Each half says what happened to its file; the title bar doesn't repeat it.
+        case .partial: return ""
         case .text(let t):
             if t.isIdentical { return t.bytesDiffer ? L("No differences, apart from ignored ones") : L("The texts are identical") }
             return Self.countsText(additions: t.additions, deletions: t.deletions, changes: t.changes)
@@ -316,18 +320,30 @@ final class ComparisonModel: ObservableObject, Identifiable {
     nonisolated static func compute(left: Source, right: Source, options: DiffOptions, folderOptions: FolderOptions,
                                     cancel: CancelFlag = CancelFlag(), progress: (@Sendable (FolderProgress) -> Void)? = nil) -> ComparisonState {
         if left.isDirectory || right.isDirectory {
+            // A folder's partner that is gone can't be told from a file: it was a folder too.
+            for source in [left, right] {
+                if let url = source.url, !FileManager.default.fileExists(atPath: url.path) {
+                    return .failed(LF("The folder %@ is no longer available.", url.lastPathComponent))
+                }
+            }
             guard left.isDirectory, right.isDirectory, let lu = left.url, let ru = right.url else {
                 return .failed(L("A folder can only be compared with another folder."))
             }
             return .folder(FolderComparison(left: lu, right: ru, options: folderOptions, cancel: cancel, progress: progress))
         }
-        do {
-            let a = try load(left), b = try load(right)
-            return .text(TextComparison(left: a, right: b, options: options))
-        } catch TextLoadError.binary {
-            return .failed(L("Difform compares only text files and folders: load another file."))
-        } catch {
-            return .failed(error.localizedDescription)
+        switch TextPair(left: LoadedSide.load { try load(left) }, right: LoadedSide.load { try load(right) }) {
+        case .both(let a, let b): return .text(TextComparison(left: a, right: b, options: options))
+        case .partial(let a, let b): return .partial(left: a, right: b)
+        }
+    }
+
+    /// What a half of the window says about a file it couldn't load, in the interface's language.
+    nonisolated static func message(for error: TextLoadError) -> String {
+        switch error {
+        case .missing(let name): return LF("The file %@ is no longer available.", name)
+        case .binary: return L("Difform compares only text files and folders: load another file.")
+        case .unknownEncoding(let name): return LF("Difform doesn't recognize the text encoding of %@.", name)
+        case .unreadable(let name, _): return LF("The file %@ can't be read.", name)
         }
     }
 

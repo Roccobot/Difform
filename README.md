@@ -45,6 +45,7 @@ make install    # copies the app to /Applications
 
 ### Editions
 - **Download** (`make`): everything above, including the command line tool and the agent connector.
+  It updates itself with Sparkle (`Check for updates…` in the Difform menu).
 - **Mac App Store** (`make appstore`, bundle id `com.roccobot.macos.difform`): runs in Apple's
   sandbox, without the command line tool, Git setup and the agent connector. See `AppStore.md`.
 
@@ -129,7 +130,7 @@ licenza PolyForm Noncommercial 1.0.0 (`LICENSE.md`).
 
 ### Edizioni
 - **Da scaricare** (`make`): tutto quanto sopra, comando per il Terminale e connettore per gli
-  agenti compresi.
+  agenti compresi. Si aggiorna da sé con Sparkle (`Controlla aggiornamenti…` nel menu Difform).
 - **Mac App Store** (`make appstore`, bundle id `com.roccobot.macos.difform`): gira nella sandbox
   di Apple, senza comando per il Terminale, configurazione di Git e connettore per gli agenti.
   I dettagli sono in `AppStore.md`.
