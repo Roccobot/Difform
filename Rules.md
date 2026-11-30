@@ -29,16 +29,12 @@
   del comportamento che Craft Anything tiene per l'app, e citano i materiali studiati all'inizio.
   Vivono nella cartella, esclusi da `.gitignore`, e si aggiornano a ogni modifica di una funzione.
   Per lo stesso motivo nessun file del repo, regole comprese, nomina quei materiali.
-- ⚠️ **Tutto ciò che riguarda Difform vive nella cartella del clone**, mai in una cartella accanto
-  (indicazione di Rocco del 2026-11-30): quello che non va pubblicato si esclude da `.gitignore`.
-  Il primo caso è il profilo dello Store, in `difform-profiles/`, che `Tools/appstore-pkg.sh` cerca
-  lì. Due eccezioni:
-  - ⚠️ **le chiavi segrete restano fuori anche dalla cartella**, perché un file escluso da
-    `.gitignore` entra comunque in un `git add -f` e in ogni copia della cartella: la chiave
-    privata di Sparkle è nel portachiavi, e la sua copia di riserva nell'archivio di Rocco (sezione
-    sugli aggiornamenti, più sotto);
-  - **i file di prova restano in `~/Developer/_TestFiles/Difform/`** (scelta di Rocco dello stesso
-    giorno, sezione sulle prove sull'app).
+- ⚠️ **Tutto ciò che riguarda Difform vive nella cartella del clone**, escluso da `.gitignore` se
+  privato, con due eccezioni: le chiavi di firma, che restano fuori anche da lì, e i file di prova,
+  in `~/Developer/_TestFiles/Difform/` (regola universale, `rules/Roccobot.md` § '🗂️ I file di un
+  progetto vivono nel suo clone', nata qui il 2026-11-30). Qui vale per il profilo dello Store, in
+  `difform-profiles/`, che `Tools/appstore-pkg.sh` cerca lì, e per la chiave di Sparkle (sezione
+  sugli aggiornamenti, più sotto).
 - Fuori dal repo anche `Assets/Mockups` (le prove di disegno, circa 30 MB), `build/`, `.build/` e
   `.build-appstore/`, e i file `.DS_Store`.
 
