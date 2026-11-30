@@ -34,6 +34,8 @@
   lì. ⚠️ **Le chiavi segrete restano fuori anche dalla cartella**: la chiave privata di Sparkle vive
   nel portachiavi e nello ZIP di riserva, che va nell'archivio di Rocco, perché un file escluso da
   `.gitignore` entra comunque in un `git add -f` e in ogni copia della cartella.
+  ⚠️ **L'altra eccezione sono i file di prova**, che restano in `~/Developer/_TestFiles/Difform/`
+  (scelta di Rocco dello stesso giorno, § '🧪 Prove sull'app senza disturbare Rocco').
   Per lo stesso motivo nessun file del repo, regole comprese, nomina quei materiali.
 - Fuori dal repo anche `Assets/Mockups` (le prove di disegno, circa 30 MB), `build/`, `.build/` e
   `.build-appstore/`, e i file `.DS_Store`.
