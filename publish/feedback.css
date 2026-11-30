@@ -212,6 +212,8 @@ h1 {
   gap: 0.12em;
   margin-left: 0.3em;
   color: var(--muted);
+  /* 30% lighter than the muted ink (card Mele, 2026-11-30). */
+  opacity: 0.7;
 }
 /* --mark-shift moves a mark so the centre of what reads as its shape sits on the centre of its
    box (Rocco's note, 2026-11-02: the apple and the laptop were not aligned, and for the apple only
@@ -228,15 +230,29 @@ h1 {
 }
 /* One class per mark, and not an inline style: the Worker's Content-Security-Policy (style-src
    'self') blocks style attributes, and the marks did not show (the cloud check, 2026-11-02). */
-/* The apple's body spans 5.791 to 24, centre 14.896: up by 2.896. */
+/* The macOS marks are small on purpose, 85% of the 0.62em box (card Mele, 2026-11-30, Rocco's choice Mele-04): 0.527em,
+   with their flat bottoms on the title's baseline. The baseline is 0.335em below the row's centre
+   (the x-height's centre is 0.0517em below it, the x-height with its overshoot is 0.55em, and the
+   flat bottoms sit 0.0083em higher, measured at 60px), so each nudge is 0.335em less half the ink.
+   The apple's margin keeps its ink where it was before the shrink, the left side bearing being
+   2.225 of 24 units (2.225 / 24 * (0.62 - 0.527) = 0.0086em), and moves it 7.5px further from
+   the title, as every DF's marks (card Mele). */
+/* The apple's body spans 5.791 to 24, centre 14.896: up by 2.896. Half the body:
+   18.209 / 24 * 0.527 / 2 = 0.1999em. */
 .df-mark-os-apple {
   --mark: url("assets/os-apple.svg");
   --mark-shift: -2.896;
+  --mark-scale: 0.85;
+  --mark-nudge: 0.1351em;
+  margin-left: calc(0.0086em + 7.5px);
 }
-/* The laptop spans 3 to 20, centre 11.5: down by 0.5. */
+/* The laptop spans 3 to 20, centre 11.5: down by 0.5. Half its ink: 17 / 24 * 0.527 / 2 =
+   0.1866em. */
 .df-mark-device-laptop {
   --mark: url("assets/device-laptop.svg");
   --mark-shift: 0.5;
+  --mark-scale: 0.85;
+  --mark-nudge: 0.1484em;
 }
 /* Title + chip: chip sits on the h1 row (center of the capital V), not the eyebrow.
    Spacing eyebrow→title is row-gap (not h1 margin), so align-self:center matches the glyphs. */
