@@ -27,7 +27,7 @@ enum Tour {
                          text: LF("Use the arrows at the bottom right or %@ and %@ to move from one result to the next. The minimap at the side shows them all at a glance and works as a visual scroll bar.",
                                   key(.previousChange), key(.nextChange))),
             TourStepInfo(area: .toolbar, title: L("Read, correct, edit"),
-                         text: LF("At first both files are read-only {lock.fill}. Click the\nopen lock {lock.open.fill} or press %@ to switch to semi-manual\u{00A0}mode. Click {square.and.pencil} or press %@ to enter free\u{00A0}editing. %@\u{00A0}confirms the changes. With\u{00A0}the\u{00A0}buttons beside a difference, or %@ %@, you copy A's version into B or the other way round.",
+                         text: LF("At first both files are read-only {lock.fill}. Click the open lock\u{00A0}{lock.open.fill} or\u{00A0}press\u{00A0}%@ to switch to semi-manual\u{00A0}mode. Click {square.and.pencil} or\u{00A0}press\u{00A0}%@ to\u{00A0}enter free\u{00A0}editing. %@\u{00A0}confirms the changes. With\u{00A0}the\u{00A0}buttons beside a difference, or %@ %@, you copy A's version into B or\u{00A0}the\u{00A0}other way round.",
                                   key(.editSelected), key(.editWholeFiles), key(.editWholeFiles), key(.copyToRight), key(.copyToLeft))),
             TourStepInfo(area: .toggles, title: L("Switches"),
                          text: L("If you want several consecutive different lines to count each as a change of its own instead of one block, turn on the line-by-line comparison. You can also choose how to treat trailing spaces, whether to show line numbers, whether to collapse long runs of equal lines in the view, and whether long lines wrap.")),
@@ -59,6 +59,9 @@ struct TourOverlay: View {
     /// The card's height as drawn: it grows with its text (in Italian a step can take seven
     /// lines), and decides whether the card fits below or above the lit part.
     @State private var cardHeight: CGFloat = 190
+    /// The card's width: wide enough that the longest step (the third, with its three paragraphs and
+    /// its shortcut boxes) reads in a few even lines, and the short ones in two or three.
+    static let cardWidth: CGFloat = 460
 
     var body: some View {
         if let index = model.tourStep {
@@ -95,9 +98,9 @@ struct TourOverlay: View {
                     // belongs in the first frame of a step, buttons included, whatever its height.
                     let place = cardPlace(lit: lit, size: size)
                     card(step, index: index, count: steps.count)
-                        .frame(width: 380)
+                        .frame(width: Self.cardWidth)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
-                        .frame(width: 380, height: max(0, place.height), alignment: place.alignment)
+                        .frame(width: Self.cardWidth, height: max(0, place.height), alignment: place.alignment)
                         .offset(x: place.x, y: place.y)
                 }
             }
@@ -122,7 +125,7 @@ struct TourOverlay: View {
     /// The band the card goes in (from y, as tall as height) and where in it: its top below the lit
     /// part when there is room, its bottom above it, otherwise centered on it, or on the window.
     private func cardPlace(lit: CGRect?, size: CGSize) -> (x: CGFloat, y: CGFloat, height: CGFloat, alignment: Alignment) {
-        let width: CGFloat = 380, height = cardHeight
+        let width = Self.cardWidth, height = cardHeight
         guard let lit else { return ((size.width - width) / 2, 0, size.height, .center) }
         let x = min(max(16, lit.midX - width / 2), size.width - width - 16)
         if lit.maxY + 16 + height < size.height { return (x, lit.maxY + 16, size.height - lit.maxY - 16, .top) }

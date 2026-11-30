@@ -20,6 +20,7 @@ private final class FakeApp: MCPAppLink {
             throw AgentAPI.ClientError.server("Difform has no tool named '\(name)'. Read tools/list again for the current tools.")
         }
         called.append(name)
+        if name == "screenshot" { return ["image_base64": "iVBORw0KGgo=", "mime_type": "image/png", "path": "/tmp/shot.png", "width": 2560] }
         return ["ok": true]
     }
 
@@ -45,6 +46,38 @@ final class MCPSessionTests: XCTestCase {
         let result = answer?["result"] as? [String: Any]
         let tools = (result?["capabilities"] as? [String: Any])?["tools"] as? [String: Any]
         XCTAssertEqual(tools?["listChanged"] as? Bool, true)
+    }
+
+    /// Regia: a screenshot reaches the agent as a picture it sees, first, and the rest of the
+    /// answer as text, without the picture's data in it.
+    func testAScreenshotIsAnImageTheAgentSees() {
+        let answer = MCPSession(link: FakeApp()).handle(request("tools/call", ["name": "screenshot", "arguments": [String: Any]()]))
+        let content = (answer?["result"] as? [String: Any])?["content"] as? [[String: Any]]
+        XCTAssertEqual(content?.first?["type"] as? String, "image")
+        XCTAssertEqual(content?.first?["data"] as? String, "iVBORw0KGgo=")
+        XCTAssertEqual(content?.first?["mimeType"] as? String, "image/png")
+        let text = content?.last?["text"] as? String ?? ""
+        XCTAssertTrue(text.contains("/tmp/shot.png"))
+        XCTAssertFalse(text.contains("iVBORw0KGgo="), "the picture is not repeated as text")
+        let plain = MCPSession(link: FakeApp()).handle(request("tools/call", ["name": "list_comparisons", "arguments": [String: Any]()]))
+        let plainContent = (plain?["result"] as? [String: Any])?["content"] as? [[String: Any]]
+        XCTAssertEqual(plainContent?.count, 1)
+        XCTAssertEqual(plainContent?.first?["type"] as? String, "text")
+    }
+
+    /// Regia: out of sight new windows stay off the screen and nothing shows them until the agent
+    /// is done or the person asks; live brings each one forward.
+    func testAgentWorkModes() {
+        XCTAssertFalse(AgentWorkMode.headless.showsNewWindows)
+        XCTAssertTrue(AgentWorkMode.live.showsNewWindows)
+        XCTAssertTrue(AgentWorkMode.visible.showsNewWindows)
+        XCTAssertTrue(AgentWorkMode.live.bringsWindowForward)
+        XCTAssertFalse(AgentWorkMode.headless.bringsWindowForward)
+        XCTAssertTrue(AgentWorkMode.headless.showsIndicator)
+        XCTAssertFalse(AgentWorkMode.live.showsIndicator)
+        XCTAssertEqual(AgentWorkMode.headless.windowsToShow(hidden: ["a", "b"]), [])
+        XCTAssertEqual(AgentWorkMode.live.windowsToShow(hidden: ["a", "b"]), ["a", "b"])
+        XCTAssertEqual(AgentWorkMode.visible.windowsToShow(hidden: ["a"]), ["a"])
     }
 
     func testChatMessagesArePushedIntoTheSession() {

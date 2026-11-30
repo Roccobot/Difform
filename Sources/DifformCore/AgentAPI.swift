@@ -94,6 +94,8 @@ public enum AgentAPI {
         let config = NSWorkspace.OpenConfiguration()
         config.activates = false
         config.addsToRecentItems = false
+        // No window of its own: the agent opens what it needs, on the screen or off it.
+        config.arguments = ["--launched-by-agent"]
         let sem = DispatchSemaphore(value: 0)
         let launchError = Box<Error?>(nil)
         NSWorkspace.shared.openApplication(at: appURL, configuration: config) { _, error in

@@ -32,8 +32,9 @@ published under the PolyForm Noncommercial License 1.0.0 (`LICENSE.md`).
 - An MCP connector, so an AI agent such as Claude Code can open comparisons, read differences,
   move the view, leave notes in the window, edit and save, save comparisons, replace a side, use
   the recent comparisons, load the sample files, check the file associations and change the
-  settings, the theme and the language. Two ways to work with it: agent mode (it shows its work in Difform while you
-  watch) and interactive agent mode (a chat panel in Difform, answered by a separate Claude Code
+  settings, the theme and the language, and take screenshots of a comparison or of Settings. Three ways to work with
+  it: headless (out of sight, with an icon in the menu bar and in the windows' toolbar while it is in use), live (every
+  step in front of you) and interactive agent mode (a chat panel in Difform, answered by a separate Claude Code
   session that Difform starts).
 
 ### Build

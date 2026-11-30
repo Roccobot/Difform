@@ -261,6 +261,8 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
     static let lockID = NSToolbarItem.Identifier("lock")
     /// Export, shown only for a comparison opened from a .difform package.
     static let exportID = NSToolbarItem.Identifier("export")
+    /// The mark that an agent works out of sight, shown only then, before the save button.
+    static let agentID = NSToolbarItem.Identifier("agentAtWork")
     /// Save the comparison, first on the left.
     static let saveID = NSToolbarItem.Identifier("saveComparison")
     /// Fixed gaps, so the spacing is the same every time: wide between the groups of controls,
@@ -316,11 +318,11 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
     /// same gap (about 23 pt) everywhere.
     /// Swapping A and B is in the path bar, so the toolbar doesn't repeat it.
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, Self.saveID, .space, .space, .space, Self.lockID, .space, .space, .space, Self.modeID, .space, .space, .space, Self.minimapID]
+        [.flexibleSpace, Self.agentID, Self.saveID, .space, .space, .space, Self.lockID, .space, .space, .space, Self.modeID, .space, .space, .space, Self.minimapID]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, .space, Self.saveID, Self.lockID, Self.swapID, Self.modeID, Self.minimapID, Self.exportID]
+        [.flexibleSpace, .space, Self.agentID, Self.saveID, Self.lockID, Self.swapID, Self.modeID, Self.minimapID, Self.exportID]
     }
 
     /// A native group of toggle buttons: macOS draws its hover outline and selection itself.
@@ -334,6 +336,21 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         switch id {
+        case Self.agentID:
+            // The mark that an agent works out of sight (Avviso-03): shown only then, and a click
+            // brings its comparisons forward, as the menu bar icon does.
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.label = L("Agent")
+            item.toolTip = L("An agent is using Difform out of sight")
+            item.image = NSImage(systemSymbolName: AgentPresence.symbol, accessibilityDescription: L("An agent is using Difform out of sight"))
+            item.target = AgentPresence.shared
+            item.action = #selector(AgentPresence.showAll(_:))
+            // Only in the person's windows: the agent's own, off the screen, have no mark.
+            let id = controller?.model.id
+            AgentPresence.shared.$mode.combineLatest(AgentPresence.shared.$hiddenIDs).sink { [weak item] mode, hidden in
+                item?.isHidden = !mode.showsIndicator || hidden.contains(id ?? "")
+            }.store(in: &cancellables)
+            return item
         case Self.modeID:
             let g = group(id, symbols: ["rectangle.split.2x1", "list.bullet.rectangle"],
                           titles: [CommandID.sideBySide.tooltip, CommandID.unified.tooltip], action: #selector(viewModeChosen(_:)))

@@ -37,9 +37,24 @@ enum Screenshot {
     /// The window as drawn, with the sheet attached to it, if any, over the window dimmed as macOS
     /// dims it (a sheet is a window of its own, which the window's own drawing leaves out).
     static func write(_ window: NSWindow?, to url: URL) -> Bool {
-        guard let window, let frameView = window.contentView?.superview else { return false }
+        guard let data = pngData(window) else { return false }
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url)
+            return true
+        } catch {
+            FileHandle.standardError.write(Data("Could not write \(url.path): \(error)\n".utf8))
+            return false
+        }
+    }
+
+    /// The window as a PNG, also off the screen (the agent's screenshot tool).
+    static func pngData(_ window: NSWindow?) -> Data? {
+        guard let window, let frameView = window.contentView?.superview else { return nil }
+        window.contentView?.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
         let bounds = frameView.bounds
-        guard let rep = frameView.bitmapImageRepForCachingDisplay(in: bounds) else { return false }
+        guard let rep = frameView.bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
         frameView.cacheDisplay(in: bounds, to: rep)
         if let sheet = window.attachedSheet, let sheetView = sheet.contentView?.superview,
            let sheetRep = sheetView.bitmapImageRepForCachingDisplay(in: sheetView.bounds) {
@@ -59,14 +74,6 @@ enum Screenshot {
             sheetRep.draw(in: place)
             NSGraphicsContext.restoreGraphicsState()
         }
-        guard let data = rep.representation(using: .png, properties: [:]) else { return false }
-        do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: url)
-            return true
-        } catch {
-            FileHandle.standardError.write(Data("Could not write \(url.path): \(error)\n".utf8))
-            return false
-        }
+        return rep.representation(using: .png, properties: [:])
     }
 }

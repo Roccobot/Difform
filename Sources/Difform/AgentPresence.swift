@@ -1,0 +1,110 @@
+import AppKit
+import Combine
+import DifformCore
+
+/// How the connected agent works (AgentWorkMode, set by its set_agent_mode tool) and what shows
+/// it: the comparisons it keeps off the screen, the menu bar icon while it works out of sight,
+/// whose menu lists them and brings one forward (then the agent goes on live, the owner's choice
+/// Mostra-01), and the mark in the person's own windows (Avviso-03). Full version only: the App
+/// Store edition has no agent connector.
+/// Author: Rocco Casadei, a.k.a. Roccobot
+@MainActor
+final class AgentPresence: NSObject, ObservableObject, NSMenuDelegate {
+    static let shared = AgentPresence()
+
+    @Published private(set) var mode: AgentWorkMode = .visible
+    /// The agent's comparisons kept off the screen, by id.
+    @Published private(set) var hiddenIDs: [String] = []
+    private var statusItem: NSStatusItem?
+
+    func set(_ mode: AgentWorkMode) {
+        self.mode = mode
+        for id in mode.windowsToShow(hidden: hiddenIDs) { bringOnScreen(id, front: false) }
+        if mode != .headless { hiddenIDs.removeAll() }
+        refreshIndicator()
+    }
+
+    /// A comparison the agent opened out of sight.
+    func keepHidden(_ controller: ComparisonWindowController) {
+        controller.window?.isExcludedFromWindowsMenu = true
+        hiddenIDs.append(controller.model.id)
+        refreshIndicator()
+    }
+
+    func isHidden(_ id: String) -> Bool { hiddenIDs.contains(id) }
+
+    /// A comparison closed: it leaves the icon's menu.
+    func forget(_ id: String) {
+        hiddenIDs.removeAll { $0 == id }
+        refreshIndicator()
+    }
+
+    /// From the icon's menu or the windows' mark: the comparison comes forward and the agent goes
+    /// on live, in front of the person.
+    @objc func showComparison(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        hiddenIDs.removeAll { $0 == id }
+        bringOnScreen(id, front: true)
+        set(.live)
+    }
+
+    @objc func showAll(_ sender: Any?) {
+        let first = hiddenIDs.first
+        set(.live)
+        if let first { bringOnScreen(first, front: true) }
+    }
+
+    private func bringOnScreen(_ id: String, front: Bool) {
+        guard let controller = AppController.shared.controllers.first(where: { $0.model.id == id }), let window = controller.window else { return }
+        window.isExcludedFromWindowsMenu = false
+        if !window.isVisible { window.center() }
+        if front {
+            NSApp.activate()
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            window.orderFront(nil)
+        }
+    }
+
+    private func refreshIndicator() {
+        guard mode.showsIndicator else {
+            if let item = statusItem { NSStatusBar.system.removeStatusItem(item) }
+            statusItem = nil
+            return
+        }
+        if statusItem == nil {
+            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+            item.button?.image = NSImage(systemSymbolName: Self.symbol, accessibilityDescription: L("An agent is using Difform out of sight"))
+            item.button?.toolTip = L("An agent is using Difform out of sight")
+            let menu = NSMenu()
+            menu.delegate = self
+            item.menu = menu
+            statusItem = item
+        }
+    }
+
+    /// The menu, built each time it opens: what the agent has open off the screen.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let head = NSMenuItem(title: L("An agent is using Difform out of sight"), action: nil, keyEquivalent: "")
+        head.isEnabled = false
+        menu.addItem(head)
+        let controllers = AppController.shared.controllers.filter { hiddenIDs.contains($0.model.id) }
+        if !controllers.isEmpty {
+            menu.addItem(.separator())
+            for c in controllers {
+                let item = NSMenuItem(title: c.model.title, action: #selector(showComparison(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = c.model.id
+                menu.addItem(item)
+            }
+            menu.addItem(.separator())
+            let all = NSMenuItem(title: L("Show and watch live"), action: #selector(showAll(_:)), keyEquivalent: "")
+            all.target = self
+            menu.addItem(all)
+        }
+    }
+
+    /// The icon of the menu bar and of the windows' mark.
+    static let symbol = "sparkles"
+}

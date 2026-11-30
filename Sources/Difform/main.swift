@@ -31,6 +31,7 @@ enum DemoContent {
 func launch() {
     let arguments = CommandLine.arguments
     var screenshotPath: String? = nil
+    var launchedByAgent = false
     var loadingGIFFolder: String? = nil
     var fileArguments: [String] = []
     var index = 1
@@ -39,6 +40,11 @@ func launch() {
         if arg == "--loading-gif", index + 1 < arguments.count {
             loadingGIFFolder = arguments[index + 1]
             index += 2
+            continue
+        }
+        if arg == "--launched-by-agent" {
+            launchedByAgent = true
+            index += 1
             continue
         }
         if arg == "--screenshot", index + 1 < arguments.count {
@@ -60,6 +66,7 @@ func launch() {
         exit(0)
     }
     let controller = AppController.shared
+    controller.launchedByAgent = launchedByAgent
     app.delegate = controller
 
     if let screenshotPath {
