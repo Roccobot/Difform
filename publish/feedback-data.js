@@ -233,6 +233,14 @@ function validate(raw) {
   }
   return clean;
 }
+// The order of two Difform versions, SemVer compared part by part as integers and padded to
+// three (1.1 is 1.1.0, before 1.2.0): negative when a comes first, zero when equal.
+function roundOrder(a, b) {
+  const parts = (text) => [...String(text).split(".").map(Number), 0, 0].slice(0, 3);
+  const [x, y] = [parts(a), parts(b)];
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return 0;
+}
 function alignDocumentVersion() {
   // A new release of the document clears the free fields (rounds 3.25-3.30, 3.37 note A).
   // The Mac stays, and so do decisions. The 'I installed this version' confirmation resets: it
@@ -251,13 +259,16 @@ function alignDocumentVersion() {
   // version to install. The round can go on for more releases in a row (6.20, 6.21 and 6.22,
   // the user's go-ahead of 2026-10-15), so a draft saved on any page of the series keeps them,
   // from the round named up to this one. Until 6.22 only a draft of the round named did, and a
-  // draft saved on the 6.21 page lost Altro on the 6.22 one. Versions are SlimVer, decimal
-  // numbers with two digits after the point, so they compare as numbers.
+  // draft saved on the 6.21 page lost Altro on the 6.22 one. Difform's versions are SemVer, with
+  // two numbers up to 1.1 and three from 1.2.0, so they compare part by part as integers
+  // (roundOrder, like round_key of feedback-build.py). AIV's and Aomidori's pages compare
+  // SlimVer as decimal numbers: here Number('1.3.0') is NaN, and the 1.3.0 page dropped Altro
+  // and the answers of the 1.0 round it continues.
   if (draft.version === spec.version) return;
   const goesOn =
     Boolean(spec.continues) &&
-    Number(draft.version) >= Number(spec.continues) &&
-    Number(draft.version) < Number(spec.version);
+    roundOrder(draft.version, spec.continues) >= 0 &&
+    roundOrder(draft.version, spec.version) < 0;
   const listed = new Set(spec.items.map((item) => item.id));
   for (const id of Object.keys(draft.entries)) if (!goesOn || !listed.has(id)) delete draft.entries[id];
   const open = new Set(spec.labels.map((item) => item.id));

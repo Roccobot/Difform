@@ -131,6 +131,11 @@ del collaudo': una divergenza funzionale non deve esistere).
     sé, dopo ogni codice che comincia come un percorso (`~/`, `/Users/`, `/Volumes/`,
     `/Applications/`, `/Library/`), il pulsante `Copia`: un clic mette il percorso negli appunti e
     Rocco lo incolla nel Finder (`⌘⇧G`, `⌘V`, Invio). Dal 2026-10-27, scelta `Scorciatoia-01`.
+    ⚠️ Un percorso non ha spazi, quindi il generatore lo scrive con un punto di a capo dopo ogni
+    `/` (`<wbr>`), e il pulsante copia il percorso intero. Senza, col giro della 1.3.0
+    `~/Developer/_TestFiles/Difform/Assenza` (347 px) allargava la pagina a 408 px su un telefono
+    da 320, e la prova della navigazione non riusciva più a premere i tasti flottanti. Il ritocco è
+    nato qui il 2026-11-30, e nei DF di AIV e di Aomidori va portato (voce `Diorama` del brief).
   - ⚠️ **Un link a un file locale oggi non funziona da una pagina web**: misurato il 2026-10-27,
     in Chromium un link `file://` cliccato da una pagina `http` non si apre (*Not allowed to load
     local resource*); in Safari non è misurato. In più la pagina (`publish/feedback-format.js`) e il
