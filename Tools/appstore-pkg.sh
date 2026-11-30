@@ -4,7 +4,8 @@
 #
 #   STORE_IDENTITY            the 'Apple Distribution: ...' certificate, from the Keychain
 #   STORE_INSTALLER_IDENTITY  the '3rd Party Mac Developer Installer: ...' certificate
-#   STORE_PROFILE             the Mac App Store provisioning profile of com.roccobot.macos.difform
+#   STORE_PROFILE             the Mac App Store provisioning profile of com.roccobot.macos.difform,
+#                             by default in difform-profiles/ of the clone, which git ignores
 #
 # The same steps that Aomidori's package learned the hard way: the profile without the browser's
 # quarantine (ITMS-91109), the application and team identifiers that the profile grants added to
@@ -15,7 +16,7 @@ set -euo pipefail
 
 : "${STORE_IDENTITY:=Apple Distribution: Rocco Casadei (J6SM3AC6V9)}"
 : "${STORE_INSTALLER_IDENTITY:=3rd Party Mac Developer Installer: Rocco Casadei (J6SM3AC6V9)}"
-: "${STORE_PROFILE:=$HOME/Developer/difform-profiles/com.roccobot.macos.difform.provisionprofile}"
+: "${STORE_PROFILE:=difform-profiles/com.roccobot.macos.difform.provisionprofile}"
 
 SOURCE=build/AppStore/Difform.app
 OUT=build/AppStorePkg

@@ -56,7 +56,8 @@ Servono l'iscrizione all'Apple Developer Program (99 dollari l'anno) e Xcode.
    ```
    Il risultato è `build/AppStorePkg/Difform-<versione>.pkg`, firmato con *Apple Distribution* e
    *3rd Party Mac Developer Installer* (dal Portachiavi) e col profilo Mac App Store di
-   `~/Developer/difform-profiles/com.roccobot.macos.difform.provisionprofile`; certificati e profilo
+   `difform-profiles/com.roccobot.macos.difform.provisionprofile` del clone (la cartella è esclusa
+   da git, perché il repo è pubblico); certificati e profilo
    si cambiano con `STORE_IDENTITY`, `STORE_INSTALLER_IDENTITY` e `STORE_PROFILE`. Lo script
    (`Tools/appstore-pkg.sh`) toglie la quarantena al profilo (Apple rifiuta il pacchetto,
    ITMS-91109), aggiunge ai permessi gli identificativi che il profilo concede e le chiavi che Xcode
