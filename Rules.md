@@ -20,7 +20,8 @@
   2026-11-29). È nato nel progetto di Craft Anything (`~/Developer/Craft Anything`), che lo trova
   ancora in `app/`, un collegamento al clone; dal 2026-11-30 Craft Anything non serve più al
   lavoro (sua indicazione). I comandi qui sotto si lanciano dalla radice del clone.
-- **Sessione titolare**: `Difform | Aomidori`, locale sul Mac di Rocco (registro del brief).
+- **Sessione titolare**: `Mac Apps` (fino al 2026-11-30 `Difform | Aomidori`), locale sul Mac di
+  Rocco, che segue anche Aomidori (registro del brief).
 
 ## 🔒 Che cosa non entra mai nel repo
 
