@@ -36,7 +36,7 @@ Senza la chiave, `make release` si ferma alla firma dello zip.
 
 ## A ogni versione
 
-1. Aggiorna i numeri in `Resources/Info.plist`: `CFBundleShortVersionString` (per esempio `1.1`)
+1. Aggiorna i numeri in `Resources/Info.plist`: `CFBundleShortVersionString` (per esempio `1.3.0`, sempre a tre numeri)
    e `CFBundleVersion` (un numero più alto del precedente).
 2. Nel Terminale, dalla cartella `app`:
 
@@ -55,10 +55,10 @@ unzip -p difform-sparkle-key.zip difform-sparkle-private.key | make release SPAR
    `build/Release/Difform-<versione>.zip`. Poi firma lo zip con la chiave degli aggiornamenti e
    scrive `build/Release/appcast-item.xml`, la voce della versione per l'elenco degli
    aggiornamenti.
-3. Pubblica la versione su GitHub (sostituisci `1.1` con la versione):
+3. Pubblica la versione su GitHub (sostituisci `1.3.0` con la versione):
 
 ```
-gh release create v1.1 build/Release/Difform-1.1.zip --title "Difform 1.1" --notes "Le novità di questa versione."
+gh release create v1.3.0 build/Release/Difform-1.3.0.zip --title "Difform 1.3.0" --notes "Le novità di questa versione."
 ```
 
 4. La voce di `build/Release/appcast-item.xml` va in cima all'elenco degli aggiornamenti,

@@ -1,6 +1,6 @@
 # Rules.md: regole del progetto Difform (repo `Roccobot/Difform`)
 
-> **Versione**: 1.3
+> **Versione**: 1.4
 >
 > **Cos'è questo file.** Il testo completo delle regole di **Difform**. Vale per **tutti gli
 > agenti**: il nucleo, cioè ogni regola in una riga, vive in `AGENTS.md`, e questo file ne dà il
@@ -106,8 +106,9 @@ Il Mac è il computer personale di Rocco, e le istanze di prova compaiono sul su
 - **Ramo principale `main`**, sincronizzato con `origin`.
 - **Versione**: `CFBundleShortVersionString` in `Resources/Info.plist` è la fonte unica, e
   `CFBundleVersion` sale di uno a ogni versione pubblicata, su GitHub o sullo Store. Lo schema è
-  SemVer, scritto a due numeri quando la patch è zero, come la 1.0 (decisione della sessione
-  titolare del 2026-11-29): 1.1 per una versione con funzioni nuove, 1.0.1 per una correzione.
+  **SemVer completo, sempre a tre numeri** (scelta di Rocco del 2026-11-30, dalla 1.2.0): 1.3.0 per
+  una versione con funzioni nuove, 1.2.1 per una correzione, 2.0.0 per un cambio che rompe. La 1.0 e
+  la 1.1 sono uscite a due numeri, e i loro tag (`v1.0`, `v1.1`) restano come sono.
 - ⚠️ **Push e release solo quando li chiede Rocco.**
 - **Le due distribuzioni**: la versione completa si scarica dalle release di GitHub (`Release.md`);
   l'edizione del Mac App Store segue `AppStore.md`, e Rocco carica il pacchetto con Transporter.

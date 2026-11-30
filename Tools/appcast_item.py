@@ -19,8 +19,8 @@ def item(version: str, build: str, signature: str) -> str:
     found = re.fullmatch(r'\s*sparkle:edSignature="([A-Za-z0-9+/=]+)"\s+length="(\d+)"\s*', signature)
     if not found:
         raise SystemExit(f"Not a sign_update output: {signature!r}")
-    if not re.fullmatch(r"\d+(\.\d+){1,2}", version) or not build.isdigit():
-        raise SystemExit(f"Not a version and a build number: {version!r} {build!r}")
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version) or not build.isdigit():
+        raise SystemExit(f"Not a three-number version and a build number: {version!r} {build!r}")
     ed_signature, length = found.groups()
     url = f"{REPO}/releases/download/v{version}/Difform-{version}.zip"
     return f"""        <item>

@@ -299,7 +299,7 @@ Un file più specifico vince **dove parla**, e il suo silenzio non è una deroga
   tutto com'era (`Rules.md` § '🧪 Prove sull'app senza disturbare Rocco').
 - **Interfaccia in inglese e italiano** con `L("...")` e `Localizable.strings` senza chiavi doppie;
   commenti e messaggi di commit in inglese (`Rules.md` § '🗣️ Lingue').
-- **Ramo principale `main`**; versione SemVer da `Resources/Info.plist`; **push e release solo
+- **Ramo principale `main`**; versione SemVer a tre numeri (1.2.0) da `Resources/Info.plist`; **push e release solo
   quando li chiede Rocco** (`Rules.md` § '🌿 Ramo, versione e pubblicazione').
 - **La versione completa si aggiorna con Sparkle 2**, l'edizione dello Store no; la chiave privata
   EdDSA vive solo nel portachiavi di Rocco (`Rules.md` § '🔔 Gli aggiornamenti della versione
