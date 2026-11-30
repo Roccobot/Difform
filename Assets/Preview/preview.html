@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- The link preview of the site (roccobot.github.io/Difform/images/preview.jpg), 1200 x 630: the
+     icon, the name, the title of the site's page and the light screenshot, all from this repo as
+     they are. The name and the title sit in the middle, so the square crop of some chats keeps them.
+     Rendered at twice the size with a Chrome profile of its own, then scaled down to 1200 and saved
+     as JPEG (quality 88, under 300 KB):
+       Chrome --headless=new --user-data-dir=<a scratch folder> --hide-scrollbars
+              --force-device-scale-factor=2 --window-size=1200,630 --screenshot=preview@2x.png
+              file://<this file>
+       sips -Z 1200 preview@2x.png --out preview.png
+       sips -s format jpeg -s formatOptions 88 preview.png --out preview.jpg
+     Then raise the v= number of the image in the page's meta tags.
+     Author: Rocco Casadei, a.k.a. Roccobot -->
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
+  /* The page's light background, with the icon's teal as a faint glow at the top. */
+  body { background: radial-gradient(900px 420px at 50% -60px, #E3F3F0 0%, #FCFBF8 70%);
+         font-family: -apple-system, "SF Pro Display", sans-serif; color: #1A1C1B; position: relative; }
+  .top { position: absolute; top: 40px; left: 0; right: 0; display: flex; justify-content: center;
+         align-items: center; gap: 22px; }
+  .top img { width: 116px; height: 116px; filter: drop-shadow(0 10px 20px rgba(0,60,64,.25)); }
+  .name { font-size: 80px; font-weight: 700; letter-spacing: -0.025em; line-height: 1; }
+  .tag { position: absolute; top: 172px; left: 0; right: 0; text-align: center; font-size: 32px;
+         color: #5B6360; letter-spacing: -0.01em; }
+  /* The screenshot runs off the bottom edge, as under the page's own title. */
+  .shot { position: absolute; top: 244px; left: 100px; width: 1000px; border-radius: 16px;
+          overflow: hidden; border: 1px solid #DAD9D5; box-shadow: 0 24px 60px rgba(0,0,0,.16); }
+  .shot img { display: block; width: 100%; }
+</style>
+<div class="top"><img src="../Icon/Difform-1024.png" alt=""><span class="name">Difform</span></div>
+<div class="tag">See what's changed.</div>
+<div class="shot"><img src="../Screenshots/01-side-by-side-light.png" alt=""></div>

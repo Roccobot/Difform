@@ -73,9 +73,26 @@ della versione di Difform, fa da tetto, e un giro oltre di lei ferma il generato
 cambio di versione e la release la pagina si può rigenerare. Una modifica al documento non produce
 una nuova versione dell'app.
 
-Le versioni di Difform sono SemVer, scritte a due numeri quando la patch è zero (`1.0`, `1.1`,
-`1.0.1`): generatore, Worker, pagina e recupero del giro accettano le due forme. I giri si ordinano
-con `round_key`, la funzione di AIV, che confronta SemVer numero per numero.
+Le versioni di Difform sono SemVer: a due numeri fino alla 1.1 (`1.0`, `1.1`), sempre a tre dalla
+1.2.0 (`1.3.0`); generatore, Worker, pagina e recupero del giro accettano le due forme.
+⚠️⚠️ **Due adattamenti propri di Difform, che i DF di AIV e di Aomidori non hanno**, perché le loro
+versioni sono SlimVer e qui no (scritti dalla sessione `Tools` il 2026-11-30, voce `Diorama`, e
+completati lo stesso giorno col giro della 1.3.0):
+- **Le versioni si confrontano numero per numero, come interi**, completate a tre numeri (`1.1` vale
+  `1.1.0`, prima di `1.2.0`): `round_key` in `scripts/feedback-build.py` (il tetto della versione
+  dell'app e l'ordine dei giri), `roundOrder` in `publish/feedback-data.js` (il giro cumulativo) e
+  la stessa chiave in `check_cumulative_round` di `scripts/feedback-interactive-check.py`. I DF di
+  AIV e di Aomidori leggono una versione a due numeri come SlimVer, cioè un numero decimale: qui il
+  generatore metteva `999.00` prima di `1.3.0` e non si fermava, e la pagina, con `Number('1.3.0')`,
+  che non è un numero, avrebbe tolto `Altro` e le risposte del giro 1.0 alla prima pagina
+  cumulativa. La prova è `check_cumulative_round`, che col confronto decimale non passa.
+- **Le chiavi delle etichette si scrivono una per riga** nel commento `<!-- chiavi: -->`, perché qui
+  le chiavi sono le frasi inglesi del codice, con gli spazi (`L("...")`); scritte sulla stessa riga
+  di `chiavi:`, si separano agli spazi come in AIV e in Aomidori.
+
+Non sono divergenze funzionali (`Roccobot.md` § '🔁 Il giro del collaudo'): la pagina fa le stesse
+cose, con le versioni di Difform. Il confronto numero per numero dà lo stesso ordine anche alle
+versioni SlimVer a due cifre, quindi portarlo negli altri DF non cambierebbe niente.
 
 Il sistema è copiato da quello di Aomidori il 2026-11-29 (`Diorama`, richiesta di Rocco: *prepara
 un DF, per il momento clone di Aomidori*) e adattato: un solo dispositivo, il Mac; la build del giro
@@ -114,6 +131,11 @@ del collaudo': una divergenza funzionale non deve esistere).
     sé, dopo ogni codice che comincia come un percorso (`~/`, `/Users/`, `/Volumes/`,
     `/Applications/`, `/Library/`), il pulsante `Copia`: un clic mette il percorso negli appunti e
     Rocco lo incolla nel Finder (`⌘⇧G`, `⌘V`, Invio). Dal 2026-10-27, scelta `Scorciatoia-01`.
+    ⚠️ Un percorso non ha spazi, quindi il generatore lo scrive con un punto di a capo dopo ogni
+    `/` (`<wbr>`), e il pulsante copia il percorso intero. Senza, col giro della 1.3.0
+    `~/Developer/_TestFiles/Difform/Assenza` (347 px) allargava la pagina a 408 px su un telefono
+    da 320, e la prova della navigazione non riusciva più a premere i tasti flottanti. Il ritocco è
+    nato qui il 2026-11-30, e nei DF di AIV e di Aomidori va portato (voce `Diorama` del brief).
   - ⚠️ **Un link a un file locale oggi non funziona da una pagina web**: misurato il 2026-10-27,
     in Chromium un link `file://` cliccato da una pagina `http` non si apre (*Not allowed to load
     local resource*); in Safari non è misurato. In più la pagina (`publish/feedback-format.js`) e il
@@ -487,9 +509,9 @@ del collaudo': una divergenza funzionale non deve esistere).
     visto prima di questo documento);
   - **`scripts/feedback-build.py` si ferma** se un testo di `Resources/it.lproj/Localizable.strings` è diverso dal
     registro e nessuna etichetta lo copre, e li elenca;
-  - un'etichetta copre la chiave del suo id (`e-menu.view.split` copre `menu.view.split`) e
-    quelle di un commento `<!-- chiavi: toolbar.split toolbar.split.help -->`, per raccogliere in una scheda le stringhe
-    corte della stessa funzione;
+  - un'etichetta copre la chiave del suo id (`e-Colors` copre `Colors`) e quelle di un commento
+    `<!-- chiavi: -->`, una per riga sotto `chiavi:` (le chiavi di Difform sono frasi inglesi con
+    gli spazi), per raccogliere in una scheda le stringhe della stessa funzione;
   - letto il giro e applicate le sue riscritture, `python3 scripts/feedback-build.py
     --approve-labels` scrive nel registro il testo in vigore di ogni chiave coperta, e le
     etichette escono dal DF successivo.
@@ -632,7 +654,8 @@ e perde solo la conferma della versione installata. ⚠️⚠️ **La riga vale 
 inviato**: il DF che esce dopo l'invio la toglie, o la pagina terrà `Altro` e le risposte di un giro
 già consegnato. È successo con la 2.10, uscita dopo l'invio del giro 2.01 con la riga `Prosegue il
 giro **2.00**.` copiata dal DF precedente: Rocco ha ritrovato in `Altro` le note già inviate. La riga nomina sempre il giro da cui la serie è partita, anche dopo più versioni di fila,
-e le versioni si confrontano come numeri, perché SlimVer è decimale. Il generatore si ferma se il giro
+e le versioni si confrontano numero per numero, perché qui sono SemVer (`roundOrder`, voce sulle
+versioni in testa a questa guida). Il generatore si ferma se il giro
 nominato è quello in corso o non ha più prove in pagina. Lo presidia
 `scripts/feedback-interactive-check.py`, con una bozza del giro che prosegue e una della pagina di
 mezzo: col codice di prima falliva, perché `Altro` restava vuoto.

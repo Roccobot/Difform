@@ -172,7 +172,13 @@ def inline_md(text):
                 # A sentence of the interface in code is bound like the text; a key of one or two
                 # characters (`L`) is tied to the word after it.
                 code = text[i + 1:j]
-                out.append("<code>" + html.escape(bind(code)) + "</code>")
+                if LOCAL_PATH.match(code):
+                    # A path has no spaces: a break opportunity after each slash lets a long one
+                    # (`~/Developer/_TestFiles/Difform/Assenza`, 347px) wrap on a 320px phone
+                    # instead of widening the page. Copia still copies it whole, from data-path.
+                    out.append("<code>" + "/<wbr>".join(html.escape(part) for part in code.split("/")) + "</code>")
+                else:
+                    out.append("<code>" + html.escape(bind(code)) + "</code>")
                 if LOCAL_PATH.match(code):
                     out.append('<button type="button" class="path-copy" data-path="' + html.escape(code, quote=True) + '">Copia</button>')
                 i = j + 1
