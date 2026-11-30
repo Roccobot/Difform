@@ -89,12 +89,25 @@ func launch() {
                         c.model.agentFocus = 1
                     }
                 }
-                // DIFFORM_DEMO_EDIT shows the block editor open on the first difference, side A.
+                // DIFFORM_DEMO_EDIT shows the block editor open on the second difference, side A (the
+                // one the screenshot selects, so the view keeps its first lines in sight).
                 if ProcessInfo.processInfo.environment["DIFFORM_DEMO_EDIT"] != nil {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                         c.model.setEditMode(.limited)
-                        if let row = c.model.rowIndex(ofChange: 0) { c.model.beginEditing(side: .left, rowIndex: row) }
+                        if let row = c.model.rowIndex(ofChange: 1) { c.model.beginEditing(side: .left, rowIndex: row) }
                     }
+                }
+                // DIFFORM_DEMO_FREE shows both files whole in free editing.
+                if ProcessInfo.processInfo.environment["DIFFORM_DEMO_FREE"] != nil {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { c.model.setEditMode(.free) }
+                }
+                // DIFFORM_DEMO_TOUR=n shows step n of the first launch's tour.
+                if let step = ProcessInfo.processInfo.environment["DIFFORM_DEMO_TOUR"].flatMap(Int.init), step > 0 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { c.model.tourStep = step - 1 }
+                }
+                // DIFFORM_DEMO_SAVE shows the sheet that explains the two ways to save a comparison.
+                if ProcessInfo.processInfo.environment["DIFFORM_DEMO_SAVE"] != nil {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { c.saveComparison(nil) }
                 }
                 // DIFFORM_DEMO_SAVECARDS draws the cards of the "save the changes?" alert instead.
                 if ProcessInfo.processInfo.environment["DIFFORM_DEMO_SAVECARDS"] != nil {

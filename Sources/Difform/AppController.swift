@@ -358,6 +358,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             window.contentViewController = NSHostingController(rootView: SettingsView())
             installSettingsToolbar(in: window)
             window.setContentSize(NSSize(width: 720, height: 560))
+            // In the screenshot mode, the App Store's 1280 by 800 points, title bar included, like the
+            // comparison's window.
+            if screenshotMode { window.setFrame(NSRect(x: 80, y: 80, width: 1280, height: 800), display: true) }
             window.isReleasedWhenClosed = false
             window.center()
             settingsWindow = window
