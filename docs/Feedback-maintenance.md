@@ -157,8 +157,10 @@ del collaudo': una divergenza funzionale non deve esistere).
   System`, tolti insieme. Il dispositivo torna a destra del download, anche su desktop.
   ⚠️ **Il titolo `Feedback Difform` comincia con l'icona dell'app** (in Aomidori dal 2026-10-10,
   sua richiesta, col mockup: distingue i DF a colpo d'occhio). L'icona è quella del sito,
-  `assets/icon.png`, così com'è, per tutti e due i temi finché la resa scura non arriva dal Mac
-  (`Assets/Icon/Difform.icon`); è anche la favicon. Misure del mockup, in em del titolo: squircle di 1,1167 em, 1,5
+  `assets/icon.png`, così com'è, e nel tema scuro `assets/icon-dark.png`, la variante scura di
+  `Assets/Icon/Difform.icon` resa da Icon Composer alla stessa misura (`ictool`, `--rendition
+  Dark`, 512 px; dal 2026-11-30, su un Mac di GitHub, scelta `Icona-01` di Rocco). Se l'icona
+  cambia, le due si rifanno insieme, con la ricetta del `Makefile`. Misure del mockup, in em del titolo: squircle di 1,1167 em, 1,5
   px a sinistra delle righe sotto, 24,5 px dall'inchiostro della F, centrata sulle maiuscole, e la
   riga del titolo resta alta com'era. Il file non ha margine trasparente intorno al riquadro, quindi
   `--df-icon-inset` vale zero (in Aomidori era il margine della griglia Apple, 100 su 1024). Intorno all'icona un'ombra nera,
