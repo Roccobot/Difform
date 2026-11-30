@@ -13,6 +13,10 @@ APP      := build/Difform.app
 # Sparkle.framework from the binary package (Package.swift); its tools are in the bin folder.
 SPARKLE     = $(shell find .build/artifacts -type d -path '*/Sparkle.xcframework/macos-*/Sparkle.framework' -prune | head -n 1)
 SPARKLE_BIN := .build/artifacts/sparkle/Sparkle/bin
+# Where sign_update takes the update key: the Keychain (account difform), or, with
+# SPARKLE_KEY="--ed-key-file -", standard input (the key from the backup zip, piped in, so macOS
+# shows no Keychain prompt and no copy of the key lands in a file).
+SPARKLE_KEY ?= --account difform
 # Signs Sparkle's nested code inside out, then the framework: $(1) is the codesign command with its
 # identity, $(2) the app's Contents folder. No --deep: it would sign the Downloader without its
 # entitlements.
@@ -153,10 +157,10 @@ release: app
 	xcrun notarytool submit build/Release/Difform-$(VERSION).zip --keychain-profile "$(NOTARY_PROFILE)" --wait
 	xcrun stapler staple build/Release/Difform.app
 	ditto -c -k --keepParent build/Release/Difform.app build/Release/Difform-$(VERSION).zip
-	# The appcast entry for the site (Release.md): the zip signed with the EdDSA key of the Keychain
-	# (account difform), the signature Sparkle checks before it installs an update.
+	# The appcast entry for the site (Release.md): the zip signed with the EdDSA key (SPARKLE_KEY),
+	# the signature Sparkle checks before it installs an update.
 	python3 Tools/appcast_item.py "$(VERSION)" "$$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' Resources/Info.plist)" \
-		"$$($(SPARKLE_BIN)/sign_update --account difform build/Release/Difform-$(VERSION).zip)" > build/Release/appcast-item.xml
+		"$$($(SPARKLE_BIN)/sign_update $(SPARKLE_KEY) build/Release/Difform-$(VERSION).zip)" > build/Release/appcast-item.xml
 	@echo "Ready: build/Release/Difform-$(VERSION).zip and build/Release/appcast-item.xml"
 
 test:

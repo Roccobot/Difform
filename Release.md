@@ -44,6 +44,12 @@ Senza la chiave, `make release` si ferma alla firma dello zip.
 make release
 ```
 
+   Per firmare con la chiave della copia di riserva, senza la finestra del portachiavi:
+
+```
+unzip -p difform-sparkle-key.zip difform-sparkle-private.key | make release SPARKLE_KEY="--ed-key-file -"
+```
+
    Firma l'app, i due strumenti e Sparkle con il Developer ID, la manda ad Apple, aspetta la
    risposta (di solito qualche minuto), allega il timbro della notarizzazione e prepara
    `build/Release/Difform-<versione>.zip`. Poi firma lo zip con la chiave degli aggiornamenti e
