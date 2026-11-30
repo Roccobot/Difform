@@ -1,6 +1,7 @@
 # Builds Difform.app (release, Apple Silicon) with the command line tool and the agent connector.
 #   make          build build/Difform.app
 #   make appstore build the Mac App Store edition (build/AppStore/Difform.app)
+#   make appstore-pkg  sign it for the Store and make the package for Transporter (build/AppStorePkg)
 #   make release  sign, notarize and zip the full version (build/Release)
 #   make test     run the engine's tests
 #   make install  copy the app to /Applications
@@ -31,7 +32,7 @@ CONTENTS := $(APP)/Contents
 CONFIG   ?= release
 BIN      = $(shell swift build -c $(CONFIG) --arch arm64 --show-bin-path)
 
-.PHONY: all app appstore release test install clean icon icon-files glyph doc-icons
+.PHONY: all app appstore appstore-pkg release test install clean icon icon-files glyph doc-icons
 
 all: app
 
@@ -139,6 +140,11 @@ appstore: app
 	-/usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" "$(APPSTORE_APP)/Contents/Info.plist"
 	codesign --force --sign - --entitlements Resources/AppStore.entitlements --options runtime "$(APPSTORE_APP)"
 	@echo "Built $(APPSTORE_APP)"
+
+# The Mac App Store package for Transporter (Tools/appstore-pkg.sh): signed with Apple Distribution
+# and the Mac App Store profile, from a tree with nothing uncommitted. AppStore.md has the steps.
+appstore-pkg: appstore
+	Tools/appstore-pkg.sh
 
 # The full version for the download page: signed with the Developer ID certificate (hardened
 # runtime), notarized by Apple with the notarytool profile difform-notary, stapled and zipped in
