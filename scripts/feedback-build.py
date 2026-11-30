@@ -43,9 +43,10 @@ PROFILES = {
         strings_name='it.lproj/Localizable.strings',
         install_text='Scarica Difform {version} da GitHub',
         install_href='https://github.com/Roccobot/Difform/releases/latest',
-        # The app icon as the site shows it (roccobot.github.io/Difform/images/icon.png), for both
-        # themes until the dark look is rendered on the Mac from Assets/Icon/Difform.icon.
-        icons=('assets/icon.png', 'assets/icon.png'),
+        # The app icon as the site shows it (roccobot.github.io/Difform/images/icon.png), and its
+        # dark look, rendered by Icon Composer from Assets/Icon/Difform.icon at the same size
+        # (ictool, rendition Dark, 512px, on a GitHub Mac: Rocco's choice Icona-01, 2026-11-30).
+        icons=('assets/icon.png', 'assets/icon-dark.png'),
         # The header's title: the app's name, and its platform as marks beside it (Rocco's choice
         # Titoli-03 for Aomidori, 2026-11-02): Apple's apple and a laptop. `title_short`, when a
         # profile has one, replaces the title on a screen where it does not fit (feedback-ui.js,
