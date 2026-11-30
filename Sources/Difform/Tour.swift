@@ -8,6 +8,10 @@ struct TourStepInfo {
     let area: TourArea
     let title: String
     let text: String
+    /// The card's width for this step: wide enough that the longest step (the third, with its
+    /// three paragraphs and its shortcut boxes) reads in a few even lines, and the short ones in two
+    /// or three.
+    var cardWidth: CGFloat = 460
 }
 
 /// The card's buttons, for the keyboard (KeyRouter): Tab and Shift-Tab move between them, Return
@@ -28,7 +32,11 @@ enum Tour {
                                   key(.previousChange), key(.nextChange))),
             TourStepInfo(area: .toolbar, title: L("Read, correct, edit"),
                          text: LF("At first both files are read-only {lock.fill}. Click the open lock\u{00A0}{lock.open.fill} or\u{00A0}press\u{00A0}%@ to switch to semi-manual\u{00A0}mode. Click {square.and.pencil} or\u{00A0}press\u{00A0}%@ to\u{00A0}enter free\u{00A0}editing. %@\u{00A0}confirms the changes. With\u{00A0}the\u{00A0}buttons beside a difference, or %@ %@, you copy A's version into B or\u{00A0}the\u{00A0}other way round.",
-                                  key(.editSelected), key(.editWholeFiles), key(.editWholeFiles), key(.copyToRight), key(.copyToLeft))),
+                                  key(.editSelected), key(.editWholeFiles), key(.editWholeFiles), key(.copyToRight), key(.copyToLeft)),
+                         // The owner's request of 2026-11-30: the first line reaches the open lock in
+                         // Italian (with the key tied to it, 489 points of text) and ⇧⌘↩ in English
+                         // (442), measured with this card's font and boxes; 460 left 428.
+                         cardWidth: 524),
             TourStepInfo(area: .toggles, title: L("Switches"),
                          text: L("If you want several consecutive different lines to count each as a change of its own instead of one block, turn on the line-by-line comparison. You can also choose how to treat trailing spaces, whether to show line numbers, whether to collapse long runs of equal lines in the view, and whether long lines wrap.")),
             TourStepInfo(area: .whole, title: L("All set!"),
@@ -59,10 +67,6 @@ struct TourOverlay: View {
     /// The card's height as drawn: it grows with its text (in Italian a step can take seven
     /// lines), and decides whether the card fits below or above the lit part.
     @State private var cardHeight: CGFloat = 190
-    /// The card's width: wide enough that the longest step (the third, with its three paragraphs and
-    /// its shortcut boxes) reads in a few even lines, and the short ones in two or three.
-    static let cardWidth: CGFloat = 460
-
     var body: some View {
         if let index = model.tourStep {
             let steps = Tour.steps
@@ -96,11 +100,11 @@ struct TourOverlay: View {
                     }
                     // Placed by its edge (top below the lit part, bottom above it), so it is where it
                     // belongs in the first frame of a step, buttons included, whatever its height.
-                    let place = cardPlace(lit: lit, size: size)
+                    let place = cardPlace(lit: lit, size: size, width: step.cardWidth)
                     card(step, index: index, count: steps.count)
-                        .frame(width: Self.cardWidth)
+                        .frame(width: step.cardWidth)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
-                        .frame(width: Self.cardWidth, height: max(0, place.height), alignment: place.alignment)
+                        .frame(width: step.cardWidth, height: max(0, place.height), alignment: place.alignment)
                         .offset(x: place.x, y: place.y)
                 }
             }
@@ -124,8 +128,8 @@ struct TourOverlay: View {
 
     /// The band the card goes in (from y, as tall as height) and where in it: its top below the lit
     /// part when there is room, its bottom above it, otherwise centered on it, or on the window.
-    private func cardPlace(lit: CGRect?, size: CGSize) -> (x: CGFloat, y: CGFloat, height: CGFloat, alignment: Alignment) {
-        let width = Self.cardWidth, height = cardHeight
+    private func cardPlace(lit: CGRect?, size: CGSize, width: CGFloat) -> (x: CGFloat, y: CGFloat, height: CGFloat, alignment: Alignment) {
+        let height = cardHeight
         guard let lit else { return ((size.width - width) / 2, 0, size.height, .center) }
         let x = min(max(16, lit.midX - width / 2), size.width - width - 16)
         if lit.maxY + 16 + height < size.height { return (x, lit.maxY + 16, size.height - lit.maxY - 16, .top) }

@@ -681,6 +681,15 @@ enum AgentHandler {
                 : (params["sheet"] as? Bool == true ? c.window?.attachedSheet : c.window)
             return ["ok": Screenshot.write(shot, to: URL(fileURLWithPath: path))]
 
+        case "debug_tour" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            // For tests only: show_tour without bringing the window forward, so a comparison kept
+            // out of sight can show a step to screenshot or debug_snapshot.
+            let c = try target()
+            let step = params["step"] as? Int ?? 1
+            guard (0...Tour.steps.count).contains(step) else { throw AgentError("step must be from 0 to \(Tour.steps.count).") }
+            c.model.tourStep = step == 0 ? nil : step - 1
+            return ["step": step]
+
         case "close_comparison":
             let c = try target()
             // Unsaved edits are never dropped silently: the agent saves first, or says to discard.

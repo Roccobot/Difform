@@ -27,6 +27,12 @@ enum KeyCaps {
         return image
     }
 
+    /// How far a symbol rises from the line's baseline, in points, where its own placement does not
+    /// sit on the middle of the text: the two locks of the tour's third step, raised by 2.2 pixels
+    /// on a Retina screen as the owner measured them (2026-11-30). The pencil and the key boxes are
+    /// right as they are.
+    private static let symbolRise: [String: CGFloat] = ["lock.fill": 1.1, "lock.open.fill": 1.1]
+
     /// Plain text in which every {name} is the SF Symbol of that name.
     private static func symbols(_ string: String) -> Text {
         var result = Text("")
@@ -34,7 +40,7 @@ enum KeyCaps {
         while let open = rest.firstIndex(of: "{"), let close = rest[open...].firstIndex(of: "}") {
             result = result + Text(rest[..<open])
             let name = String(rest[rest.index(after: open)..<close])
-            result = result + Text(Image(systemName: name))
+            result = result + Text(Image(systemName: name)).baselineOffset(symbolRise[name] ?? 0)
             rest = rest[rest.index(after: close)...]
         }
         return result + Text(rest)
