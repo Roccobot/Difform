@@ -15,14 +15,15 @@ enum Tour {
         // Shortcuts between backticks: the card draws each in its own box (KeyCaps).
         func key(_ c: CommandID) -> String { "`" + (ShortcutStore.shared.shortcut(for: c)?.display ?? "?") + "`" }
         return [
-            // {symbol} draws that SF Symbol in the text, as the toolbar shows it.
+            // {symbol} draws that SF Symbol in the text, as the toolbar shows it; \n starts a new
+            // line where a sentence would otherwise begin at the end of one (the owner's breaks).
             TourStepInfo(area: .paths, title: L("Left and right = A and B"),
                          text: L("Compare two text files by opening them from Difform or by dragging them, together or one at a time, onto the app's window or the Dock icon. One shows on the left (A), the other on the right (B).")),
             TourStepInfo(area: .text, title: L("From one difference to the next"),
                          text: LF("Use the arrows at the bottom right or %@ and %@ to move from one result to the next. The minimap at the side shows them all at a glance and works as a visual scroll bar.",
                                   key(.previousChange), key(.nextChange))),
             TourStepInfo(area: .toolbar, title: L("Read, correct, edit"),
-                         text: LF("At first the files are read-only ({lock.fill}). Click the open lock or press %@ to switch to semi-manual mode. Click {pencil} or press %@ to enter free editing. %@ always confirms the changes. With the buttons beside a difference, or %@ %@, you copy A's version into B or the other way round.",
+                         text: LF("At first the files are read-only {lock.fill}. Click the open\nlock {lock.open.fill} or press %@ to switch to semi-manual mode. Click {square.and.pencil} or press %@ to enter free\u{00A0}editing. %@\u{00A0}confirms the changes.\nWith the buttons beside a difference, or %@ %@, you copy A's version into B or the other way round.",
                                   key(.editSelected), key(.editWholeFiles), key(.editWholeFiles), key(.copyToRight), key(.copyToLeft))),
             TourStepInfo(area: .toggles, title: L("Switches"),
                          text: L("If you want several consecutive different lines to count each as a change of its own instead of one block, turn on the line-by-line comparison. You can also choose how to treat trailing spaces, whether to show line numbers, whether to collapse long runs of equal lines in the view, and whether long lines wrap.")),
@@ -51,6 +52,9 @@ extension View {
 struct TourOverlay: View {
     @ObservedObject var model: ComparisonModel
     let anchors: [TourArea: Anchor<CGRect>]
+    /// The card's height as drawn: it grows with its text (in Italian a step can take seven
+    /// lines), and the card goes above or below the lit part by how tall it really is.
+    @State private var cardHeight: CGFloat = 190
 
     var body: some View {
         if let index = model.tourStep {
@@ -85,6 +89,7 @@ struct TourOverlay: View {
                     }
                     card(step, index: index, count: steps.count)
                         .frame(width: 380)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
                         .offset(cardOffset(lit: lit, size: size))
                 }
             }
@@ -107,7 +112,7 @@ struct TourOverlay: View {
     }
 
     private func cardOffset(lit: CGRect?, size: CGSize) -> CGSize {
-        let width: CGFloat = 380, height: CGFloat = 190
+        let width: CGFloat = 380, height = cardHeight
         guard let lit else { return CGSize(width: (size.width - width) / 2, height: (size.height - height) / 2) }
         let x = min(max(16, lit.midX - width / 2), size.width - width - 16)
         // Below the lit part when there is room, otherwise above it, otherwise inside it.

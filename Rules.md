@@ -1,6 +1,6 @@
 # Rules.md: regole del progetto Difform (repo `Roccobot/Difform`)
 
-> **Versione**: 1.4
+> **Versione**: 1.5
 >
 > **Cos'è questo file.** Il testo completo delle regole di **Difform**. Vale per **tutti gli
 > agenti**: il nucleo, cioè ogni regola in una riga, vive in `AGENTS.md`, e questo file ne dà il
@@ -68,6 +68,13 @@ Il Mac è il computer personale di Rocco, e le istanze di prova compaiono sul su
   - **Dopo il sì**: si aspettano almeno 20 secondi prima della prima istanza, si avvia `caffeinate`,
     e non si fanno altre domande fino al resoconto; una scelta che nasce intanto si prende con
     l'opzione consigliata e si scrive nel resoconto. A fine prove `caffeinate` si ferma.
+  - ⚠️ **Il sì finisce quando finiscono le prove**: fermato `caffeinate` e dichiarato il lavoro a
+    schermo concluso, una prova nuova (anche per una correzione chiesta da Rocco subito dopo) vuole
+    una domanda nuova (sua correzione del 2026-11-30).
+  - **Le istanze si collegano alla copia di Rocco**: per le prove si usa l'istanza di
+    `build/Difform.app`, e a fine prove si riapre in background la sua copia,
+    `~/Applications/Difform.app`, perché il connettore MCP resti collegato a lei (sua indicazione
+    del 2026-11-30).
   - È la stessa regola di Aomidori (`Rules.md` di quel repo, § '💻 Il Mac di Rocco').
 - ⚠️⚠️ **I file di prova vivono in `~/Developer/_TestFiles/Difform/`**, mai fra i file di Rocco
   (Download, Documenti, Scrivania), nemmeno in sola lettura (sua regola del 2026-11-30). Una prova
@@ -75,6 +82,11 @@ Il Mac è il computer personale di Rocco, e le istanze di prova compaiono sul su
 - **Si avviano in background**: `open -n -g build/Difform.app --env DIFFORM_DEBUG_KEYS=1`, e non si
   aprono avvisi modali (una volta li ha chiusi lui mentre lavorava). Chiudere l'ultima finestra
   chiude l'istanza.
+- ⚠️ **Prima si guarda se la copia di Rocco è aperta** (`pgrep -fl Difform.app/Contents/MacOS`):
+  il file di collegamento per gli agenti è uno solo, e l'istanza di prova lo sovrascrive, così il
+  connettore MCP di Rocco perde la sua copia; chiudendosi, una delle due cancella il file dell'altra
+  (2026-11-30). Se è aperta, la domanda dello schermo lo dice. Quel giorno Rocco ha chiuso la sua
+  copia per le prove, e alla fine l'ha voluta di nuovo aperta e collegata all'MCP.
 - **Con `DIFFORM_DEBUG_KEYS=1` il server locale** (porta e token in
   `~/Library/Application Support/Difform/agent-endpoint.json`) accetta i metodi `debug_snapshot`,
   `debug_settings`, `debug_key`, `debug_about`, `debug_file_menu`, `debug_replace`,

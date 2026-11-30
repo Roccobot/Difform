@@ -21,7 +21,7 @@ enum EditMode: String, CaseIterable {
         switch self {
         case .locked: return "lock.fill"
         case .limited: return "lock.open.fill"
-        case .free: return "pencil"
+        case .free: return "square.and.pencil"
         }
     }
 
