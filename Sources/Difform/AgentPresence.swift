@@ -74,7 +74,7 @@ final class AgentPresence: NSObject, ObservableObject, NSMenuDelegate {
         }
         if statusItem == nil {
             let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-            item.button?.image = NSImage(systemSymbolName: Self.symbol, accessibilityDescription: L("An agent is using Difform out of sight"))
+            item.button?.image = Self.menuBarImage
             item.button?.toolTip = L("An agent is using Difform out of sight")
             let menu = NSMenu()
             menu.delegate = self
@@ -105,6 +105,17 @@ final class AgentPresence: NSObject, ObservableObject, NSMenuDelegate {
         }
     }
 
-    /// The icon of the menu bar and of the windows' mark.
+    /// The icon of the windows' mark.
     static let symbol = "sparkles"
+
+    /// The menu bar icon: Difform's glyph as one solid shape (Resources/MenuBarIcon.pdf, drawn by
+    /// Tools/MakeMenuBarIcon.swift), a template image that macOS tints like the other icons there.
+    /// Without the bundle (swift run), the windows' mark stands in.
+    static var menuBarImage: NSImage? {
+        let image = Bundle.main.url(forResource: "MenuBarIcon", withExtension: "pdf").flatMap(NSImage.init(contentsOf:))
+            ?? NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        image?.isTemplate = true
+        image?.accessibilityDescription = L("An agent is using Difform out of sight")
+        return image
+    }
 }

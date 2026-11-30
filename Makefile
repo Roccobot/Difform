@@ -44,7 +44,7 @@ app: icon
 	cp "$(BIN)/difform-cli" "$(CONTENTS)/Helpers/difform"
 	cp "$(BIN)/difform-mcp" "$(CONTENTS)/Helpers/difform-mcp"
 	cp Resources/Info.plist "$(CONTENTS)/Info.plist"
-	cp -R Resources/en.lproj Resources/it.lproj Resources/Samples "$(CONTENTS)/Resources/"
+	cp -R Resources/en.lproj Resources/it.lproj Resources/Samples Resources/MenuBarIcon.pdf "$(CONTENTS)/Resources/"
 	cp build/AppIcon.icns "$(CONTENTS)/Resources/AppIcon.icns"
 	# The icon of the information panel: the standard light look, as Icon Composer draws it.
 	cp build/icon-1024.png "$(CONTENTS)/Resources/AboutIcon.png"
@@ -128,9 +128,9 @@ APPSTORE_APP := build/AppStore/Difform.app
 appstore: app
 	DIFFORM_APPSTORE=1 swift build -c $(CONFIG) --arch arm64 --scratch-path .build-appstore -Xswiftc -DAPPSTORE --product Difform
 	mkdir -p build/AppStore
-	# Everything but the helpers (the command line tool and the agent connector) and Sparkle, which
-	# the Store does not allow: it updates the app itself.
-	rsync -a --delete --delete-excluded --exclude Contents/Helpers --exclude Contents/Frameworks "$(APP)/" "$(APPSTORE_APP)/"
+	# Everything but the helpers (the command line tool and the agent connector), the agent's menu
+	# bar icon, and Sparkle, which the Store does not allow: it updates the app itself.
+	rsync -a --delete --delete-excluded --exclude Contents/Helpers --exclude Contents/Frameworks --exclude Contents/Resources/MenuBarIcon.pdf "$(APP)/" "$(APPSTORE_APP)/"
 	cp "$$(DIFFORM_APPSTORE=1 swift build -c $(CONFIG) --arch arm64 --scratch-path .build-appstore --show-bin-path)/Difform" "$(APPSTORE_APP)/Contents/MacOS/Difform"
 	if otool -L "$(APPSTORE_APP)/Contents/MacOS/Difform" | grep -q Sparkle; then echo "The App Store edition links Sparkle." >&2; exit 1; fi
 	-/usr/libexec/PlistBuddy -c "Delete :SUFeedURL" "$(APPSTORE_APP)/Contents/Info.plist"
