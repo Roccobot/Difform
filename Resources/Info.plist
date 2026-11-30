@@ -142,6 +142,8 @@
 			</dict>
 		</dict>
 	</array>
+	<key>SUPublicEDKey</key>
+	<string>yDOn+7T+ClkSy2TvUxuchnnPPUOR9Et6AGc6ilgdsPQ=</string>
 	<key>SUFeedURL</key>
 	<string>https://roccobot.github.io/Difform/appcast.xml</string>
 </dict>

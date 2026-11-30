@@ -713,6 +713,9 @@ struct LoadedSideView: View {
                             language: prefs.syntaxColors ? SyntaxLanguage.forFile(document.title) : nil,
                             caretAtEnd: false, takesFocus: false, editable: false,
                             onCommit: {}, onCancel: {})
+                // The text starts under its name in the path bar (16 points in, with the editor's own 4).
+                .padding(.leading, PathBarView.inset - 4)
+                .padding(.top, 4)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .failed(let error):
             LoadFailureView(message: ComparisonModel.message(for: error), retry: retry)

@@ -439,6 +439,6 @@
 "`Selection`: the first two as the Finder hands them over. `Name`: the first two in alphabetical order. `Date`: the two modified most recently. Either way the A / B choice then places them." = "`Selezione`: i primi due nell'ordine in cui li passa il Finder. `Nome`: i primi due in ordine alfabetico. `Data`: i due modificati più di recente. In ogni caso, poi li dispone il criterio A / B.";
 "The file %@ is no longer available." = "Il file %@ non è più disponibile.";
 "The folder %@ is no longer available." = "La cartella %@ non è più disponibile.";
-"The file %@ can't be read." = "Il file %@ non si può leggere.";
-"Difform doesn't recognize the text encoding of %@." = "Difform non riconosce la codifica del testo di %@.";
+"%@ seems to be unreadable.\nCheck that you have access to the file and to the folder that contains it." = "%@ sembra illeggibile.\nVerifica di avere accesso al file e alla cartella che lo contiene.";
+"The text encoding of %@ couldn't be detected." = "Non è stato possibile rilevare la codifica del testo di %@.";
 "Check for updates…" = "Controlla aggiornamenti…";

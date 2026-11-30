@@ -342,8 +342,8 @@ final class ComparisonModel: ObservableObject, Identifiable {
         switch error {
         case .missing(let name): return LF("The file %@ is no longer available.", name)
         case .binary: return L("Difform compares only text files and folders: load another file.")
-        case .unknownEncoding(let name): return LF("Difform doesn't recognize the text encoding of %@.", name)
-        case .unreadable(let name, _): return LF("The file %@ can't be read.", name)
+        case .unknownEncoding(let name): return LF("The text encoding of %@ couldn't be detected.", name)
+        case .unreadable(let name, _): return LF("%@ seems to be unreadable.\nCheck that you have access to the file and to the folder that contains it.", name)
         }
     }
 

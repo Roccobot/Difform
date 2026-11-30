@@ -19,23 +19,20 @@ dell'Apple ID:
 xcrun notarytool store-credentials difform-notary --apple-id "TUO_APPLE_ID" --team-id J6SM3AC6V9
 ```
 
-## Una volta sola: la chiave degli aggiornamenti
+## La chiave degli aggiornamenti
 
 La versione completa si aggiorna da sé con Sparkle, che installa un aggiornamento solo se lo zip
-porta la firma della chiave di Difform. La chiave privata vive nel portachiavi del Mac (account
-`difform`) e nella tua copia di riserva, mai nel repo; quella pubblica va in `Resources/Info.plist`,
-alla voce `SUPublicEDKey`. Senza quella voce l'app non cerca aggiornamenti.
-
-1. Dopo un `make`, nel Terminale, dalla cartella del clone (crea la chiave e stampa quella
-   pubblica):
+porta la firma della chiave di Difform. La chiave c'è dal 30 novembre 2026: la privata vive nel
+portachiavi del Mac (account `difform`) e nella tua copia di riserva, `difform-sparkle-key.zip`,
+mai nel repo; la pubblica è in `Resources/Info.plist`, alla voce `SUPublicEDKey`. Se la privata
+sparisce dal portachiavi (un Mac nuovo), si rimette dalla copia di riserva, dalla cartella del
+clone dopo un `make`:
 
 ```
-.build/artifacts/sparkle/Sparkle/bin/generate_keys --account difform
+.build/artifacts/sparkle/Sparkle/bin/generate_keys --account difform -f difform-sparkle-private.key
 ```
 
-2. La chiave pubblica stampata va in `Resources/Info.plist` come `SUPublicEDKey`.
-3. La copia di riserva della privata: `generate_keys --account difform -x difform-sparkle.key`
-   scrive il file, che va in uno ZIP protetto nel tuo archivio e poi si cancella dal Mac.
+Senza la chiave, `make release` si ferma alla firma dello zip.
 
 ## A ogni versione
 
