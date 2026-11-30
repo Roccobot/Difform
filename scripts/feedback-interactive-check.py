@@ -3236,8 +3236,12 @@ def check_cumulative_round(migration, legacy, data):
     # go-ahead of 2026-10-15): a draft saved on a page in the middle of the series is
     # the same round, and keeps Altro too. Until 6.22 the page kept it only for a
     # draft of the round named, and emptied Altro of a draft saved on the 6.21 page.
+    # Difform's versions are SemVer (1.0, 1.3.0): they compare part by part, as the page does.
+    def key(text):
+        parts = [int(part) for part in text.split('.')]
+        return tuple(parts + [0] * (3 - len(parts)))
     middle = sorted({item['version'] for item in data['items']
-                     if float(data['continues']) < float(item['version']) < float(data['version'])})
+                     if key(data['continues']) < key(item['version']) < key(data['version'])}, key=key)
     if middle:
         reopen_with(migration, dict(legacy, version=middle[-1], installed=middle[-1],
                                     notes='Altro salvato sulla pagina di mezzo'))
