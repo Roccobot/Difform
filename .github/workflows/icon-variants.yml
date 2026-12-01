@@ -1,0 +1,41 @@
+# One-off: Icon Composer renders every look of the app icon, as references for the SVG copies
+# (Rocco's choice Varianti-01, 2026-12-01). It runs on a push to its own branch and commits the
+# PNGs there; nothing of it reaches main.
+name: Varianti dell'icona
+on:
+  push:
+    branches: [claude/icon-variants]
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Rende le varianti con Icon Composer
+        run: |
+          set -uo pipefail
+          ictool=""
+          for app in /Applications/Xcode*.app; do
+            c="$app/Contents/Applications/Icon Composer.app/Contents/Executables/ictool"
+            if [ -x "$c" ]; then ictool="$c"; echo "Icon Composer: $app"; fi
+          done
+          if [ -z "$ictool" ]; then echo "::error title=Icon Composer non trovato::"; exit 1; fi
+          mkdir -p refs
+          "$ictool" --help > refs/ictool-help.txt 2>&1 || true
+          for look in Default Dark TintedLight TintedDark ClearLight ClearDark Light Tinted Clear Mono; do
+            if "$ictool" Assets/Icon/Difform.icon --export-image --output-file "refs/icon-$look.png" \
+              --platform macOS --rendition "$look" --width 1024 --height 1024 --scale 1 >> refs/log.txt 2>&1; then
+              echo "ok $look" | tee -a refs/log.txt
+            else
+              echo "no $look" | tee -a refs/log.txt
+            fi
+          done
+      - name: Committa le rese sul branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add refs
+          git commit -m "Icon: Icon Composer renders of every look (references)" -m "Agent: Claude Code"
+          git push origin HEAD:claude/icon-variants
