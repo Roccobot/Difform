@@ -1,0 +1,27 @@
+# One-off: the text and the package symbol of the document icons as PDF vectors, for the SVG
+# copies (Rocco's request, 2026-12-01). Runs on a push to its own branch; nothing reaches main.
+name: Vettori delle icone dei documenti
+on:
+  push:
+    branches: [claude/doc-icons-pdf]
+permissions:
+  contents: write
+jobs:
+  draw:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Disegna testo e simbolo in PDF
+        run: |
+          mkdir -p refs
+          sw_vers > refs/log.txt
+          swift .github/onetime/DocIconVectors.swift | tee -a refs/log.txt
+          swift Tools/MakeDocIcons.swift refs/png >> refs/log.txt
+      - name: Committa sul branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add refs
+          git commit -m "Document icons: text and symbol as PDF vectors (references)" -m "Agent: Claude Code"
+          git push origin HEAD:claude/doc-icons-pdf
