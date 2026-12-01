@@ -1,0 +1,7 @@
+ProductName:		macOS
+ProductVersion:		26.7.2
+BuildVersion:		25G332
+DRE .AppleSystemUIFontBold (212.61328125, 127.0)
+DIFFORM .AppleSystemUIFontBold (410.9296875, 108.0)
+box (312.0, 311.0)
+Wrote dre.png and difform.png in /Users/runner/work/Difform/Difform/refs/png
