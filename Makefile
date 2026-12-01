@@ -8,6 +8,7 @@
 #   make icon-files  write the app icon as PNG in Assets/Icon, and the About intro layers in Assets/Icon/intro (from Assets/Icon/Difform.icon)
 #   make glyph    draw the icon's glyph again (Tools/MakeGlyph.swift)
 #   make doc-icons  draw the .dre and .difform document icons again (Tools/MakeDocIcons.swift)
+#   make icon-svg  write the vector copies of the icon's six looks again (Tools/MakeIconSVG.swift)
 #   make clean
 
 APP      := build/Difform.app
@@ -32,7 +33,7 @@ CONTENTS := $(APP)/Contents
 CONFIG   ?= release
 BIN      = $(shell swift build -c $(CONFIG) --arch arm64 --show-bin-path)
 
-.PHONY: all app appstore appstore-pkg release test install clean icon icon-files glyph doc-icons
+.PHONY: all app appstore appstore-pkg release test install clean icon icon-files glyph doc-icons icon-svg
 
 all: app
 
@@ -134,6 +135,22 @@ icon-files: Assets/Icon/Difform.icon/icon.json Assets/Icon/Difform.icon/Assets/g
 # The document icons of .dre and .difform (Assets/Icon/Documents), drawn with Core Graphics.
 doc-icons:
 	swift Tools/MakeDocIcons.swift Assets/Icon/Documents
+
+# The vector copies of the icon's six looks (Assets/Icon/Difform-icon-<look>.svg), rewritten from
+# Icon Composer's renders by Tools/MakeIconSVG.swift. The number after each look is its glyph
+# shadow's opacity, the one whose drawing comes closest to the render (measured on 2026-12-01).
+ICON_LOOKS := light:Default:0.3:light dark:Dark:0.3:dark clear-light:ClearLight:0:clear,_light \
+	clear-dark:ClearDark:0.2:clear,_dark tinted-light:TintedLight:0:tinted,_light tinted-dark:TintedDark:0.1:tinted,_dark
+icon-svg:
+	mkdir -p build/icon-svg
+	swiftc -O Tools/MakeIconSVG.swift -o build/icon-svg/make-icon-svg
+	for entry in $(ICON_LOOKS); do \
+		set -- $$(echo $$entry | tr ':' ' '); \
+		"$(ICTOOL)" Assets/Icon/Difform.icon --export-image --output-file build/icon-svg/$$1.png \
+			--platform macOS --rendition $$2 --width 1024 --height 1024 --scale 1 >/dev/null || exit 1; \
+		build/icon-svg/make-icon-svg build/icon-svg/$$1.png Assets/Icon/Difform-icon-$$1.svg \
+			Assets/Icon/Difform-icon-$$1.svg "Difform icon, $$(echo $$4 | tr '_' ' ')" $$3 || exit 1; \
+	done
 
 # The icon's glyph, drawn with Core Graphics from the shapes and interlace of the
 # owner's Assets/Icon/Difform-glyph-interlaced.svg (an SVG renderer clipped the shadows).
