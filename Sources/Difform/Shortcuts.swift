@@ -98,7 +98,7 @@ enum CommandID: String, CaseIterable, Identifiable {
     case sideBySide, unified, ignoreWhitespace, lineByLine, wrapLines, lineNumbers, collapseUnchanged, showInvisibles
     case minimapRight, minimapLeft, minimapHidden, biggerText, smallerText, wrapAround
     case cycleTheme, switchLanguage
-    case toggleLock, copyToLeft, copyToRight, keepBothAThenB, keepBothBThenA, editLeft, editRight, editSelected, editWholeFiles, sortLines, save, saveLeft, saveRight, saveComparison, exportPackage, revert
+    case toggleLock, copyToLeft, copyToRight, keepBothAThenB, keepBothBThenA, editLeft, editRight, editSelected, editWholeFiles, sortLines, save, saveLeft, saveRight, saveComparison, saveComparisonAs, exportPackage, revert
 
     var id: String { rawValue }
 
@@ -145,6 +145,7 @@ enum CommandID: String, CaseIterable, Identifiable {
         case .saveLeft: return L("Save A")
         case .saveRight: return L("Save B")
         case .saveComparison: return L("Save comparison…")
+        case .saveComparisonAs: return L("Save comparison as…")
         case .exportPackage: return L("Export files…")
         case .revert: return L("Revert to saved")
         }
@@ -194,6 +195,7 @@ enum CommandID: String, CaseIterable, Identifiable {
         case .saveLeft: return #selector(ComparisonWindowController.saveLeft(_:))
         case .saveRight: return #selector(ComparisonWindowController.saveRight(_:))
         case .saveComparison: return #selector(ComparisonWindowController.saveComparison(_:))
+        case .saveComparisonAs: return #selector(ComparisonWindowController.saveComparisonAs(_:))
         case .exportPackage: return #selector(ComparisonWindowController.exportPackage(_:))
         case .revert: return #selector(ComparisonWindowController.revertDocumentToSaved(_:))
         }
@@ -219,7 +221,8 @@ enum CommandID: String, CaseIterable, Identifiable {
         case .unified: return Shortcut("2", .command)
         case .biggerText: return Shortcut("+", .command)
         case .smallerText: return Shortcut("-", .command)
-        case .cycleTheme: return Shortcut("t", .command)
+        // ⌘T opens a new comparison, like ⌘N (Bivio-18), so the theme takes ⇧⌘T.
+        case .cycleTheme: return Shortcut("t", [.command, .shift])
         // ⌘L already goes to a line, so the language takes ⇧⌘L.
         case .switchLanguage: return Shortcut("l", [.command, .shift])
         case .copyToLeft: return Shortcut(leftArrow, .command)
@@ -229,6 +232,7 @@ enum CommandID: String, CaseIterable, Identifiable {
         case .saveLeft: return Shortcut("1", [.command, .option])
         case .saveRight: return Shortcut("2", [.command, .option])
         case .saveComparison: return Shortcut("s", [.command, .shift])
+        case .saveComparisonAs: return Shortcut("s", [.command, .shift, .option])
         case .exportPackage: return Shortcut("e", .command)
         case .sortLines: return Shortcut("\r", [.command, .control])
         case .editSelected: return Shortcut("\r", [.command, .shift])
@@ -242,6 +246,8 @@ enum CommandID: String, CaseIterable, Identifiable {
         switch self {
         // On keyboards where \ needs several keys (Italian, for one), ⌃⇥ swaps too.
         case .swapSides: return Shortcut("\t", .control)
+        // ⌘T, the new tab of every Mac app: a new panel with the panels on, else a new window.
+        case .newComparison: return Shortcut("t", .command)
         default: return nil
         }
     }

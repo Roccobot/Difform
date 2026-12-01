@@ -193,13 +193,16 @@ struct TextDiffView: View {
         }
         Button(L("Edit A")) { model.beginEditing(side: .left, rowIndex: rowIndex) }
         Button(L("Edit B")) { model.beginEditing(side: .right, rowIndex: rowIndex) }
-        Divider()
         // The words selected in this row: a new note about them, or, when the row already has
         // one, only more words for that note, its text untouched (the owner's rule, Bivio-05).
-        if model.noteAbove[rowIndex] != nil {
-            Button(L("Add to note")) { addSelection(rowIndex: rowIndex) }
-        } else {
-            Button(L("Highlight in a new note")) { addSelection(rowIndex: rowIndex) }
+        // Not while a difference is edited semi-manually: the highlights are off (Bivio-22).
+        if model.editing == nil && model.fullDraft == nil {
+            Divider()
+            if model.noteAbove[rowIndex] != nil {
+                Button(L("Add to note")) { addSelection(rowIndex: rowIndex) }
+            } else {
+                Button(L("Highlight in a new note")) { addSelection(rowIndex: rowIndex) }
+            }
         }
     }
 

@@ -495,3 +495,8 @@
 
 "Add a note on A" = "Aggiungi una nota su A";
 "Add a note on B" = "Aggiungi una nota su B";
+"Save comparison as…" = "Salva il confronto con nome…";
+"Do you want to close the files?" = "Vuoi chiudere i file?";
+"The notes won't be saved. Save the comparison as a reference or a package to keep them." = "Le note non saranno salvate. Salva il confronto come riferimento o pacchetto per mantenerle.";
+"Do you want to save the notes in %@?" = "Vuoi salvare le note in %@?";
+"If you don't save them, the notes added or changed will be lost." = "Se non le salvi, le note aggiunte o modificate andranno perse.";

@@ -162,8 +162,11 @@ struct IconIntroFrame: View {
                 context.stroke(path, with: .color(Theme.accent.opacity(0.16 * track)), style: style)
             }
         }
-        let shapes = context.resolve(Image(nsImage: layers.shapes))
-        let shadows = layers.shadows.map { context.resolve(Image(nsImage: $0)) }
+        // High-quality resampling: the layers are 1024 px and the About panel draws them at 112
+        // points, and with the default one the edges of the strokes came out stepped (the owner's
+        // 1.6.1 round, Bivio-17).
+        let shapes = context.resolve(Image(nsImage: layers.shapes).interpolation(.high).antialiased(true))
+        let shadows = layers.shadows.map { context.resolve(Image(nsImage: $0).interpolation(.high).antialiased(true)) }
         if !dark, base < 1 {
             // A petrol line around the strokes, never under them (the glyph lets a little through),
             // gone as the base comes in.

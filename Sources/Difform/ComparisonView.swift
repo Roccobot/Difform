@@ -122,7 +122,7 @@ struct ComparisonView: View {
         // change stays on screen.
         .overlay { ToastOverlay() }
         // The explanation of the first note, under the toolbar (Bivio-05).
-        .overlay(alignment: .topTrailing) { NotesIntroCard() }
+        .overlay(alignment: .topLeading) { NotesIntroCard(anchorX: model.saveButtonMidX) }
         .frame(minWidth: 640, minHeight: 360)
     }
 

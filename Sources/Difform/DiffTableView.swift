@@ -79,16 +79,27 @@ struct DiffTableView: NSViewRepresentable {
         if scroll.hasVerticalScroller != showsScroller { scroll.hasVerticalScroller = showsScroller }
         let c = context.coordinator
         let old = c.parent
+        // The row at the top of the view, taken from the list as it was before this update.
+        let anchor = c.topAnchor()
         c.parent = self
         if old?.itemsToken != itemsToken || old?.items.count != items.count {
             c.measured.removeAll()
             c.table?.reloadData()
+            // The row at the top stays where it was, and the rows that will show are measured now,
+            // before they are drawn: measured as they showed, they were drawn once at their
+            // estimated heights and then corrected, and the text jumped (a flash on adding or
+            // editing a note, on line-by-line comparison and on the editing mode: the owner's 1.6.1
+            // and 1.6.2 rounds, Bivio-16).
+            c.pendingAnchor = anchor
+            c.settleVisibleRows()
             c.report()
         } else if old?.renderToken != renderToken {
             if old?.renderToken.split(separator: "|").dropFirst(4) != renderToken.split(separator: "|").dropFirst(4) {
                 // A layout option changed (font, wrapping...): every height must be measured again.
                 c.measured.removeAll()
                 c.table?.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<items.count))
+                c.pendingAnchor = anchor
+                c.settleVisibleRows()
             }
             c.reloadVisible()
         }
@@ -106,6 +117,8 @@ struct DiffTableView: NSViewRepresentable {
         var measured: [Int: CGFloat] = [:]
         private let sizer = NSHostingController(rootView: AnyView(EmptyView()))
         private var pendingRows = IndexSet()
+        /// For tests: rows on screen whose height was corrected after they were drawn.
+        static var lateVisibleFixes = 0
 
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
             guard let parent, row < parent.items.count else { return 1 }
@@ -113,31 +126,66 @@ struct DiffTableView: NSViewRepresentable {
             return max(1, parent.estimate(row))
         }
 
-        /// Measures a row at the table's width; a row whose height changes is updated.
-        private func measure(row: Int) {
-            guard let parent, let table, row < parent.items.count else { return }
+        /// Measures a row at the table's width and keeps its height; true when it differs from
+        /// the height the table had for it.
+        @discardableResult
+        private func measureHeight(row: Int) -> Bool {
+            guard let parent, let table, row < parent.items.count else { return false }
             let item = parent.items[row]
             // The visible width, the one frameChanged tracks: the table's own frame follows it
             // only at its next layout, and a row measured at the old, narrower width kept a
             // two-line height after it had become one line.
             let width = scroll?.contentView.bounds.width ?? table.bounds.width
-            guard width > 150 else { return }
+            guard width > 150 else { return false }
             sizer.rootView = parent.makeRow(item)
             let size = sizer.sizeThatFits(in: NSSize(width: width, height: 100_000))
             let h = max(1, ceil(size.height))
             let old = measured[item.id] ?? parent.estimate(row)
             measured[item.id] = h
-            if abs(old - h) > 0.5 {
+            return abs(old - h) > 0.5
+        }
+
+        /// Measures the rows that the view shows, with the anchored row at the top, and gives the
+        /// table their heights before anything is drawn. A height that changes moves the rows
+        /// below it, so the rows shown are looked at again, a few times at most.
+        func settleVisibleRows() {
+            guard let table, let scroll, let parent, !parent.items.isEmpty else { return }
+            applyAnchor()
+            for _ in 0..<4 {
+                let shown = table.rows(in: scroll.contentView.bounds)
+                guard shown.length > 0 else { break }
+                var changed = IndexSet()
+                for row in shown.location..<min(parent.items.count, shown.location + shown.length)
+                where measured[parent.items[row].id] == nil {
+                    if measureHeight(row: row) { changed.insert(row) }
+                }
+                guard !changed.isEmpty else { break }
+                NSAnimationContext.beginGrouping()
+                NSAnimationContext.current.duration = 0
+                table.noteHeightOfRows(withIndexesChanged: changed)
+                NSAnimationContext.endGrouping()
+                applyAnchor()
+            }
+            restoreAnchor()
+        }
+
+        /// Measures a row as it shows; a height that changes is given to the table a moment later.
+        private func measure(row: Int) {
+            if measureHeight(row: row) {
                 pendingRows.insert(row)
                 if pendingRows.count == 1 {
                     DispatchQueue.main.async { [weak self] in
                         guard let self, let table = self.table else { return }
                         let rows = self.pendingRows
                         self.pendingRows = IndexSet()
+                        // Rows on screen corrected after they were drawn: each one is a visible jump.
+                        let shown = table.rows(in: table.visibleRect)
+                        Self.lateVisibleFixes += rows.filter { $0 >= shown.location && $0 < shown.location + shown.length }.count
                         NSAnimationContext.beginGrouping()
                         NSAnimationContext.current.duration = 0
                         table.noteHeightOfRows(withIndexesChanged: rows)
                         NSAnimationContext.endGrouping()
+                        self.restoreAnchor()
                         self.report()
                     }
                 }
@@ -188,7 +236,42 @@ struct DiffTableView: NSViewRepresentable {
             }
         }
 
+        /// The row at the top of the view and how far above the view's top it begins, kept across
+        /// a reload of the list until its rows are measured again.
+        var pendingAnchor: (id: Int, offset: CGFloat)?
+
+        func topAnchor() -> (id: Int, offset: CGFloat)? {
+            guard let table, let scroll, let parent, table.numberOfRows > 0 else { return nil }
+            let top = scroll.contentView.bounds.minY
+            guard top > 0 else { return nil }
+            let row = table.row(at: NSPoint(x: 1, y: top + 0.5))
+            guard row >= 0, row < parent.items.count else { return nil }
+            return (parent.items[row].id, top - table.rect(ofRow: row).minY)
+        }
+
+        /// Puts the anchored row back at the top; the anchor lasts until the end of this turn of
+        /// the run loop and the next one, when the rows shown so far have been measured.
+        func restoreAnchor() {
+            guard let id = pendingAnchor?.id else { return }
+            applyAnchor()
+            DispatchQueue.main.async { [weak self] in
+                DispatchQueue.main.async { if self?.pendingAnchor?.id == id { self?.pendingAnchor = nil } }
+            }
+        }
+
+        /// Scrolls so the anchored row is at the top again, as far above it as it was.
+        private func applyAnchor() {
+            guard let anchor = pendingAnchor, let table, let scroll, let parent,
+                  let row = parent.items.firstIndex(where: { $0.id == anchor.id }) else { return }
+            table.tile()
+            let y = table.rect(ofRow: row).minY + anchor.offset
+            let maxY = max(0, table.bounds.height - scroll.contentView.bounds.height)
+            scroll.contentView.setBoundsOrigin(NSPoint(x: 0, y: min(maxY, max(0, y))))
+            scroll.reflectScrolledClipView(scroll.contentView)
+        }
+
         func scrollTo(id: Int, anchor: UnitPoint) {
+            pendingAnchor = nil
             guard let table, let scroll, let parent, let row = parent.items.firstIndex(where: { $0.id == id }) else { return }
             measure(row: row)
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: row))

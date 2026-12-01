@@ -9,8 +9,10 @@ struct AppButtonStyle: ButtonStyle {
     var compact = false
     /// Chosen with the keyboard (Tab on the tour's card): a ring in the accent says so.
     var focused = false
+    /// As large as a large prominent button beside it (Cancel next to Close).
+    var large = false
     func makeBody(configuration: Configuration) -> some View {
-        AppButton(configuration: configuration, compact: compact, focused: focused)
+        AppButton(configuration: configuration, compact: compact, focused: focused, large: large)
     }
 }
 
@@ -18,6 +20,7 @@ private struct AppButton: View {
     let configuration: ButtonStyle.Configuration
     var compact = false
     var focused = false
+    var large = false
     @State private var hovering = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var enabled
@@ -29,10 +32,11 @@ private struct AppButton: View {
 
     var body: some View {
         configuration.label
-            .font(.system(size: compact ? 12 : 13, weight: .medium))
+            .font(.system(size: compact ? 12 : large ? 15 : 13, weight: .medium))
             .foregroundStyle(enabled ? Theme.text : Theme.secondaryText)
-            .padding(.horizontal, compact ? 10 : 12)
-            .padding(.vertical, compact ? 2 : 5)
+            .frame(minWidth: large ? 200 : nil)
+            .padding(.horizontal, compact ? 10 : large ? 20 : 12)
+            .padding(.vertical, compact ? 2 : large ? 9 : 5)
             .background {
                 ZStack {
                     RoundedRectangle(cornerRadius: 8, style: .continuous).fill(fill)
@@ -115,8 +119,10 @@ extension View {
 struct ProminentButtonStyle: ButtonStyle {
     let tint: Color
     var compact = false
+    /// The one answer a sheet is about, wide and taller (Close in the closing question).
+    var large = false
     func makeBody(configuration: Configuration) -> some View {
-        ProminentButton(configuration: configuration, tint: tint, compact: compact)
+        ProminentButton(configuration: configuration, tint: tint, compact: compact, large: large)
     }
 }
 
@@ -124,6 +130,7 @@ private struct ProminentButton: View {
     let configuration: ButtonStyle.Configuration
     let tint: Color
     var compact = false
+    var large = false
     @State private var hovering = false
     @Environment(\.isEnabled) private var enabled
 
@@ -144,10 +151,11 @@ private struct ProminentButton: View {
 
     var body: some View {
         configuration.label
-            .font(.system(size: compact ? 12 : 13, weight: .semibold))
+            .font(.system(size: compact ? 12 : large ? 15 : 13, weight: .semibold))
             .foregroundStyle(label)
-            .padding(.horizontal, compact ? 10 : 12)
-            .padding(.vertical, compact ? 2 : 5)
+            .frame(minWidth: large ? 200 : nil)
+            .padding(.horizontal, compact ? 10 : large ? 20 : 12)
+            .padding(.vertical, compact ? 2 : large ? 9 : 5)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint))
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(Color.black.opacity(configuration.isPressed ? 0.18 : (hovering ? 0.09 : 0))))

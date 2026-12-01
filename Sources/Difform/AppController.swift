@@ -176,6 +176,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
                 let c = openComparison(left: .file(contents.left), right: .file(contents.right), label: url.deletingPathExtension().lastPathComponent,
                                        activate: activate, tabbedWith: host, visible: visible, byAgent: byAgent, into: target)
                 c.model.notes = PackageComparison.notes(url).map(AgentNote.init)
+                c.model.markNotesSaved()
                 return c
             }
             var sides = try ReferenceComparison.read(url)
@@ -207,6 +208,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             let c = openComparison(left: .file(a), right: .file(b), label: url.deletingPathExtension().lastPathComponent,
                                    activate: activate, tabbedWith: host, visible: visible, byAgent: byAgent, into: target)
             c.model.notes = ReferenceComparison.notes(url).map(AgentNote.init)
+            c.model.savedReference = url
+            c.model.markNotesSaved()
             return c
         } catch {
             if interactive {
@@ -358,11 +361,18 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         suggestPanelsIfNeeded(controller.window)
     }
 
+    /// ⌘N and ⌘T: a new comparison, in a new panel of the window in front when the panels are on
+    /// (Bivio-18), else in a new window.
     @objc func newComparison(_ sender: Any?) {
         let model = ComparisonModel()
         let controller = ComparisonWindowController(model: model)
         controllers.append(controller)
-        if let window = controller.window { place(window) }
+        if Prefs.shared.preferTabs, let host = NSApp.keyWindow, let window = controller.window,
+           host.windowController is ComparisonWindowController, host.tabbingIdentifier == window.tabbingIdentifier {
+            host.addTabbedWindow(window, ordered: .above)
+        } else if let window = controller.window {
+            place(window)
+        }
         controller.showWindow(nil)
         NSApp.activate()
         suggestPanelsIfNeeded(controller.window)
@@ -503,7 +513,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     @objc func smallerText(_ sender: Any?) { Prefs.shared.smallerText() }
     @objc func toggleWrapAround(_ sender: Any?) { Prefs.shared.wrapAround.toggle() }
 
-    /// ⌘T: light, dark, then the system's, with a short confirmation in the window.
+    /// ⇧⌘T: light, dark, then the system's, with a short confirmation in the window.
     @objc func cycleTheme(_ sender: Any?) {
         // Two states. A fixed theme switches to the other one. Following macOS switches to the
         // theme opposite to the one macOS shows, and the next press goes back to following it

@@ -96,10 +96,24 @@ final class ComparisonModel: ObservableObject, Identifiable {
     @Published private(set) var state: ComparisonState = .empty
     @Published var currentChange: Int?
     @Published var notes: [AgentNote] = []
+    /// The reference (.dre) this comparison was opened from or last saved to; a package is known
+    /// from its files (`package`). Save comparison updates it (Bivio-21).
+    var savedReference: URL?
+    /// Where the Save comparison button is, across the window's content from its left edge: the
+    /// first note's explanation sits under it (Bivio-19). Nil while it isn't known.
+    @Published var saveButtonMidX: CGFloat?
+    /// The notes as they are in the saved comparison, to tell whether closing would lose any
+    /// (Bivio-20, the owner's choice Avviso-01).
+    var savedNotes: [SavedNote] = []
+    var notesUnsaved: Bool { notes.map(\.saved) != savedNotes }
+    func markNotesSaved() { savedNotes = notes.map(\.saved) }
     /// The note right above each row that has one, by row index: the row is drawn inside its frame.
     @Published private(set) var noteAbove: [Int: AgentNote] = [:]
     /// The note whose text is being written (a new one, or one double-clicked).
     @Published var editingNoteID: String?
+    /// A note is being written now: its id is set and the note is still there (notes can be
+    /// cleared while one is written).
+    var writingNote: Bool { editingNoteID.map { id in notes.contains { $0.id == id } } ?? false }
     /// The agent's latest status in the bottom bar. It goes away on its own after a while, and
     /// when the person saves, so an old "save now" never lingers.
     @Published var agentActivity: AgentActivity? {

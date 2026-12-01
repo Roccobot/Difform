@@ -180,6 +180,10 @@ final class NotesIntro: ObservableObject {
 
 struct NotesIntroCard: View {
     @ObservedObject var intro = NotesIntro.shared
+    /// The Save comparison button's middle, across the window: the card goes under it, a little to
+    /// its left (Bivio-19); at the right edge while it isn't known.
+    var anchorX: CGFloat? = nil
+    static let width: CGFloat = 360
 
     var body: some View {
         if intro.visible {
@@ -194,10 +198,26 @@ struct NotesIntroCard: View {
                 }
             }
             .padding(16)
-            .frame(width: 360)
+            .frame(width: Self.width)
             .background(RoundedRectangle(cornerRadius: 12).fill(Theme.surface).shadow(color: .black.opacity(0.18), radius: 14, y: 6))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.divider))
-            .padding(.top, 10).padding(.trailing, 16)
+            .padding(.top, 10)
+            .modifier(IntroPlacement(anchorX: anchorX))
+        }
+    }
+}
+
+/// The card's place across the window: its left edge 40 points left of the Save comparison
+/// button's middle, kept 16 points inside the window; at the right edge while the button isn't
+/// known.
+private struct IntroPlacement: ViewModifier {
+    let anchorX: CGFloat?
+
+    func body(content: Content) -> some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            let leading = anchorX.map { min(max(16, $0 - 40), width - NotesIntroCard.width - 16) } ?? (width - NotesIntroCard.width - 16)
+            content.offset(x: max(16, leading))
         }
     }
 }
@@ -221,7 +241,10 @@ final class SelectionNoteMenu: NSObject {
               menu.items.contains(where: { $0.action == #selector(NSText.copy(_:)) }),
               !menu.items.contains(where: { $0.action == #selector(addNote(_:)) }),
               let controller = NSApp.keyWindow?.windowController as? ComparisonWindowController,
-              controller.model.textComparison != nil, let row = controller.model.pointerRow
+              controller.model.textComparison != nil, let row = controller.model.pointerRow,
+              // While a difference is edited semi-manually the highlights are off, so a note
+              // about the words would make no sense there (Bivio-22).
+              controller.model.editing == nil, controller.model.fullDraft == nil
         else { return }
         // Only what a comparison's text needs (the owner's choice, 2026-12-01): searching the web
         // for the words and copying them; Look up, Translate, Share, Font, Summarize, Writing

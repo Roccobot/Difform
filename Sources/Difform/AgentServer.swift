@@ -659,10 +659,25 @@ enum AgentHandler {
             if mods.contains("shift") { flags.insert(.shift) }
             if mods.contains("opt") { flags.insert(.option) }
             let chars = params["characters"] as? String ?? ""
+            // sheet: true sends the key to the sheet on the window (an alert's buttons).
+            let receiver = params["sheet"] as? Bool == true ? c.window?.attachedSheet : c.window
             guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
-                                               windowNumber: c.window?.windowNumber ?? 0, context: nil, characters: chars,
+                                               windowNumber: receiver?.windowNumber ?? 0, context: nil, characters: chars,
                                                charactersIgnoringModifiers: chars, isARepeat: false, keyCode: UInt16(params["key_code"] as? Int ?? 0)) else {
                 throw AgentError("bad key")
+            }
+            // An app in the background has no key window, so the key goes straight to the
+            // sheet's button that has it as its key equivalent, as the keyboard would reach it.
+            if params["sheet"] as? Bool == true {
+                func button(in view: NSView) -> NSButton? {
+                    if let b = view as? NSButton, b.keyEquivalent == chars, b.keyEquivalentModifierMask.intersection(.deviceIndependentFlagsMask) == flags { return b }
+                    return view.subviews.lazy.compactMap(button(in:)).first
+                }
+                let target = receiver?.contentView.flatMap(button(in:))
+                target?.performClick(nil)
+                let pressed = target?.title ?? "none"
+                try await Task.sleep(for: .milliseconds(400))
+                return ["pressed": pressed]
             }
             NSApp.postEvent(event, atStart: false)
             try await Task.sleep(for: .milliseconds(400))
@@ -673,6 +688,12 @@ enum AgentHandler {
             let c = try target()
             c.model.agentChat.personSays(params["text"] as? String ?? "")
             return ["ok": true]
+
+        case "debug_state" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            // For tests only: what is being edited, a block or a note.
+            let c = try target()
+            return ["editing": c.model.editing.map { "\($0.side) row \($0.rowIndex)" } ?? "none",
+                    "editing_note": c.model.editingNoteID ?? "none", "unlocked": c.model.editingUnlocked]
 
         case "debug_lock" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             let c = try target()
@@ -742,7 +763,8 @@ enum AgentHandler {
             return ["ok": true]
 
         case "debug_windows" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
-            return ["toolbars": NSApp.windows.compactMap { $0.toolbar?.items.map(\.itemIdentifier.rawValue).joined(separator: ",") },
+            return ["late_visible_fixes": DiffTableView.Coordinator.lateVisibleFixes,
+                    "toolbars": NSApp.windows.compactMap { $0.toolbar?.items.map(\.itemIdentifier.rawValue).joined(separator: ",") },
                     "modal": NSApp.modalWindow.map { String(describing: type(of: $0)) } ?? "none",
                     "windows": NSApp.windows.map { "\(type(of: $0)) visible=\($0.isVisible) title=\($0.title)" }]
 

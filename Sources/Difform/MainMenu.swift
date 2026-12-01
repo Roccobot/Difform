@@ -115,6 +115,7 @@ enum MainMenu {
         add(.saveRight, to: m)
         m.addItem(.separator())
         add(.saveComparison, to: m)
+        add(.saveComparisonAs, to: m)
         add(.exportPackage, to: m)
         add(.revert, to: m)
         m.addItem(.separator())

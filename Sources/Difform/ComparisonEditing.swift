@@ -162,7 +162,7 @@ extension ComparisonModel {
     /// when A has no lines there, the caret at the start of its first line; ⌘↩ applies it and
     /// goes back to the mode it came from.
     func editSelectedDifferenceFromKeyboard() {
-        guard let t = textComparison, editing == nil, fullDraft == nil, t.changeCount > 0 else { return }
+        guard let t = textComparison, editing == nil, fullDraft == nil, !writingNote, t.changeCount > 0 else { return }
         if editMode != .limited {
             returnMode = editMode
             setEditMode(.limited)
@@ -283,7 +283,28 @@ extension ComparisonModel {
             try ReferenceComparison.write(left: a, right: b, notes: kept.map(\.saved), to: url)
             RecentPairs.shared.record(left: a, right: b, isFolder: false)
         }
+        savedReference = asPackage ? nil : url
+        markNotesSaved()
         ToastCenter.shared.show(LF("Comparison saved as %@", url.lastPathComponent), symbol: "square.and.arrow.down")
+    }
+
+    /// The saved comparison this window shows, a package or a reference, if any.
+    var savedComparison: URL? { package ?? savedReference }
+
+    /// Save comparison on a comparison that came from a .dre or a .difform (Bivio-21, the owner's
+    /// choice Salva-01): that file is updated, notes included, with no questions; a package also
+    /// takes the edits not saved yet, into its copies.
+    func updateSavedComparison() throws {
+        if let package {
+            if isDirty { _ = save(in: nil) }
+            try PackageComparison.writeNotes(notes.map(\.saved), to: package)
+            markNotesSaved()
+            ToastCenter.shared.show(LF("Comparison saved as %@", package.lastPathComponent), symbol: "square.and.arrow.down")
+        } else if let url = savedReference, let a = left?.url, let b = right?.url {
+            try ReferenceComparison.write(left: a, right: b, notes: notes.map(\.saved), to: url)
+            markNotesSaved()
+            ToastCenter.shared.show(LF("Comparison saved as %@", url.lastPathComponent), symbol: "square.and.arrow.down")
+        }
     }
 
     /// Copies a package's two files to a folder.

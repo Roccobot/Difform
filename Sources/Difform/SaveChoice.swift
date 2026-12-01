@@ -6,11 +6,21 @@ import SwiftUI
 @MainActor
 enum SaveChoice {
     /// Shows the sheet on `window`; `choose` gets true for a package, false for references.
-    static func present(on window: NSWindow, choose: @escaping (Bool) -> Void) {
+    /// With `closeAnyway`, the sheet asks about closing a comparison with unsaved notes
+    /// (Bivio-20): `title` and `subtitle` say so, and a red Close button closes without saving.
+    static func present(on window: NSWindow, title: String = L("Save the comparison"),
+                        subtitle: String = L("Two ways to keep it. Either one opens again with a double click."),
+                        closeAnyway: (() -> Void)? = nil, choose: @escaping (Bool) -> Void) {
         let sheet = NSWindow(contentRect: .zero, styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
         sheet.titlebarAppearsTransparent = true
         sheet.titleVisibility = .hidden
-        let host = NSHostingController(rootView: SaveChoiceView { [weak window, weak sheet] picked in
+        let host = NSHostingController(rootView: SaveChoiceView(title: title, subtitle: subtitle, closeAnyway: closeAnyway.map { anyway in
+            { [weak window, weak sheet] in
+                guard let window, let sheet else { return }
+                window.endSheet(sheet)
+                anyway()
+            }
+        }) { [weak window, weak sheet] picked in
             guard let window, let sheet else { return }
             window.endSheet(sheet)
             // The save panel opens once this sheet has gone.
@@ -23,18 +33,30 @@ enum SaveChoice {
 }
 
 struct SaveChoiceView: View {
+    var title = L("Save the comparison")
+    var subtitle = L("Two ways to keep it. Either one opens again with a double click.")
+    var closeAnyway: (() -> Void)? = nil
     let close: (Bool?) -> Void
     @Environment(\.colorScheme) private var colorScheme
 
     private var exportKey: String { ShortcutStore.shared.shortcut(for: .exportPackage)?.display ?? "⌘E" }
 
+    /// Large next to the large Close, the same size (the owner's 1.6.2 round).
+    private func cancelButton(large: Bool = false) -> some View {
+        Button(L("Cancel")) { close(nil) }
+            .buttonStyle(AppButtonStyle(large: large))
+            .keyboardShortcut(.cancelAction)
+    }
+
     var body: some View {
         let card = RoundedRectangle(cornerRadius: 18, style: .continuous)
         VStack(spacing: 18) {
             VStack(spacing: 6) {
-                Text(L("Save the comparison")).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
-                Text(L("Two ways to keep it. Either one opens again with a double click."))
+                Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
+                Text(subtitle)
                     .font(.system(size: 13)).foregroundStyle(Theme.secondaryText)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             ZStack {
                 HStack(spacing: 0) {
@@ -58,11 +80,20 @@ struct SaveChoiceView: View {
                 .overlay(card.strokeBorder(Theme.divider, lineWidth: 1))
                 .shadow(color: .black.opacity(colorScheme == .light ? 0.05 : 0), radius: 8, y: 2)
             }
-            HStack {
-                Spacer()
-                Button(L("Cancel")) { close(nil) }
-                    .buttonStyle(.app)
-                    .keyboardShortcut(.cancelAction)
+            // Closing with unsaved notes: Cancel and Close side by side in the middle, the same
+            // size, symmetric about the centre line (the owner's 1.6.2 round); saving alone:
+            // Cancel on the right.
+            if let closeAnyway {
+                HStack(spacing: 16) {
+                    cancelButton(large: true)
+                    Button(L("Close"), role: .destructive, action: closeAnyway)
+                        .buttonStyle(ProminentButtonStyle(tint: .red, large: true))
+                }
+            } else {
+                HStack {
+                    Spacer()
+                    cancelButton()
+                }
             }
         }
         .padding(.horizontal, 24)

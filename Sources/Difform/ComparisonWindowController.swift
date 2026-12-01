@@ -85,6 +85,39 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
 
     /// Unsaved edits: save them, leave them, or keep the window open.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        // Notes not saved in a .dre or a .difform (Bivio-20): save the comparison, or close and
+        // lose them. The text files are another matter, asked about afterwards.
+        if model.notesUnsaved && !notesCloseConfirmed && !AppController.shared.isTerminating {
+            guard sender.attachedSheet == nil else { return false }
+            // A comparison that has its file already: save the notes there, as the edits are.
+            if let saved = model.savedComparison {
+                let alert = NSAlert()
+                alert.messageText = LF("Do you want to save the notes in %@?", saved.lastPathComponent)
+                alert.informativeText = L("If you don't save them, the notes added or changed will be lost.")
+                alert.addButton(withTitle: L("Save"))
+                alert.addButton(withTitle: L("Cancel"))
+                alert.addButton(withTitle: L("Don't save"))
+                alert.beginSheetModal(for: sender) { [weak self, weak sender] response in
+                    guard let self, let sender else { return }
+                    switch response {
+                    case .alertFirstButtonReturn:
+                        do { try self.model.updateSavedComparison() } catch { NSAlert(error: error).beginSheetModal(for: sender); return }
+                    case .alertThirdButtonReturn: self.notesCloseConfirmed = true
+                    default: return
+                    }
+                    DispatchQueue.main.async { sender.performClose(nil) }
+                }
+                return false
+            }
+            SaveChoice.present(on: sender, title: L("Do you want to close the files?"),
+                               subtitle: L("The notes won't be saved. Save the comparison as a reference or a package to keep them."),
+                               closeAnyway: { [weak self, weak sender] in
+                                   self?.notesCloseConfirmed = true
+                                   DispatchQueue.main.async { sender?.performClose(nil) }
+                               }) { [weak self] asPackage in self?.saveComparison(asPackage: asPackage, thenClose: true) }
+            return false
+        }
+        notesCloseConfirmed = false
         guard confirmDiscard(sender) else { return false }
         // The last comparison window goes back to the start screen instead of closing.
         let others = AppController.shared.controllers.filter { $0 !== self && ($0.window?.isVisible ?? false) }
@@ -132,6 +165,11 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
         ComparisonSwitcher.shared.touch(model.id)
     }
 
+    /// The first note's explanation follows the Save comparison button when the window changes size.
+    func windowDidResize(_ notification: Notification) {
+        if NotesIntro.shared.visible { toolbarDelegate.locateSave() }
+    }
+
     func windowWillClose(_ notification: Notification) {
         model.close()
         AppController.shared.windowClosed(self)
@@ -169,15 +207,28 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
     @objc func editWholeFiles(_ sender: Any?) { model.toggleWholeFileEditing() }
     @objc func saveDocument(_ sender: Any?) { model.save(in: window) }
 
-    /// Saves the comparison as references (.dif) or as a package with copies (.difform).
-    /// ⇧⌘S and the toolbar's save button: first the sheet that explains the two ways to save,
-    /// then the save panel for the one chosen.
+    /// ⇧⌘S and the toolbar button: a comparison that came from a .dre or a .difform updates that
+    /// file (Bivio-21); any other asks how and where to save it.
     @objc func saveComparison(_ sender: Any?) {
+        guard let window, window.attachedSheet == nil else { return }
+        if model.savedComparison != nil {
+            do { try model.updateSavedComparison() } catch { NSAlert(error: error).beginSheetModal(for: window) }
+            return
+        }
+        saveComparisonAs(sender)
+    }
+
+    /// ⌥⇧⌘S, in the File menu only: always asks how and where to save, first with the sheet that
+    /// explains the two ways (references .dre or a package .difform), then with the save panel.
+    @objc func saveComparisonAs(_ sender: Any?) {
         guard let window, window.attachedSheet == nil else { return }
         SaveChoice.present(on: window) { [weak self] asPackage in self?.saveComparison(asPackage: asPackage) }
     }
 
-    private func saveComparison(asPackage: Bool) {
+    /// Set once the person chose to close a comparison with unsaved notes, or saved them.
+    private var notesCloseConfirmed = false
+
+    private func saveComparison(asPackage: Bool, thenClose: Bool = false) {
         guard let window else { return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = model.title.replacingOccurrences(of: " | ", with: " - ")
@@ -187,8 +238,10 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
         panel.allowedContentTypes = [.init(filenameExtension: asPackage ? PackageComparison.fileExtension : ReferenceComparison.fileExtension)!]
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url, let self else { return }
-            do { try self.model.saveComparison(to: url, asPackage: asPackage) }
-            catch { NSAlert(error: error).beginSheetModal(for: window) }
+            do {
+                try self.model.saveComparison(to: url, asPackage: asPackage)
+                if thenClose { DispatchQueue.main.async { window.performClose(nil) } }
+            } catch { NSAlert(error: error).beginSheetModal(for: window) }
         }
     }
 
@@ -258,7 +311,8 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
         case #selector(editWholeFiles(_:)):
             return model.textComparison != nil && model.editing == nil
         case #selector(editSelectedFromKeyboard(_:)):
-            return (model.textComparison?.changeCount ?? 0) > 0 && model.editing == nil && model.fullDraft == nil
+            // Not while a note is written: its keys are the note's (the owner's 1.6.2 round).
+            return (model.textComparison?.changeCount ?? 0) > 0 && model.editing == nil && model.fullDraft == nil && !model.writingNote
         case #selector(saveComparison(_:)):
             return model.left?.url != nil && model.right?.url != nil && !(model.left?.isDirectory ?? false)
         case #selector(exportPackage(_:)):
@@ -300,10 +354,25 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
     private var cancellables: Set<AnyCancellable> = []
     private weak var saveItem: NSToolbarItem?
 
+    /// Finds the Save comparison button in the toolbar and tells the model where it is, so the
+    /// first note's explanation goes under it (Bivio-19).
+    func locateSave() {
+        guard let window = controller?.window, let frame = window.contentView?.superview else { return }
+        func find(_ view: NSView) -> NSView? {
+            if let control = view as? NSControl, control.action == #selector(ComparisonWindowController.saveComparison(_:)) { return control }
+            for sub in view.subviews { if let found = find(sub) { return found } }
+            return nil
+        }
+        guard let button = find(frame), let content = window.contentView else { return }
+        let rect = button.convert(button.bounds, to: content)
+        if controller?.model.saveButtonMidX != rect.midX { controller?.model.saveButtonMidX = rect.midX }
+    }
+
     /// The Save comparison button, ringed in the accent while the first note's explanation is on
     /// screen (Bivio-05): that is where the notes are kept. The ring is drawn into the button's own
     /// image, so the toolbar centres it on the button like any icon.
     func highlightSave(_ on: Bool) {
+        if on { DispatchQueue.main.async { [weak self] in self?.locateSave() } }
         let symbol = NSImage(systemSymbolName: "square.and.arrow.down", accessibilityDescription: L("Save comparison"))
         guard on, let glyph = symbol?.withSymbolConfiguration(.init(pointSize: 15, weight: .regular)
             .applying(.init(paletteColors: [Theme.nsAccentText]))) else {
