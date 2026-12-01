@@ -90,7 +90,7 @@ licenza PolyForm Noncommercial 1.0.0 (`LICENSE.md`).
 
 ### Funzioni
 - Confronto di testi affiancato e unificato, con le parole cambiate evidenziate.
-- Una minimap con tutte le differenze a colpo d'occhio, a sinistra o a destra.
+- Una mini-mappa con tutte le differenze a colpo d'occhio, a sinistra o a destra.
 - Confronto di cartelle: elementi diversi, uguali e senza corrispondenza, filtro per nome.
 - Trascina due file sull'icona nel Dock, o nella finestra, per confrontarli; un solo file
   trascinato su A o su B prende il posto di quel lato. Quale dei due file si apre come A si

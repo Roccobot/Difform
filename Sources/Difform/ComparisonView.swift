@@ -45,6 +45,9 @@ struct ComparisonView: View {
                 }
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // While a comparison runs, the previous result stays on screen until the
+                    // animation appears, but can't be clicked: it is about to be replaced.
+                    .allowsHitTesting(!model.isLoading || model.isLoadingVisible)
                     .tourArea(.text)
                 if model.agentChat.isOpen && model.agentChat.atSide && !chatOnLeft {
                     Divider()
@@ -108,9 +111,12 @@ struct ComparisonView: View {
     private var content: some View {
         switch model.state {
         case .empty:
-            EmptyComparisonView(model: model)
+            // A new window's first comparison: the start screen would flash, so nothing shows
+            // until the result or the loading animation.
+            if model.isLoading { Color.clear } else { EmptyComparisonView(model: model) }
         case .loading:
             LoadingView(model: model)
+                .transition(.opacity)
         case .failed(let message):
             LoadFailureView(message: message) { model.reload() }
         case .partial(let left, let right):

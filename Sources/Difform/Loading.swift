@@ -31,10 +31,12 @@ struct LoadingGlyph: View {
     var size: CGFloat = 84
     /// One cycle: the three strokes drawn in turn, a pause, then they fade.
     static let cycle: Double = 2.6
+    /// The cycle starts when the glyph appears, so the first stroke is always drawn from its start.
+    @State private var start = Date()
 
     var body: some View {
         TimelineView(.animation) { timeline in
-            GlyphFrame(t: timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.cycle) / Self.cycle)
+            GlyphFrame(t: max(0, timeline.date.timeIntervalSince(start)).truncatingRemainder(dividingBy: Self.cycle) / Self.cycle)
         }
         .frame(width: size, height: size * GlyphStrokes.box.height / GlyphStrokes.box.width)
         .accessibilityLabel(L("Comparing…"))
@@ -70,33 +72,67 @@ struct GlyphFrame: View {
 }
 
 /// `--loading-gif <folder>`: records the loading animation as loading-light.gif and
-/// loading-dark.gif (30 frames a second, on the window's background), to look at it outside
-/// the app.
+/// loading-dark.gif, and the About panel's icon introduction as about-light.gif and
+/// about-dark.gif (30 frames a second, on the window's background), each with its frames as PNG
+/// in a `.frames` folder beside it, to look at them outside the app.
 @MainActor
 enum LoadingRecorder {
     static func write(to folder: URL) {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let frames = Int(LoadingGlyph.cycle * 30)
+        let loadingFrames = Int(LoadingGlyph.cycle * 30)
+        // The introduction plays once; the GIF holds the real icon a second before it loops.
+        let introFrames = Int((IconIntro.duration + 1) * 30)
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            let url = folder.appendingPathComponent("loading-\(name).gif") as CFURL
-            guard let gif = CGImageDestinationCreateWithURL(url, "com.compuserve.gif" as CFString, frames, nil) else { continue }
-            CGImageDestinationSetProperties(gif, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
+            let scheme: ColorScheme = name == "dark" ? .dark : .light
             NSAppearance(named: appearance)!.performAsCurrentDrawingAppearance {
-                for i in 0..<frames {
-                    let view = GlyphFrame(t: Double(i) / Double(frames))
+                record(folder.appendingPathComponent("loading-\(name).gif"), frames: loadingFrames) { i in
+                    GlyphFrame(t: Double(i) / Double(loadingFrames))
                         .frame(width: 84, height: 84 * GlyphStrokes.box.height / GlyphStrokes.box.width)
                         .padding(28)
                         .background(Theme.background)
-                        .environment(\.colorScheme, name == "dark" ? .dark : .light)
-                    let renderer = ImageRenderer(content: view)
-                    renderer.scale = 2
-                    if let image = renderer.cgImage {
-                        CGImageDestinationAddImage(gif, image, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 1.0 / 30]] as CFDictionary)
-                    }
+                        .environment(\.colorScheme, scheme)
+                }
+                guard let layers = Credits.introLayers() else { return }
+                record(folder.appendingPathComponent("about-\(name).gif"), frames: introFrames) { i in
+                    IconIntroFrame(t: Double(i) / 30, dark: scheme == .dark, layers: layers)
+                        .frame(width: 112, height: 112)
+                        .padding(28)
+                        .background(Theme.background)
+                        .environment(\.colorScheme, scheme)
                 }
             }
-            CGImageDestinationFinalize(gif)
         }
+    }
+
+    private static func record<V: View>(_ url: URL, frames: Int, frame: (Int) -> V) {
+        guard let gif = CGImageDestinationCreateWithURL(url as CFURL, "com.compuserve.gif" as CFString, frames, nil) else { return }
+        CGImageDestinationSetProperties(gif, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
+        for i in 0..<frames {
+            let renderer = ImageRenderer(content: frame(i))
+            renderer.scale = 2
+            if let image = renderer.cgImage.flatMap(sRGB) {
+                CGImageDestinationAddImage(gif, image, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 1.0 / 30]] as CFDictionary)
+                // Next to each GIF its frames as PNG, lossless: the GIF's 256 colors band the soft
+                // gradients, so a faithful preview (a video) is made from these.
+                let pngs = url.deletingPathExtension().appendingPathExtension("frames")
+                try? FileManager.default.createDirectory(at: pngs, withIntermediateDirectories: true)
+                if let png = CGImageDestinationCreateWithURL(pngs.appendingPathComponent(String(format: "%03d.png", i)) as CFURL, "public.png" as CFString, 1, nil) {
+                    CGImageDestinationAddImage(png, image, nil)
+                    CGImageDestinationFinalize(png)
+                }
+            }
+        }
+        CGImageDestinationFinalize(gif)
+    }
+
+    /// The renderer draws in extended sRGB, and a GIF has no color profile: drawn as it is, a
+    /// Display P3 image (the real icon) came out more saturated than in the app.
+    private static func sRGB(_ image: CGImage) -> CGImage? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return context.makeImage()
     }
 }
 

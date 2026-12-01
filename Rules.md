@@ -1,6 +1,6 @@
 # Rules.md: regole del progetto Difform (repo `Roccobot/Difform`)
 
-> **Versione**: 1.9
+> **Versione**: 1.10
 >
 > **Cos'è questo file.** Il testo completo delle regole di **Difform**. Vale per **tutti gli
 > agenti**: il nucleo, cioè ogni regola in una riga, vive in `AGENTS.md`, e questo file ne dà il
@@ -82,33 +82,30 @@ Il Mac è il computer personale di Rocco, e le istanze di prova compaiono sul su
   - ⚠️ **Il sì finisce quando finiscono le prove**: fermato `caffeinate` e dichiarato il lavoro a
     schermo concluso, una prova nuova (anche per una correzione chiesta da Rocco subito dopo) vuole
     una domanda nuova (sua correzione del 2026-11-30).
-  - **La copia di Rocco si può chiudere**, se è aperta: lo si chiede con una domanda a scelta
-    multipla a parte, accanto a quella dello schermo, e la si chiude come con `Esci` (sua
-    autorizzazione del 2026-11-30).
-  - **Le istanze si collegano alla copia di Rocco**: per le prove si usa l'istanza di
-    `build/Difform.app`, e a fine prove si riapre in background la sua copia,
-    `~/Applications/Difform.app`, perché il connettore MCP resti collegato a lei (sua indicazione
-    del 2026-11-30).
+  - ⚠️ **Dalla 1.4.0 l'istanza di prova è una copia separata, e la copia di Rocco resta aperta**
+    (sua richiesta del 2026-12-01): con `DIFFORM_INSTANCE=test` l'istanza ha le sue preferenze (il
+    dominio `com.roccobot.difform.instance.test`), i suoi recenti, le sue scorciatoie e la sua
+    cartella (`~/Library/Application Support/Difform/Instances/test`, dove scrive il suo file di
+    collegamento), quindi non si chiede più di chiudere la sua copia, non la si riapre e le sue
+    preferenze non si toccano. La regola è nel nucleo (`Instance`, con le prove). Con una build
+    precedente alla 1.4.0 valeva il contrario: copia chiusa con una domanda a parte, e riaperta a
+    fine prove perché il connettore MCP restasse collegato a lei.
   - È la stessa regola di Aomidori (`Rules.md` di quel repo, § '💻 Il Mac di Rocco').
 - ⚠️⚠️ **I file di prova vivono in `~/Developer/_TestFiles/Difform/`**, mai fra i file di Rocco
   (Download, Documenti, Scrivania), nemmeno in sola lettura (sua regola del 2026-11-30). Una prova
   li crea lì, in una sottocartella col nome del lavoro, e li rimette come erano alla fine.
-- **Si avviano in background**: `open -n -g build/Difform.app --env DIFFORM_DEBUG_KEYS=1`, e non si
+- **Si avviano in background**: `open -n -g build/Difform.app --env DIFFORM_INSTANCE=test --env
+  DIFFORM_DEBUG_KEYS=1` (con `--args --launched-by-agent` per non aprire finestre), e non si
   aprono avvisi modali (una volta li ha chiusi lui mentre lavorava). Chiudere l'ultima finestra
   chiude l'istanza.
-- ⚠️ **Prima si guarda se la copia di Rocco è aperta** (`pgrep -fl Difform.app/Contents/MacOS`):
-  il file di collegamento per gli agenti è uno solo, e l'istanza di prova lo sovrascrive, così il
-  connettore MCP di Rocco perde la sua copia; chiudendosi, una delle due cancella il file dell'altra
-  (2026-11-30). Se è aperta, la domanda dello schermo lo dice. Quel giorno Rocco ha chiuso la sua
-  copia per le prove, e alla fine l'ha voluta di nuovo aperta e collegata all'MCP.
-- **Con `DIFFORM_DEBUG_KEYS=1` il server locale** (porta e token in
-  `~/Library/Application Support/Difform/agent-endpoint.json`) accetta i metodi `debug_snapshot`,
+- **Con `DIFFORM_DEBUG_KEYS=1` il server locale** (porta e token in `agent-endpoint.json` della
+  cartella dell'istanza, `~/Library/Application Support/Difform/Instances/test`) accetta i metodi `debug_snapshot`,
   `debug_settings`, `debug_key`, `debug_about`, `debug_file_menu`, `debug_replace`,
   `debug_recents_menu` e `show_tour`, oltre agli strumenti normali (`POST /v1/<metodo>` o
   `/v1/tool_call`).
-- **Dopo le prove**: si chiude l'istanza, si cancella `agent-endpoint.json` se prima non c'era, si
-  tolgono dai recenti (`recentPairs2` nel dominio `com.roccobot.difform`) le coppie in
-  `_TestFiles`, in `/tmp` o in `Resources` del clone, e le sue preferenze restano come erano.
+- **Dopo le prove**: si chiude l'istanza, e si cancellano la sua cartella (`Instances/test`) e il
+  suo dominio di preferenze (`defaults delete com.roccobot.difform.instance.test`); la copia di
+  Rocco, i suoi recenti e le sue preferenze non sono mai stati toccati.
 - **Non ancora verificati a schermo** (2026-11-29): i trascinamenti veri (sostituzione di un lato,
   più di due file), l'avviso di modifiche in sospeso quando si sostituisce un lato, la voce `Chiudi
   il pannello` con più schede, la sezione delle associazioni dei file in fondo a Integrazioni. Su

@@ -34,7 +34,7 @@ final class RecentPairs: ObservableObject {
     @Published private(set) var pairs: [Pair] = []
 
     private init() {
-        let d = UserDefaults.standard
+        let d = AppDefaults.store
         if let stored = d.array(forKey: key) as? [[String: Any]] {
             pairs = stored.compactMap { e in
                 guard let l = e["left"] as? String, let r = e["right"] as? String else { return nil }
@@ -84,7 +84,7 @@ final class RecentPairs: ObservableObject {
     }
 
     private func save() {
-        UserDefaults.standard.set(pairs.map { p -> [String: Any] in
+        AppDefaults.store.set(pairs.map { p -> [String: Any] in
             var e: [String: Any] = ["left": p.left, "right": p.right, "folder": p.isFolder]
             if let d = p.date { e["date"] = d.timeIntervalSince1970 }
             if let b = p.leftBookmark { e["leftBookmark"] = b }

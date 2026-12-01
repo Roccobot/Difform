@@ -5,7 +5,7 @@
 #   make release  sign, notarize and zip the full version (build/Release)
 #   make test     run the engine's tests
 #   make install  copy the app to /Applications
-#   make icon-files  write the app icon as PNG in Assets/Icon (from Assets/Icon/Difform.icon)
+#   make icon-files  write the app icon as PNG in Assets/Icon, and the About intro layers in Assets/Icon/intro (from Assets/Icon/Difform.icon)
 #   make glyph    draw the icon's glyph again (Tools/MakeGlyph.swift)
 #   make doc-icons  draw the .dre and .difform document icons again (Tools/MakeDocIcons.swift)
 #   make clean
@@ -48,6 +48,9 @@ app: icon
 	cp build/AppIcon.icns "$(CONTENTS)/Resources/AppIcon.icns"
 	# The icon of the information panel: the standard light look, as Icon Composer draws it.
 	cp build/icon-1024.png "$(CONTENTS)/Resources/AboutIcon.png"
+	# Its introduction: the base, the glyph's shapes and each stroke's shadow, apart
+	# (Tools/MakeIntroLayers.swift).
+	cp build/intro/intro-*.png "$(CONTENTS)/Resources/"
 	# The two document icons (.dre and .difform), from the PNGs that make doc-icons draws.
 	for d in dre difform; do \
 		mkdir -p build/$$d.iconset && \
@@ -81,7 +84,7 @@ app: icon
 	-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$(APP)"
 	@echo "Built $(APP)"
 
-icon: build/AppIcon.icns
+icon: build/AppIcon.icns build/intro/intro-base.png
 
 # Icon Composer's own renderer (Xcode), which draws the layered icon as macOS shows it.
 ICTOOL := $(shell xcode-select -p 2>/dev/null)/../Applications/Icon Composer.app/Contents/Executables/ictool
@@ -103,6 +106,20 @@ build/AppIcon.icns: Assets/Icon/Difform.icon/icon.json Assets/Icon/Difform.icon/
 	done
 	iconutil -c icns build/AppIcon.iconset -o build/AppIcon.icns
 
+# The layers of the About panel's icon introduction: the base, the glyph's shapes and the shadow
+# each stroke casts, drawn by Icon Composer from the glyph's parts (Tools/MakeGlyph.swift) and
+# taken apart by Tools/MakeIntroLayers.swift; without Xcode, the copies kept in Assets/Icon/intro
+# (make icon-files) are used. Placed like the flat icon, in the central 824 points.
+build/intro/intro-base.png: Assets/Icon/Difform.icon/icon.json Assets/Icon/Difform.icon/Assets/glyph.png Assets/Icon/Difform-app-v3-intreccio.svg Tools/MakeGlyph.swift Tools/MakeIntroLayers.swift
+	mkdir -p build/intro build/glyph-parts
+	if [ -x "$(ICTOOL)" ]; then \
+		swift Tools/MakeGlyph.swift Assets/Icon/Difform-app-v3-intreccio.svg build/glyph-parts/glyph.png build/glyph-parts >/dev/null && \
+		swift -O Tools/MakeIntroLayers.swift "$(ICTOOL)" Assets/Icon/Difform.icon build/glyph-parts build/intro; \
+	else cp Assets/Icon/intro/intro-*.png build/intro/; fi
+	for f in build/intro/intro-*.png; do \
+		sips -z 824 824 $$f --out $$f >/dev/null && sips --padToHeightWidth 1024 1024 $$f --out $$f >/dev/null; \
+	done
+
 # The app icon as PNG files to share, in its default look. The SVGs are the owner's drawings
 # and are never overwritten.
 icon-files: Assets/Icon/Difform.icon/icon.json Assets/Icon/Difform.icon/Assets/glyph.png
@@ -110,6 +127,9 @@ icon-files: Assets/Icon/Difform.icon/icon.json Assets/Icon/Difform.icon/Assets/g
 		--platform macOS --rendition Default --width 1024 --height 1024 --scale 1 >/dev/null
 	"$(ICTOOL)" Assets/Icon/Difform.icon --export-image --output-file Assets/Icon/Difform-8192.png \
 		--platform macOS --rendition Default --width 1024 --height 1024 --scale 8 >/dev/null
+	mkdir -p build/glyph-parts
+	swift Tools/MakeGlyph.swift Assets/Icon/Difform-app-v3-intreccio.svg build/glyph-parts/glyph.png build/glyph-parts >/dev/null
+	swift -O Tools/MakeIntroLayers.swift "$(ICTOOL)" Assets/Icon/Difform.icon build/glyph-parts Assets/Icon/intro
 
 # The document icons of .dre and .difform (Assets/Icon/Documents), drawn with Core Graphics.
 doc-icons:

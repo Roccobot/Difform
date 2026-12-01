@@ -779,6 +779,12 @@ enum AgentHandler {
         out["on_screen"] = !AgentPresence.shared.isHidden(m.id)
         out["left"] = m.left.map { $0.url?.path ?? $0.title } as Any
         out["right"] = m.right.map { $0.url?.path ?? $0.title } as Any
+        // While a comparison runs the window may still show the previous result for a moment
+        // (LoadingPacing), but what the agent is told is that it is loading.
+        if m.isLoading {
+            out["kind"] = "loading"
+            return out
+        }
         switch m.state {
         case .text(let t):
             out["kind"] = "text"

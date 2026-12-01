@@ -6,6 +6,9 @@
 // (an SVG renderer clipped them to the shapes' boxes): each falls only where neither its own
 // shape nor a shape above it is, so it darkens the shapes below.
 //   swift Tools/MakeGlyph.swift Assets/Icon/Difform-app-v3-intreccio.svg Assets/Icon/Difform.icon/Assets/glyph.png
+// With a folder as third argument it also writes the glyph's parts for the About panel's icon
+// introduction (Tools/MakeIntroLayers.swift): shapes.png, the shapes alone, and shadow-line1.png,
+// shadow-curve.png and shadow-line2.png, the shapes with only the shadows that stroke casts.
 import AppKit
 
 let args = CommandLine.arguments
@@ -80,27 +83,42 @@ func shadow(of shapes: [CGPath], in c: CGContext, mask: CGImage, region: CGRect)
     c.restoreGState()
 }
 
-let c = context()
-// 1. The shapes as one layer at 85%: crossings have the same color as the rest.
-c.saveGState()
-c.setAlpha(0.85)
-c.beginTransparencyLayer(auxiliaryInfo: nil)
-c.setFillColor(CGColor(srgbRed: 0xF2 / 255.0, green: 0xFA / 255.0, blue: 0xF8 / 255.0, alpha: 1))
-c.addPath(curveShape); for s in lineShapes { c.addPath(s) }
-c.fillPath(using: .winding)
-c.endTransparencyLayer()
-c.restoreGState()
-// 2. Each half's shadows, from the bottom of its stack to the top. The halves meet at y 512,
-// where no line touches the curve.
-let upper = CGRect(x: 0, y: 0, width: 1024, height: 512), lower = CGRect(x: 0, y: 512, width: 1024, height: 512)
-for (region, stack) in [(upper, [lineShapes[0], curveShape, lineShapes[1]]),
-                        (lower, [lineShapes[1], curveShape, lineShapes[0]])] {
-    for i in stack.indices {
-        shadow(of: [stack[i]], in: c, mask: outside(Array(stack[i...])), region: region)
+/// The glyph, with the shadows of the strokes that `casts` lets through.
+func glyph(casts: (CGPath) -> Bool) -> CGImage {
+    let c = context()
+    // 1. The shapes as one layer at 85%: crossings have the same color as the rest.
+    c.saveGState()
+    c.setAlpha(0.85)
+    c.beginTransparencyLayer(auxiliaryInfo: nil)
+    c.setFillColor(CGColor(srgbRed: 0xF2 / 255.0, green: 0xFA / 255.0, blue: 0xF8 / 255.0, alpha: 1))
+    c.addPath(curveShape); for s in lineShapes { c.addPath(s) }
+    c.fillPath(using: .winding)
+    c.endTransparencyLayer()
+    c.restoreGState()
+    // 2. Each half's shadows, from the bottom of its stack to the top. The halves meet at y 512,
+    // where no line touches the curve.
+    let upper = CGRect(x: 0, y: 0, width: 1024, height: 512), lower = CGRect(x: 0, y: 512, width: 1024, height: 512)
+    for (region, stack) in [(upper, [lineShapes[0], curveShape, lineShapes[1]]),
+                            (lower, [lineShapes[1], curveShape, lineShapes[0]])] {
+        for i in stack.indices where casts(stack[i]) {
+            shadow(of: [stack[i]], in: c, mask: outside(Array(stack[i...])), region: region)
+        }
     }
+    return c.makeImage()!
 }
 
-let image = c.makeImage()!
-let rep = NSBitmapImageRep(cgImage: image)
-try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2]))
-print("Wrote \(args[2])")
+func write(_ image: CGImage, to path: String) {
+    let rep = NSBitmapImageRep(cgImage: image)
+    try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))
+    print("Wrote \(path)")
+}
+
+write(glyph { _ in true }, to: args[2])
+if args.count > 3 {
+    let folder = args[3]
+    try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+    write(glyph { _ in false }, to: folder + "/shapes.png")
+    for (name, stroke) in [("line1", lineShapes[0]), ("curve", curveShape), ("line2", lineShapes[1])] {
+        write(glyph { $0 === stroke }, to: folder + "/shadow-\(name).png")
+    }
+}

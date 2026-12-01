@@ -9,9 +9,10 @@ import AppKit
 public enum AgentAPI {
     public static let bundleIdentifier = "com.roccobot.difform"
 
+    /// Difform's folder in Application Support; a test instance has one of its own (`Instance`).
     public static var supportDirectory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        return base.appendingPathComponent("Difform", isDirectory: true)
+        return Instance.supportPath(Instance.current).reduce(base) { $0.appendingPathComponent($1, isDirectory: true) }
     }
 
     public static var endpointFile: URL { supportDirectory.appendingPathComponent("agent-endpoint.json") }
@@ -96,6 +97,11 @@ public enum AgentAPI {
         config.addsToRecentItems = false
         // No window of its own: the agent opens what it needs, on the screen or off it.
         config.arguments = ["--launched-by-agent"]
+        // A helper of a test instance starts that instance, beside the user's own copy.
+        if let instance = Instance.current {
+            config.environment = [Instance.variable: instance]
+            config.createsNewApplicationInstance = true
+        }
         let sem = DispatchSemaphore(value: 0)
         let launchError = Box<Error?>(nil)
         NSWorkspace.shared.openApplication(at: appURL, configuration: config) { _, error in

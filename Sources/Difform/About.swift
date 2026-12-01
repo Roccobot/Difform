@@ -31,6 +31,18 @@ enum Credits {
         if let url = Bundle.main.url(forResource: "AboutIcon", withExtension: "png"), let image = NSImage(contentsOf: url) { return image }
         return NSApp.applicationIconImage
     }
+
+    /// The layers of the icon's introduction (IconIntro), placed like `icon`; `nil` outside the
+    /// app bundle.
+    static func introLayers() -> IntroLayers? {
+        func image(_ name: String) -> NSImage? {
+            Bundle.main.url(forResource: "intro-\(name)", withExtension: "png").flatMap(NSImage.init(contentsOf:))
+        }
+        guard let base = image("base"), let shapes = image("shapes") else { return nil }
+        let shadows = ["line1", "curve", "line2"].compactMap { image("shadow-\($0)") }
+        guard shadows.count == 3 else { return nil }
+        return IntroLayers(base: base, shapes: shapes, shadows: shadows)
+    }
 }
 
 /// The information panel: icon, name and version, the libraries and resources used, who made
@@ -39,10 +51,7 @@ enum Credits {
 struct AboutView: View {
     var body: some View {
         VStack(spacing: 0) {
-            Image(nsImage: Credits.icon)
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 112, height: 112)
+            IconIntro(size: 112)
                 .padding(.top, 28)
             Text("Difform")
                 .font(.system(size: 26, weight: .semibold))

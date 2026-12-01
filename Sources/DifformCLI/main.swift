@@ -26,6 +26,10 @@ options:
 commands:
   git-setup             make Difform the tool of 'git difftool' (and 'git difftool -d')
 
+environment:
+  DIFFORM_INSTANCE=NAME  work with a test copy of Difform started with the same variable, which
+                         keeps its own settings and recent comparisons beside your own copy
+
 """
 
 func fail(_ message: String) -> Never {

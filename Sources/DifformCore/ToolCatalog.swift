@@ -24,7 +24,7 @@ public enum ToolCatalog {
         "label": ["type": "string", "description": "Window title."],
      ])],
     ["name": "list_comparisons",
-     "description": "List the comparisons open in Difform with their ids and difference counts. A text comparison with a file that can't be loaded (deleted, moved, unreadable) has kind error and left_error or right_error, and still shows the other file on its half.",
+     "description": "List the comparisons open in Difform with their ids and difference counts. A text comparison with a file that can't be loaded (deleted, moved, unreadable) has kind error and left_error or right_error, and still shows the other file on its half. While a comparison is being computed its kind is loading, even if the window still shows the previous result: the window waits a second before it shows the loading animation.",
      "inputSchema": schema([:])],
     ["name": "get_differences",
      "description": "Read the differences of a comparison. format 'structured' (default) lists each difference with its index, kind (change, deletion, insertion), line numbers and text of both sides; 'unified' returns a unified diff; 'summary' only the counts. For folders it lists the files that differ.",
@@ -238,6 +238,9 @@ public enum ToolCatalog {
     claude --dangerously-load-development-channels server:difform, otherwise only while you loop \
     on wait_for_message.
     To change files: set_edit_mode semi_manual, apply_difference for each difference, then save.
+    To test Difform without touching the person's own copy, start a second one with \
+    DIFFORM_INSTANCE=<name> (open -n): it keeps its own settings, recent comparisons and \
+    connection, and a connector or difform command started with the same variable works with it.
     """
 
     /// The app method for a tool, or nil when no tool has that name.

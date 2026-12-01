@@ -1,0 +1,180 @@
+import AppKit
+import SwiftUI
+
+/// The icon at the top of the About panel, introduced once each time the panel appears: the
+/// icon's own glyph drawn one stroke at a time as in the loading animation, each interlace shadow
+/// arriving with the stroke that casts it, a little bigger than on the icon; then the base
+/// appears under it and the glyph
+/// comes down onto it, slowing to a stop exactly in place, where the real icon takes over and
+/// stays still. With Reduce Motion on, or without the layers, the real icon shows at once.
+/// Author: Rocco Casadei, a.k.a. Roccobot
+struct IconIntro: View {
+    var size: CGFloat = 112
+    /// The glyph is in place at this second, and the animation stops.
+    static let duration: Double = IconIntroFrame.end
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var layers = Credits.introLayers()
+    @State private var start = Date()
+    @State private var finished = false
+
+    var body: some View {
+        Group {
+            if let layers, !reduceMotion, !finished {
+                TimelineView(.animation) { timeline in
+                    IconIntroFrame(t: timeline.date.timeIntervalSince(start), dark: colorScheme == .dark, layers: layers)
+                }
+            } else {
+                IconIntroFrame.icon
+            }
+        }
+        .frame(width: size, height: size)
+        .task {
+            try? await Task.sleep(for: .seconds(Self.duration))
+            finished = true
+        }
+    }
+}
+
+/// The layers of the introduction, as Icon Composer draws the icon and placed like it
+/// (Tools/MakeIntroLayers.swift): laid together they are the real icon.
+struct IntroLayers {
+    let base: NSImage
+    /// The glyph's shapes, without shadows: a crossing has the same color as the rest.
+    let shapes: NSImage
+    /// The shadow each stroke casts, in the order of `GlyphStrokes.all`.
+    let shadows: [NSImage]
+}
+
+/// One moment of the introduction, `t` seconds from its start (it may be past the end).
+struct IconIntroFrame: View {
+    let t: Double
+    let dark: Bool
+    let layers: IntroLayers
+
+    /// The strokes keep the loading animation's timing: line 1, the curve, line 2.
+    static let strokes: [(Double, Double)] = [(0, 0.52), (0.52, 1.3), (1.3, 1.82)]
+    /// The faint track under the strokes fades once the glyph is whole.
+    static let trackEnd = 2.3
+    /// The glyph lands on the base, and the real icon takes over.
+    static let end = 3.1
+    /// The glyph starts a little bigger and, over the last second, comes down onto the base in
+    /// one movement that slows to a stop; the base stays at the icon's size.
+    static let startScale = 1.1
+    static let landingStart = end - 1
+    private static let landing = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.25, y: 0),
+                                                  endControlPoint: UnitPoint(x: 0.1, y: 1))
+    /// The base fades in under the glyph while it comes down, and is whole before it lands.
+    static let baseStart = 2.1, baseEnd = 2.8
+    /// On the light window the white glyph is outlined in petrol, the dark end of the base's teal,
+    /// until the base is under it.
+    private static let petrol = Color(red: 0x0B / 255, green: 0x4F / 255, blue: 0x5C / 255)
+    /// How long the real icon takes to come in over the layers at the end.
+    static let handOver = 0.3
+
+    static var icon: some View {
+        Image(nsImage: Credits.icon).resizable().interpolation(.high)
+    }
+
+    /// 0 before `from`, 1 after `to`, straight in between.
+    static func progress(_ t: Double, _ from: Double, _ to: Double) -> Double {
+        min(1, max(0, (t - from) / (to - from)))
+    }
+
+    private static func easeInOut(_ x: Double) -> Double { x < 0.5 ? 2 * x * x : 1 - pow(-2 * x + 2, 2) / 2 }
+
+    var body: some View {
+        if t >= Self.end {
+            Self.icon
+        } else {
+            // The layers give back the icon only up to the resampling of their edges: the real
+            // icon comes in over the last moments, while the glyph is all but still. The two are
+            // added, so the half-covered pixels of the rounded edge don't pile up.
+            let real = Self.progress(t, Self.end - Self.handOver, Self.end)
+            ZStack {
+                Canvas { context, size in draw(in: &context, size: size) }
+                    .opacity(1 - real)
+                if real > 0 { Self.icon.opacity(real).blendMode(.plusLighter) }
+            }
+            .compositingGroup()
+        }
+    }
+
+    private func draw(in context: inout GraphicsContext, size: CGSize) {
+        let scale = size.width / 1024
+        context.scaleBy(x: scale, y: scale)
+        let square = CGRect(x: 0, y: 0, width: 1024, height: 1024)
+        let base = Self.easeInOut(Self.progress(t, Self.baseStart, Self.baseEnd))
+        if base > 0 {
+            var under = context
+            under.opacity = base
+            under.draw(under.resolve(Image(nsImage: layers.base)), in: square)
+        }
+        // Each stroke drawn so far, nil until it starts.
+        let drawn: [Path?] = zip(GlyphStrokes.all, Self.strokes).map { path, span in
+            let done = Self.progress(t, span.0, span.1)
+            return done > 0 ? path.trimmedPath(from: 0, to: Self.easeInOut(done)) : nil
+        }
+        let landed = Self.landing.value(at: Self.progress(t, Self.landingStart, Self.end))
+        let lift = Self.startScale - (Self.startScale - 1) * landed
+        // The mask is a hair wider than the strokes, so their soft edges are the glyph's own.
+        let mask = StrokeStyle(lineWidth: GlyphStrokes.lineWidth + 2, lineCap: .round, lineJoin: .round)
+        context.translateBy(x: 512, y: 512)
+        context.scaleBy(x: lift, y: lift)
+        context.translateBy(x: -512, y: -512)
+        let style = StrokeStyle(lineWidth: GlyphStrokes.lineWidth, lineCap: .round, lineJoin: .round)
+        // The faint track of the loading animation, gone once the glyph is whole.
+        let track = 1 - Self.progress(t, Self.strokes[2].1, Self.trackEnd)
+        if track > 0 {
+            for path in GlyphStrokes.all {
+                context.stroke(path, with: .color(Theme.accent.opacity(0.16 * track)), style: style)
+            }
+        }
+        let shapes = context.resolve(Image(nsImage: layers.shapes))
+        let shadows = layers.shadows.map { context.resolve(Image(nsImage: $0)) }
+        if !dark, base < 1 {
+            // A petrol line around the strokes, never under them (the glyph lets a little through),
+            // gone as the base comes in.
+            context.drawLayer { layer in
+                layer.opacity = 1 - base
+                let ring = StrokeStyle(lineWidth: GlyphStrokes.lineWidth + 16, lineCap: .round, lineJoin: .round)
+                for case let path? in drawn { layer.stroke(path, with: .color(Self.petrol.opacity(0.6)), style: ring) }
+                layer.blendMode = .destinationOut
+                for case let path? in drawn { layer.stroke(path, with: .color(.white), style: mask) }
+            }
+        }
+        // A stroke's shadow reaches past its edges (offset and blur): it follows the stroke drawn so
+        // far through a wider, softened copy of it, and is there whole once the stroke is.
+        let reach = StrokeStyle(lineWidth: GlyphStrokes.lineWidth + 80, lineCap: .round, lineJoin: .round)
+        context.drawLayer { layer in
+            for case let path? in drawn { layer.stroke(path, with: .color(.white), style: mask) }
+            layer.blendMode = .sourceIn
+            layer.drawLayer { glyph in
+                glyph.draw(shapes, in: square)
+                for (path, shadow) in zip(drawn, shadows) {
+                    guard let path else { continue }
+                    glyph.drawLayer { cast in
+                        cast.drawLayer { area in
+                            area.addFilter(.blur(radius: 12))
+                            area.stroke(path, with: .color(.white), style: reach)
+                        }
+                        cast.blendMode = .sourceIn
+                        cast.draw(shadow, in: square)
+                    }
+                }
+            }
+        }
+        // Outside the strokes the glyph casts only shadow on the base: it comes in with the base,
+        // so at the landing the layers are the real icon.
+        if base > 0 {
+            context.drawLayer { layer in
+                layer.opacity = base
+                layer.draw(shapes, in: square)
+                for shadow in shadows { layer.draw(shadow, in: square) }
+                layer.blendMode = .destinationOut
+                for case let path? in drawn { layer.stroke(path, with: .color(.white), style: mask) }
+            }
+        }
+    }
+}

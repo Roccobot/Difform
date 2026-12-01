@@ -253,7 +253,7 @@ final class ShortcutStore: ObservableObject {
     @Published private(set) var overrides: [String: Shortcut?] = [:]
 
     private init() {
-        if let data = UserDefaults.standard.data(forKey: key),
+        if let data = AppDefaults.store.data(forKey: key),
            let decoded = try? JSONDecoder().decode([String: Shortcut?].self, from: data) {
             overrides = decoded
         }
@@ -304,7 +304,7 @@ final class ShortcutStore: ObservableObject {
     }
 
     private func save() {
-        if let data = try? JSONEncoder().encode(overrides) { UserDefaults.standard.set(data, forKey: key) }
+        if let data = try? JSONEncoder().encode(overrides) { AppDefaults.store.set(data, forKey: key) }
         MainMenu.refreshShortcuts()
     }
 }

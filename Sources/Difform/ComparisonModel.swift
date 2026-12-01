@@ -195,6 +195,10 @@ final class ComparisonModel: ObservableObject, Identifiable {
     private var loadTask: Task<Void, Never>?
     /// Stops the comparison being computed (Cancel under the loading animation).
     private var loadCancel: CancelFlag?
+    /// When the loading animation appeared, while it is on screen.
+    private var loadingShownAt: Date?
+    /// Puts the loading animation on screen once the comparison has run for `LoadingPacing.delay`.
+    private var revealLoading: DispatchWorkItem?
     /// How far a folder comparison has got, while it loads.
     @Published var loadProgress: FolderProgress?
     private var watchers: [FileWatcher] = []
@@ -215,7 +219,11 @@ final class ComparisonModel: ObservableObject, Identifiable {
 
     var textComparison: TextComparison? { if case .text(let t) = state { return t } else { return nil } }
     var folderComparison: FolderComparison? { if case .folder(let f) = state { return f } else { return nil } }
-    var isLoading: Bool { if case .loading = state { return true } else { return false } }
+    /// A comparison is being computed (not a quiet refresh that keeps the view): from the start,
+    /// while the window still shows what it had, until the result is on screen.
+    @Published private(set) var isLoading = false
+    /// The loading animation is on screen (it appears only after `LoadingPacing.delay`).
+    var isLoadingVisible: Bool { if case .loading = state { return true } else { return false } }
 
     var title: String {
         if let label, !label.isEmpty { return label }
@@ -229,7 +237,9 @@ final class ComparisonModel: ObservableObject, Identifiable {
 
     var subtitle: String {
         switch state {
-        case .empty: return left == nil && right == nil ? L("Drop two files or folders") : L("Drop the second file or folder")
+        case .empty:
+            if isLoading { return L("Comparing…") }
+            return left == nil && right == nil ? L("Drop two files or folders") : L("Drop the second file or folder")
         case .loading: return L("Comparing…")
         case .failed(let message): return message
         // Each half says what happened to its file; the title bar doesn't repeat it.
@@ -295,11 +305,12 @@ final class ComparisonModel: ObservableObject, Identifiable {
         loadCancel?.cancel()
         watchers.removeAll()
         guard let left, let right else {
+            stopLoading()
             state = .empty
             rebuildDisplay()
             return
         }
-        if !keepPosition { state = .loading }
+        if !keepPosition { beginLoading() }
         let options = prefs.diffOptions
         let folderOptions = prefs.folderOptions
         for source in [left, right] {
@@ -325,6 +336,13 @@ final class ComparisonModel: ObservableObject, Identifiable {
                 Self.compute(left: left, right: right, options: options, folderOptions: folderOptions, cancel: cancel, progress: progress)
             }.value
             guard let self, !Task.isCancelled, !cancel.isCancelled else { return }
+            // Once the animation is on screen it stays its minimum, so it never just flashes.
+            let hold = LoadingPacing.hold(shownAt: self.loadingShownAt, now: Date())
+            if hold > 0 {
+                try? await Task.sleep(for: .seconds(hold))
+                guard !Task.isCancelled, !cancel.isCancelled else { return }
+            }
+            self.stopLoading()
             self.loadProgress = nil
             self.state = result
             self.changeTick += 1
@@ -350,8 +368,32 @@ final class ComparisonModel: ObservableObject, Identifiable {
         loadTask?.cancel()
         loadCancel = nil
         loadProgress = nil
+        stopLoading()
         resetToStart()
         ToastCenter.shared.show(L("Comparison cancelled"), symbol: "xmark")
+    }
+
+    /// A comparison starts: the window keeps what it shows, and the loading animation appears
+    /// only if the comparison is still running after `LoadingPacing.delay`. A comparison started
+    /// while the animation is already there (or about to appear) keeps that timing.
+    private func beginLoading() {
+        isLoading = true
+        guard revealLoading == nil, !isLoadingVisible else { return }
+        let reveal = DispatchWorkItem { [weak self] in
+            guard let self, self.isLoading else { return }
+            self.revealLoading = nil
+            self.loadingShownAt = Date()
+            withAnimation(.easeOut(duration: 0.25)) { self.state = .loading }
+        }
+        revealLoading = reveal
+        DispatchQueue.main.asyncAfter(deadline: .now() + LoadingPacing.delay, execute: reveal)
+    }
+
+    private func stopLoading() {
+        revealLoading?.cancel()
+        revealLoading = nil
+        loadingShownAt = nil
+        isLoading = false
     }
 
     nonisolated static func compute(left: Source, right: Source, options: DiffOptions, folderOptions: FolderOptions,

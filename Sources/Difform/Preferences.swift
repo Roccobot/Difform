@@ -143,11 +143,18 @@ enum AppearanceChoice: String, CaseIterable, Identifiable {
     }
 }
 
+/// Where the settings, recent pairs and shortcuts are kept: the app's own defaults, or for a
+/// test instance (`DIFFORM_INSTANCE`) a domain of its own, so it never changes the user's.
+enum AppDefaults {
+    nonisolated(unsafe) static let store: UserDefaults =
+        Instance.defaultsSuite(Instance.current).flatMap(UserDefaults.init(suiteName:)) ?? .standard
+}
+
 /// Every user setting, kept in UserDefaults, with its default.
 @MainActor
 final class Prefs: ObservableObject {
     static let shared = Prefs()
-    private let d = UserDefaults.standard
+    private let d = AppDefaults.store
 
     @Published var minimapPosition: MinimapPosition { didSet { d.set(minimapPosition.rawValue, forKey: "minimapPosition") } }
     @Published var abAssignment: ABAssignment { didSet { d.set(abAssignment.rawValue, forKey: "abAssignment") } }

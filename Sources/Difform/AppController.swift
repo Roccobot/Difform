@@ -32,15 +32,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             claimFileTypes()
         }
         #if !APPSTORE
-        Updater.shared.start(testInstance: screenshotMode || ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil)
+        Updater.shared.start(testInstance: screenshotMode || Instance.current != nil
+                             || ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil)
         #endif
         DispatchQueue.main.async { [self] in
             // Started by the agent connector (--launched-by-agent): no window of its own, so an agent
             // working out of sight leaves the screen as it was.
             guard !openedSomething && !screenshotMode && !launchedByAgent else { return }
             // The very first launch opens the two sample files and the short tour.
-            if !UserDefaults.standard.bool(forKey: "firstLaunchDone"), let samples = Self.copySamples() {
-                UserDefaults.standard.set(true, forKey: "firstLaunchDone")
+            if !AppDefaults.store.bool(forKey: "firstLaunchDone"), let samples = Self.copySamples() {
+                AppDefaults.store.set(true, forKey: "firstLaunchDone")
                 let c = openComparison(left: .file(samples.0), right: .file(samples.1))
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { c.model.tourStep = 0 }
             } else {
@@ -55,8 +56,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     /// .difform), so a double click on one opens it here. Asked once: a later choice made in the
     /// Finder's Get Info is kept.
     private func claimFileTypes() {
-        guard !UserDefaults.standard.bool(forKey: "fileTypesClaimed") else { return }
-        UserDefaults.standard.set(true, forKey: "fileTypesClaimed")
+        // A test instance leaves the Finder's choices to the user's copy.
+        guard Instance.current == nil, !AppDefaults.store.bool(forKey: "fileTypesClaimed") else { return }
+        AppDefaults.store.set(true, forKey: "fileTypesClaimed")
         let app = Bundle.main.bundleURL
         for id in ["com.roccobot.difform.reference", "com.roccobot.difform.package"] {
             guard let type = UTType(id) else { continue }
@@ -419,7 +421,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         // theme opposite to the one macOS shows, and the next press goes back to following it
         // (unless the theme was changed elsewhere in between).
         let p = Prefs.shared
-        let d = UserDefaults.standard
+        let d = AppDefaults.store
         let returnKey = "themeToggleReturnsToSystemFrom"
         switch p.appearance {
         case .system:
