@@ -124,6 +124,7 @@ struct RecentPairsView: View {
                     RecentPairRow(pair: pair) { open(pair) }
                         .contextMenu {
                             Button(L("Remove from recents")) { recents.remove(pair) }
+                            Button(L("Remove all recents")) { RecentsMenu.confirmClearing() }
                         }
                 }
             }

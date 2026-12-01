@@ -205,14 +205,30 @@ final class SessionChooser: NSObject, ObservableObject, NSWindowDelegate {
         w.backgroundColor = Theme.nsBackground
         w.delegate = self
         w.centerOnCurrentScreen()
+        // It appears above every other window, active, and the Dock icon bounces, so the person
+        // sees it is ready even when Difform was in the background (Bivio-09); once in front it
+        // is a window like any other (the owner's correction on the 1.5.1 test).
+        w.level = .floating
         window = w
         NSApp.activate()
-        w.makeKeyAndOrderFront(nil)
+        w.orderFrontRegardless()
+        w.makeKey()
+        attention = NSApp.requestUserAttention(.criticalRequest)
+    }
+
+    private var attention: Int?
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        if let attention { NSApp.cancelUserAttentionRequest(attention) }
+        attention = nil
+        window?.level = .normal
     }
 
     func finish(_ result: AgentSessionChoice?) {
         guard let continuation else { return }
         self.continuation = nil
+        if let attention { NSApp.cancelUserAttentionRequest(attention) }
+        attention = nil
         if let result { Self.lastChoice = result }
         window?.delegate = nil
         window?.close()
@@ -278,17 +294,5 @@ enum OtherCopy {
     private final class ParamsBox: @unchecked Sendable {
         let value: [String: Any]
         init(_ value: [String: Any]) { self.value = value }
-    }
-}
-
-extension NSWindow {
-    /// In the middle of the screen the person is working on (the one with the pointer), not a
-    /// little above it as `center()` places it: where every window of this kind opens (the
-    /// owner's rule on the 1.4.0 round, Bivio-03); the person can then move it anywhere.
-    func centerOnCurrentScreen() {
-        let pointer = NSEvent.mouseLocation
-        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.main else { return center() }
-        let area = screen.visibleFrame
-        setFrameOrigin(NSPoint(x: (area.midX - frame.width / 2).rounded(), y: (area.midY - frame.height / 2).rounded()))
     }
 }

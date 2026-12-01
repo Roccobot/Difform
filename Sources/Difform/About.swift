@@ -113,9 +113,9 @@ enum AboutWindow {
             w.title = L("About Difform")
             w.isReleasedWhenClosed = false
             w.backgroundColor = Theme.nsBackground
-            w.center()
             window = w
         }
+        if window?.isVisible == false { window?.centerOnCurrentScreen() }
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate()
     }

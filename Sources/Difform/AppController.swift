@@ -226,15 +226,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         let controller = ComparisonWindowController(model: model)
         controllers.append(controller)
         if !visible {
-            controller.window?.center()
+            controller.window?.centerOnCurrentScreen()
             return controller
         }
         if let host = tabbedWith ?? (Prefs.shared.preferTabs ? NSApp.keyWindow : nil), let window = controller.window, host.tabbingIdentifier == window.tabbingIdentifier {
             host.addTabbedWindow(window, ordered: .above)
-        } else if let last = controllers.dropLast().last?.window, let window = controller.window {
-            window.setFrameTopLeftPoint(window.cascadeTopLeft(from: NSPoint(x: last.frame.minX, y: last.frame.maxY)))
-        } else {
-            controller.window?.center()
+        } else if let window = controller.window {
+            place(window)
         }
         if activate {
             controller.showWindow(nil)
@@ -243,6 +241,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             controller.window?.orderFrontRegardless()
         }
         return controller
+    }
+
+    /// A new comparison window in the middle of the screen, one step down and to the right for
+    /// each comparison window already on the screen (a group of panels counts once): Bivio-03.
+    private func place(_ window: NSWindow) {
+        let others = controllers.compactMap(\.window).filter { other in
+            other !== window && other.isVisible && (other.tabGroup?.selectedWindow ?? other) === other
+        }
+        window.centerOnCurrentScreen(cascade: others.count)
     }
 
     func windowClosed(_ controller: ComparisonWindowController) {
@@ -274,11 +281,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         let model = ComparisonModel()
         let controller = ComparisonWindowController(model: model)
         controllers.append(controller)
-        if let last = controllers.dropLast().last?.window, let window = controller.window {
-            window.setFrameTopLeftPoint(window.cascadeTopLeft(from: NSPoint(x: last.frame.minX, y: last.frame.maxY)))
-        } else {
-            controller.window?.center()
-        }
+        if let window = controller.window { place(window) }
         controller.showWindow(nil)
         NSApp.activate()
     }
@@ -362,6 +365,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
 
     @objc func showSettings(_ sender: Any?) {
         makeSettingsWindowIfNeeded()
+        if settingsWindow?.isVisible == false && !screenshotMode { settingsWindow?.centerOnCurrentScreen() }
         if screenshotMode {
             settingsWindow?.orderFrontRegardless()
         } else {
@@ -394,7 +398,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             // comparison's window.
             if screenshotMode { window.setFrame(NSRect(x: 80, y: 80, width: 1280, height: 800), display: true) }
             window.isReleasedWhenClosed = false
-            window.center()
+            window.centerOnCurrentScreen()
             settingsWindow = window
         }
     }

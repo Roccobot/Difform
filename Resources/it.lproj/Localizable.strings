@@ -384,6 +384,7 @@
 /* Recent comparisons menu */
 "No recent comparisons" = "Nessun confronto recente";
 "Clear recents" = "Cancella recenti";
+"Remove all recents" = "Rimuovi tutti i recenti";
 "Do you really want to clear the recent comparisons?" = "Vuoi davvero cancellare i confronti recenti?";
 "Clear" = "Cancella";
 "Remove from recents" = "Rimuovi dai recenti";
@@ -464,6 +465,7 @@
 "It works off the screen; Difform's icon in the menu bar shows it is at work." = "Lavora fuori dallo schermo; l'icona di Difform nella barra dei menu dice che è al lavoro.";
 "Chat" = "Chat";
 "Integrated chat" = "Chat integrata";
+"Hi! I'm connected to this Difform window. Write here what you want to do." = "Ciao! Sono collegato a questa finestra di Difform. Scrivimi qui che cosa vuoi fare.";
 "Talk with the agent in the integrated chat panel." = "Dialoga con l'agente usando il pannello chat integrato.";
 "Continue this conversation" = "Continua questa conversazione";
 "New conversation" = "Nuova conversazione";

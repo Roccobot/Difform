@@ -231,7 +231,8 @@ public enum ToolCatalog {
     not to edit by hand.
     When you are done, call set_agent_mode with visible: hidden comparisons come on the screen and \
     the icon goes away.
-    Chat in this conversation: what the person writes in the panel reaches you as \
+    Chat in this conversation: the panel already greets the person in your name, so don't greet \
+    them again: start listening at once. What the person writes in the panel reaches you as \
     <channel source="difform"> messages when this session was started with \
     claude --dangerously-load-development-channels server:difform, otherwise only while you loop \
     on wait_for_message; answer with send_message.

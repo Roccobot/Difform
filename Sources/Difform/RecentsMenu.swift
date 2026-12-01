@@ -43,7 +43,11 @@ final class RecentsMenu: NSObject, NSMenuDelegate {
         _ = AppController.shared.openComparison(left: .file(a), right: .file(b))
     }
 
-    @objc private func clearRecents(_ sender: Any?) {
+    @objc private func clearRecents(_ sender: Any?) { Self.confirmClearing() }
+
+    /// Asks once, then clears the list: from this menu and from a recent's context menu on the
+    /// start screen (Bivio-08).
+    @MainActor static func confirmClearing() {
         let alert = NSAlert()
         alert.messageText = L("Do you really want to clear the recent comparisons?")
         alert.addButton(withTitle: L("Clear"))

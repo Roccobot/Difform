@@ -415,8 +415,13 @@ enum AgentHandler {
             let instance = choice.copy == .separate ? Instance.agentCopy : Instance.current
             out["instance"] = instance ?? NSNull()
             var steps: [(String, [String: Any])] = [("set_agent_mode", ["mode": choice.mode.rawValue])]
-            if choice.chat {
-                steps.append((choice.conversation == .new ? "interactive_agent_mode" : "agent_mode", ["on": true]))
+            if choice.chat && choice.conversation == .new {
+                steps.append(("interactive_agent_mode", ["on": true]))
+            } else if choice.chat {
+                // The greeting is in the panel when it appears, so the person's first message
+                // finds the agent already listening (Bivio-07).
+                steps.append(("agent_mode", ["on": true, "message": L("Hi! I'm connected to this Difform window. Write here what you want to do.")]))
+                out["note"] = "The chat panel already greets the person in your name: don't greet them again. Read what they write with wait_for_message now (or as channel messages), and answer with send_message."
             }
             if instance == Instance.current {
                 for (method, stepParams) in steps {

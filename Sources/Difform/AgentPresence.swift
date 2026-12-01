@@ -57,7 +57,7 @@ final class AgentPresence: NSObject, ObservableObject, NSMenuDelegate {
     private func bringOnScreen(_ id: String, front: Bool) {
         guard let controller = AppController.shared.controllers.first(where: { $0.model.id == id }), let window = controller.window else { return }
         window.isExcludedFromWindowsMenu = false
-        if !window.isVisible { window.center() }
+        if !window.isVisible { window.centerOnCurrentScreen() }
         if front {
             NSApp.activate()
             window.makeKeyAndOrderFront(nil)

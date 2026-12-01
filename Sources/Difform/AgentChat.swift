@@ -1,4 +1,5 @@
 import AppKit
+import DifformCore
 import SwiftUI
 
 /// One message of the conversation with an agent, in the panel under the comparison.
@@ -23,8 +24,9 @@ final class AgentChat: ObservableObject {
     @Published private(set) var messages: [AgentChatMessage] = []
     /// The agent is working on the last message (shown as a small "thinking" line).
     @Published var agentBusy = false
-    /// What the person wrote that the agent has not read yet.
-    private var inbox: [AgentChatMessage] = []
+    /// What the person wrote that the agent has not answered yet (ChatInbox: a pushed message
+    /// stays until the agent reads or answers).
+    private var inbox = ChatInbox<AgentChatMessage>()
     /// The person closed the panel; the agent learns it at its next read.
     private(set) var closedByPerson = false
 
@@ -53,20 +55,20 @@ final class AgentChat: ObservableObject {
             interactive.send(trimmed)
             agentBusy = true
         } else {
-            inbox.append(message)
+            inbox.add(message)
         }
     }
 
     func agentSays(_ text: String) {
         messages.append(AgentChatMessage(from: .agent, text: text))
         agentBusy = false
+        inbox.acknowledge()
     }
 
     /// What the person wrote and nobody has read yet, taken now (for the connector, which pushes
     /// it into the agent's session as soon as it arrives).
     func takePending() -> [AgentChatMessage] {
-        let arrived = inbox
-        inbox.removeAll()
+        let arrived = inbox.takeForPush()
         if !arrived.isEmpty { agentBusy = true }
         return arrived
     }
@@ -75,11 +77,10 @@ final class AgentChat: ObservableObject {
     func waitForPerson(seconds: Double) async -> [AgentChatMessage] {
         agentBusy = false
         let deadline = Date().addingTimeInterval(seconds)
-        while inbox.isEmpty && isOpen && Date() < deadline {
+        while inbox.unread.isEmpty && isOpen && Date() < deadline {
             try? await Task.sleep(for: .milliseconds(250))
         }
-        let arrived = inbox
-        inbox.removeAll()
+        let arrived = inbox.takeForReading()
         if !arrived.isEmpty { agentBusy = true }
         return arrived
     }
