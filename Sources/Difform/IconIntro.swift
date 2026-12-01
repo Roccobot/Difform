@@ -67,8 +67,17 @@ struct IconIntroFrame: View {
     /// 2026-12-01: before, it waited and came down over the last second); the base stays at the
     /// icon's size.
     static let startScale = 1.1
-    /// Cubic ease-out: moving at once, slowing to a stop.
-    static func landed(_ t: Double) -> Double { 1 - pow(1 - progress(t, 0, end), 3) }
+    /// Moving at once and at a nearly even pace, braking only towards the end (the owner's
+    /// correction of 2026-12-01: a cubic ease-out slowed down all along, and crept for the last
+    /// two seconds).
+    private static let landing = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.3, y: 0.39),
+                                                  endControlPoint: UnitPoint(x: 0.5, y: 1))
+    static func landed(_ t: Double) -> Double { landing.value(at: progress(t, 0, end)) }
+    /// The glyph's shadow on the base while it is still high: as on the icon (black at 30%,
+    /// blurred by 9.44 and moved 6.61 down and to the right, in the icon's 1024 units), but up to
+    /// this many times wider, softer and further, and fainter; it narrows as the glyph comes down
+    /// and gives way to the icon's own shadow, which is whole at the landing (the owner's idea).
+    static let liftedSpread = 2.0
     /// The base comes in almost at once and slowly, under the strokes being drawn: 0.1 seconds after
     /// the start it begins, blurred by 4 points, and 0.2 seconds before the end it is whole and
     /// sharp (the owner's request of 2026-12-01; seconds as played, so times the speed here).
@@ -196,18 +205,33 @@ struct IconIntroFrame: View {
         // in while they are drawn, and the shapes in the shadow layers showed through it.
         if base > 0 {
             let whole = t >= Self.strokes[2].1
+            let landed = Self.landed(t), high = 1 - landed
+            // The lifted shadow reaches further than a stroke's own: a wider area around each.
+            let far = StrokeStyle(lineWidth: GlyphStrokes.lineWidth + 160, lineCap: .round, lineJoin: .round)
             context.drawLayer { layer in
                 layer.opacity = base
                 if !whole {
                     layer.drawLayer { area in
-                        area.addFilter(.blur(radius: 12))
-                        for case let path? in drawn { area.stroke(path, with: .color(.white), style: reach) }
+                        area.addFilter(.blur(radius: 16))
+                        for case let path? in drawn { area.stroke(path, with: .color(.white), style: far) }
                     }
                     layer.blendMode = .sourceIn
                 }
                 layer.drawLayer { outside in
-                    outside.draw(shapes, in: square)
-                    for shadow in shadows { outside.draw(shadow, in: square) }
+                    outside.drawLayer { exact in
+                        exact.opacity = landed
+                        exact.draw(shapes, in: square)
+                        for shadow in shadows { exact.draw(shadow, in: square) }
+                    }
+                    if high > 0 {
+                        let grow = 1 + Self.liftedSpread * high
+                        outside.drawLayer { lifted in
+                            lifted.opacity = high * (1 - 0.35 * high)
+                            lifted.addFilter(.blur(radius: 9.44 * grow))
+                            lifted.translateBy(x: 6.61 * grow, y: 6.61 * grow)
+                            for case let path? in drawn { lifted.stroke(path, with: .color(.black.opacity(0.3)), style: style) }
+                        }
+                    }
                     outside.blendMode = .destinationOut
                     for path in GlyphStrokes.all { outside.stroke(path, with: .color(.white), style: mask) }
                 }
