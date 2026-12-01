@@ -26,6 +26,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         Prefs.shared.applyAppearance()
         MainMenu.install()
         KeyRouter.install()
+        SelectionNoteMenu.shared.install()
         if !screenshotMode && !Edition.isAppStore {
             agentServer = AgentServer()
             agentServer?.start()
@@ -118,7 +119,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     func application(_ application: NSApplication, open urls: [URL]) {
         openedSomething = true
         // Saved comparisons open on their own; the other files are paired as before.
-        let saved = urls.filter { $0.isFileURL && (ReferenceComparison.readableExtensions + [PackageComparison.fileExtension]).contains($0.pathExtension.lowercased()) }
+        let saved = urls.filter(Self.isSavedComparison)
         for url in saved { _ = openSaved(url) }
         let fileURLs = SupportedFiles.filter(urls.filter { $0.isFileURL && !saved.contains($0) })
         let schemeURLs = urls.filter { $0.scheme == "difform" }
@@ -149,12 +150,31 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     /// Opens a saved comparison (.dif or .difform). A .dif whose file can't be found asks what to
     /// do. Returns the window, or nil when nothing was opened.
     @discardableResult
-    func openSaved(_ url: URL, interactive: Bool = true, activate: Bool = true, visible: Bool = true, byAgent: Bool = false) -> ComparisonWindowController? {
+    /// A saved comparison (.dre or .difform), which always opens as a comparison, never as a file
+    /// or a folder to compare (Bivio-11).
+    static func isSavedComparison(_ url: URL) -> Bool { SavedComparisonFile.isSaved(url) }
+
+    /// Saved comparisons dropped on a comparison window (Bivio-11): the first goes into that window
+    /// when both its sides are empty, the others into new windows or panels, as Settings says.
+    func openSaved(_ urls: [URL], droppedOn model: ComparisonModel) {
+        let here = controllers.first { $0.model === model }
+        var target = model.left == nil && model.right == nil ? here : nil
+        for url in urls {
+            let host = Prefs.shared.preferTabs ? here?.window : nil
+            if let c = openSaved(url, into: target, tabbedWith: target == nil ? host : nil) {
+                c.window?.makeKeyAndOrderFront(nil)
+            }
+            target = nil
+        }
+    }
+
+    func openSaved(_ url: URL, interactive: Bool = true, activate: Bool = true, visible: Bool = true, byAgent: Bool = false,
+                   into target: ComparisonWindowController? = nil, tabbedWith host: NSWindow? = nil) -> ComparisonWindowController? {
         do {
             if url.pathExtension.lowercased() == PackageComparison.fileExtension {
                 let contents = try PackageComparison.open(url)
                 let c = openComparison(left: .file(contents.left), right: .file(contents.right), label: url.deletingPathExtension().lastPathComponent,
-                                       activate: activate, visible: visible, byAgent: byAgent)
+                                       activate: activate, tabbedWith: host, visible: visible, byAgent: byAgent, into: target)
                 c.model.notes = PackageComparison.notes(url).map(AgentNote.init)
                 return c
             }
@@ -185,7 +205,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             }
             guard case .found(let a) = sides.left, case .found(let b) = sides.right else { return nil }
             let c = openComparison(left: .file(a), right: .file(b), label: url.deletingPathExtension().lastPathComponent,
-                                   activate: activate, visible: visible, byAgent: byAgent)
+                                   activate: activate, tabbedWith: host, visible: visible, byAgent: byAgent, into: target)
             c.model.notes = ReferenceComparison.notes(url).map(AgentNote.init)
             return c
         } catch {
@@ -217,8 +237,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     @discardableResult
     /// `visible` false keeps the window off the screen: an agent's comparison out of sight
     /// (AgentPresence), which never takes the person's empty window.
-    func openComparison(left: Source?, right: Source?, label: String? = nil, activate: Bool = true, tabbedWith: NSWindow? = nil, visible: Bool = true, byAgent: Bool = false) -> ComparisonWindowController {
+    func openComparison(left: Source?, right: Source?, label: String? = nil, activate: Bool = true, tabbedWith: NSWindow? = nil, visible: Bool = true, byAgent: Bool = false,
+                        into target: ComparisonWindowController? = nil) -> ComparisonWindowController {
         openedSomething = true
+        // A given window with both sides empty takes the comparison (a saved one dropped on it).
+        if let target, target.model.left == nil, target.model.right == nil {
+            target.model.label = label
+            target.model.setSides(left: left, right: right)
+            return target
+        }
         // Reuse an untouched empty window instead of piling up windows.
         if visible, let empty = controllers.first(where: { $0.model.left == nil && $0.model.right == nil && $0.model.notes.isEmpty }), tabbedWith == nil {
             empty.model.label = label
@@ -248,6 +275,23 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         return controller
     }
 
+    /// Bivio-15: once the panels are on, the comparison windows on the screen become panels of the
+    /// first one opened, in the order they were opened (an agent's comparisons out of sight stay
+    /// where they are).
+    func gatherIntoPanels() {
+        // Panels of other groups are windows too, just not in front: all of them are taken.
+        let windows = controllers.filter { !AgentPresence.shared.isHidden($0.model.id) }.compactMap(\.window)
+        guard var last = windows.first else { return }
+        for window in windows {
+            window.tabbingMode = .preferred
+            if window !== windows[0] {
+                last.addTabbedWindow(window, ordered: .above)
+                last = window
+            }
+        }
+        windows[0].makeKeyAndOrderFront(nil)
+    }
+
     /// The comparison windows on the screen, a group of panels counting once.
     private var windowsOnScreen: [NSWindow] {
         controllers.compactMap(\.window).filter { w in
@@ -273,7 +317,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             alert.addButton(withTitle: L("Yes"))
             alert.addButton(withTitle: L("Not now"))
             alert.beginSheetModal(for: window) { response in
-                if response == .alertFirstButtonReturn { Prefs.shared.preferTabs = true }
+                if response == .alertFirstButtonReturn {
+                    Prefs.shared.preferTabs = true
+                    self.gatherIntoPanels()
+                }
             }
         }
     }

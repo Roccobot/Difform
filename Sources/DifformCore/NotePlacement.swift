@@ -13,12 +13,23 @@ public enum NotePlacement {
         return rows.firstIndex { (side == "right" ? $0.right : $0.left).contains(index) }
     }
 
+    /// ⌘O and ⌘P (Bivio-12): the side ("left" or "right") and line (1-based) a note on the current
+    /// difference goes to, on the asked side when it has lines in that row, else on the other one
+    /// (a line only added or only removed); nil when neither has.
+    public static func shortcut(asked: String, in row: DiffRow) -> (side: String, line: Int)? {
+        let order = asked == "left" ? [("left", row.left), ("right", row.right)] : [("right", row.right), ("left", row.left)]
+        guard let (side, range) = order.first(where: { !$0.1.isEmpty }) else { return nil }
+        return (side, range.lowerBound + 1)
+    }
+
     /// The words selected in a row: the side and line (1-based) that hold them and where they are
-    /// in that line. B wins when both sides hold them (the newer version, the owner's 'decidi tu').
-    public static func anchor(selected: String, in row: DiffRow, left: [String], right: [String]) -> (side: String, line: Int, range: Range<Int>)? {
+    /// in that line. When both sides hold them, the side the selection was made on (`prefer`, read
+    /// from where the pointer is, Bivio-13), else B (the newer version, the owner's 'decidi tu').
+    public static func anchor(selected: String, in row: DiffRow, left: [String], right: [String], prefer: String? = nil) -> (side: String, line: Int, range: Range<Int>)? {
         let words = selected.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty, !words.contains("\n") else { return nil }
-        for (side, range, lines) in [("right", row.right, right), ("left", row.left, left)] {
+        let sides = [("right", row.right, right), ("left", row.left, left)]
+        for (side, range, lines) in prefer == "left" ? sides.reversed() : sides {
             for index in range where index < lines.count {
                 let text = lines[index]
                 guard let found = text.range(of: words) else { continue }

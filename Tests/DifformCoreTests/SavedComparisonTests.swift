@@ -59,6 +59,17 @@ final class SavedComparisonTests: XCTestCase {
         XCTAssertEqual(second.map(\.lastPathComponent), ["a 2.txt", "b 2.txt"])
         XCTAssertEqual(try String(contentsOf: out.appendingPathComponent("a.txt"), encoding: .utf8), "uno\ncambiato\n")
     }
+
+    /// Bivio-11: a saved comparison is never a file or a folder to compare.
+    func testSavedComparisonsAreKnownByTheirExtension() {
+        for name in ["a.dre", "b.DRE", "c.difform", "d.dif", "e.ref", "f.difref"] {
+            XCTAssertTrue(SavedComparisonFile.isSaved(URL(fileURLWithPath: "/tmp/" + name)), name)
+        }
+        for name in ["a.txt", "b.difformx", "c", "d.md"] {
+            XCTAssertFalse(SavedComparisonFile.isSaved(URL(fileURLWithPath: "/tmp/" + name)), name)
+        }
+        XCTAssertFalse(SavedComparisonFile.isSaved(URL(string: "difform://compare?a=x.dre")!))
+    }
 }
 
 private extension ReferenceComparison.Side {
@@ -67,4 +78,5 @@ private extension ReferenceComparison.Side {
         if case .found(let a) = self, case .found(let b) = other, a.resolvingSymlinksInPath().path == b.resolvingSymlinksInPath().path { return other }
         return self
     }
+
 }

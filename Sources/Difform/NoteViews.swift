@@ -202,9 +202,72 @@ struct NotesIntroCard: View {
     }
 }
 
+/// Bivio-13: a right click on selected text opens macOS's own menu for it (Look up, Translate,
+/// Copy...), not the row's. When it opens in a comparison window it keeps only the web search and
+/// Copy, with no separators, and gets the note item at the bottom: 'Highlight in a new note', or 'Add to note' when
+/// the row under the pointer already has a note. The item goes away with the menu.
+@MainActor
+final class SelectionNoteMenu: NSObject {
+    static let shared = SelectionNoteMenu()
+    private var added: [(NSMenu, NSMenuItem)] = []
+
+    func install() {
+        NotificationCenter.default.addObserver(self, selector: #selector(began(_:)), name: NSMenu.didBeginTrackingNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(ended(_:)), name: NSMenu.didEndTrackingNotification, object: nil)
+    }
+
+    @objc private func began(_ note: Notification) {
+        guard let menu = note.object as? NSMenu, menu.supermenu == nil, menu !== NSApp.mainMenu,
+              menu.items.contains(where: { $0.action == #selector(NSText.copy(_:)) }),
+              !menu.items.contains(where: { $0.action == #selector(addNote(_:)) }),
+              let controller = NSApp.keyWindow?.windowController as? ComparisonWindowController,
+              controller.model.textComparison != nil, let row = controller.model.pointerRow
+        else { return }
+        // Only what a comparison's text needs (the owner's choice, 2026-12-01): searching the web
+        // for the words and copying them; Look up, Translate, Share, Font, Summarize, Writing
+        // Tools, Spelling, Substitutions and Speech go, and every separator with them.
+        for item in menu.items {
+            let action = item.action.map(NSStringFromSelector)?.lowercased() ?? ""
+            let keep = item.action == #selector(NSText.copy(_:)) || action.contains("searchwith")
+            if !keep { menu.removeItem(item) }
+        }
+        let title = controller.model.noteAbove[row] != nil ? L("Add to note") : L("Highlight in a new note")
+        let item = NSMenuItem(title: title, action: #selector(addNote(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = [row, Self.pointerSide(in: controller.window) == "left" ? 0 : 1]
+        menu.addItem(item)
+        added = [(menu, item)]
+    }
+
+    @objc private func ended(_ note: Notification) {
+        // After the item's action, which runs once the menu has closed.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            for (menu, item) in self.added where menu.items.contains(item) { menu.removeItem(item) }
+            self.added = []
+        }
+    }
+
+    @objc private func addNote(_ sender: NSMenuItem) {
+        guard let place = sender.representedObject as? [Int], place.count == 2,
+              let controller = NSApp.keyWindow?.windowController as? ComparisonWindowController,
+              let words = SelectionReader.selectedText(),
+              controller.model.addSelectionNote(rowIndex: place[0], words: words, side: place[1] == 0 ? "left" : "right")
+        else { NSSound.beep(); return }
+    }
+
+    /// The half of the window the pointer is on: in the side-by-side view, A on the left and B on
+    /// the right; the words selected are on that side.
+    static func pointerSide(in window: NSWindow?) -> String? {
+        guard let window, let content = window.contentView, Prefs.shared.viewMode == .blocks else { return nil }
+        let x = window.convertPoint(fromScreen: NSEvent.mouseLocation).x
+        return x < content.bounds.midX ? "left" : "right"
+    }
+}
+
 /// The words selected in the comparison's text, read by asking the selected text to copy itself
 /// and then putting back what the clipboard held: SwiftUI's selectable text doesn't tell its
-/// selection otherwise. Used by a row's 'Add a note to the selection' and 'Add to note'.
+/// selection otherwise. Used by 'Highlight in a new note' and 'Add to note'.
 @MainActor
 enum SelectionReader {
     static func selectedText() -> String? {

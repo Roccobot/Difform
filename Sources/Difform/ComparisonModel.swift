@@ -673,6 +673,27 @@ final class ComparisonModel: ObservableObject, Identifiable {
     }
 
     /// A note of the person on a line of A or B (Bivio-05), its text written at once.
+    /// The row under the pointer, for the note items added to the menu of selected text
+    /// (Bivio-13): that menu is macOS's own, and knows nothing of rows. Not published: it changes
+    /// on every move of the pointer and nothing is drawn from it.
+    var pointerRow: Int?
+
+    /// The words selected in a row: a new note about them, or more words for the note already
+    /// above the row, its text untouched (Bivio-05). False when the selection isn't in the row.
+    @discardableResult
+    func addSelectionNote(rowIndex: Int, words: String, side: String? = nil) -> Bool {
+        guard let t = textComparison, t.rows.indices.contains(rowIndex),
+              let anchor = NotePlacement.anchor(selected: words, in: t.rows[rowIndex], left: t.left.lines, right: t.right.lines, prefer: side)
+        else { return false }
+        let mark = NoteMark(side: anchor.side, line: anchor.line, range: anchor.range)
+        if noteAbove[rowIndex] != nil {
+            addMark(mark, toNoteAboveRow: rowIndex)
+        } else {
+            addPersonNote(side: anchor.side == "right" ? .right : .left, line: anchor.line, marks: [mark])
+        }
+        return true
+    }
+
     func addPersonNote(side: Side, line: Int, marks: [NoteMark] = []) {
         let note = AgentNote(id: String(UUID().uuidString.prefix(8)).lowercased(), changeIndex: nil,
                              side: side == .right ? "right" : "left", line: line, text: "", author: Prefs.shared.userName,

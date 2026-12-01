@@ -184,6 +184,7 @@ enum MainMenu {
         add(.wrapAround, to: m)
         m.addItem(.separator())
         add(.jumpToLine, to: m)
+        add(.addNoteLeft, to: m)
         add(.addNote, to: m)
         m.addItem(.separator())
         add(.swapSides, to: m)

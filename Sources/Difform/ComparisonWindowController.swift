@@ -143,16 +143,16 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
     @objc func previousChange(_ sender: Any?) { model.previousChange() }
     @objc func swapSides(_ sender: Any?) { model.swap() }
 
-    /// ⌘P (Bivio-05): a note on the selected difference, on B when it has lines there (the
-    /// newer version), else on A; written at once.
-    @objc func addNote(_ sender: Any?) {
+    /// ⌘O and ⌘P (Bivio-05, Bivio-12): a note on the selected difference, on A or on B, or on the
+    /// other side when the asked one has no lines there; written at once.
+    @objc func addNoteLeft(_ sender: Any?) { addNote(on: "left") }
+    @objc func addNote(_ sender: Any?) { addNote(on: "right") }
+
+    private func addNote(on side: String) {
         guard let t = model.textComparison, let ci = model.currentChange,
-              let row = t.rows.first(where: { $0.changeIndex == ci }) else { NSSound.beep(); return }
-        if !row.right.isEmpty {
-            model.addPersonNote(side: .right, line: row.right.lowerBound + 1)
-        } else {
-            model.addPersonNote(side: .left, line: row.left.lowerBound + 1)
-        }
+              let row = t.rows.first(where: { $0.changeIndex == ci }),
+              let place = NotePlacement.shortcut(asked: side, in: row) else { NSSound.beep(); return }
+        model.addPersonNote(side: place.side == "left" ? .left : .right, line: place.line)
     }
     @objc func showFind(_ sender: Any?) { model.findVisible = true }
     @objc func findNextMatch(_ sender: Any?) { model.findVisible = true; model.findNext() }
@@ -305,12 +305,12 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
     /// image, so the toolbar centres it on the button like any icon.
     func highlightSave(_ on: Bool) {
         let symbol = NSImage(systemSymbolName: "square.and.arrow.down", accessibilityDescription: L("Save comparison"))
-        guard on, let glyph = symbol?.withSymbolConfiguration(.init(pointSize: 13, weight: .regular)
+        guard on, let glyph = symbol?.withSymbolConfiguration(.init(pointSize: 15, weight: .regular)
             .applying(.init(paletteColors: [Theme.nsAccentText]))) else {
             saveItem?.image = symbol
             return
         }
-        let side: CGFloat = 28
+        let side: CGFloat = 34
         let ringed = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
             let ring = NSBezierPath(ovalIn: rect.insetBy(dx: 1, dy: 1))
             Theme.nsAccentSoft.setFill(); ring.fill()

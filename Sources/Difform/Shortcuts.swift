@@ -93,7 +93,7 @@ struct Shortcut: Codable, Equatable, Hashable {
 
 /// Commands that can get a custom shortcut, with their default shortcuts.
 enum CommandID: String, CaseIterable, Identifiable {
-    case newComparison, openFiles, nextChange, previousChange, swapSides, jumpToLine, addNote
+    case newComparison, openFiles, nextChange, previousChange, swapSides, jumpToLine, addNoteLeft, addNote
     case find, findNext, findPrevious
     case sideBySide, unified, ignoreWhitespace, lineByLine, wrapLines, lineNumbers, collapseUnchanged, showInvisibles
     case minimapRight, minimapLeft, minimapHidden, biggerText, smallerText, wrapAround
@@ -110,7 +110,8 @@ enum CommandID: String, CaseIterable, Identifiable {
         case .previousChange: return L("Previous difference")
         case .swapSides: return L("Swap A and B")
         case .jumpToLine: return L("Go to line…")
-        case .addNote: return L("Add a note")
+        case .addNoteLeft: return L("Add a note on A")
+        case .addNote: return L("Add a note on B")
         case .find: return L("Find…")
         case .findNext: return L("Find next")
         case .findPrevious: return L("Find previous")
@@ -157,6 +158,7 @@ enum CommandID: String, CaseIterable, Identifiable {
         case .previousChange: return #selector(ComparisonWindowController.previousChange(_:))
         case .swapSides: return #selector(ComparisonWindowController.swapSides(_:))
         case .jumpToLine: return #selector(ComparisonWindowController.jumpToLine(_:))
+        case .addNoteLeft: return #selector(ComparisonWindowController.addNoteLeft(_:))
         case .addNote: return #selector(ComparisonWindowController.addNote(_:))
         case .find: return #selector(ComparisonWindowController.showFind(_:))
         case .findNext: return #selector(ComparisonWindowController.findNextMatch(_:))
@@ -202,11 +204,13 @@ enum CommandID: String, CaseIterable, Identifiable {
         let leftArrow = Shortcut.arrow(NSLeftArrowFunctionKey), rightArrow = Shortcut.arrow(NSRightArrowFunctionKey)
         switch self {
         case .newComparison: return Shortcut("n", .command)
-        case .openFiles: return Shortcut("o", .command)
+        // ⌘O adds a note on A, beside ⌘P on B (the owner's choice Nota-02), so Open takes ⇧⌘O.
+        case .openFiles: return Shortcut("o", [.command, .shift])
         case .nextChange: return Shortcut(down, .command)
         case .previousChange: return Shortcut(up, .command)
         case .swapSides: return Shortcut("\\", .command)
         case .jumpToLine: return Shortcut("l", .command)
+        case .addNoteLeft: return Shortcut("o", .command)
         case .addNote: return Shortcut("p", .command)
         case .find: return Shortcut("f", .command)
         case .findNext: return Shortcut("g", .command)

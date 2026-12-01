@@ -197,24 +197,18 @@ struct TextDiffView: View {
         // The words selected in this row: a new note about them, or, when the row already has
         // one, only more words for that note, its text untouched (the owner's rule, Bivio-05).
         if model.noteAbove[rowIndex] != nil {
-            Button(L("Add to note")) { addSelection(row, rowIndex: rowIndex, toNote: true) }
+            Button(L("Add to note")) { addSelection(rowIndex: rowIndex) }
         } else {
-            Button(L("Add a note to the selection")) { addSelection(row, rowIndex: rowIndex, toNote: false) }
+            Button(L("Highlight in a new note")) { addSelection(rowIndex: rowIndex) }
         }
     }
 
     private func menuTitle(_ command: CommandID) -> String { command.tooltip }
 
-    private func addSelection(_ row: DiffRow, rowIndex: Int, toNote: Bool) {
+    private func addSelection(rowIndex: Int) {
         guard let words = SelectionReader.selectedText(),
-              let anchor = NotePlacement.anchor(selected: words, in: row, left: comparison.left.lines, right: comparison.right.lines) else {
+              model.addSelectionNote(rowIndex: rowIndex, words: words, side: SelectionNoteMenu.pointerSide(in: NSApp.keyWindow)) else {
             NSSound.beep(); return
-        }
-        let mark = NoteMark(side: anchor.side, line: anchor.line, range: anchor.range)
-        if toNote {
-            model.addMark(mark, toNoteAboveRow: rowIndex)
-        } else {
-            model.addPersonNote(side: anchor.side == "right" ? .right : .left, line: anchor.line, marks: [mark])
         }
     }
 
@@ -260,6 +254,7 @@ struct TextDiffView: View {
                 if let ci = row.changeIndex { model.select(change: ci, scroll: false) }
             }
             .contextMenu { rowMenu(row, rowIndex: index) }
+            .onHover { inside in if inside { model.pointerRow = index } }
             .id(item.id)
         case .collapsed(let start, let count):
             CollapsedRowView(count: count, metrics: metrics) { model.expandRun(containing: start) }

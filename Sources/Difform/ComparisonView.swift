@@ -83,7 +83,12 @@ struct ComparisonView: View {
                 .onChange(of: g.size.width) { contentWidth = g.size.width }
         })
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers, location in
-            loadURLs(providers) { urls in
+            loadURLs(providers) { dropped in
+                // Saved comparisons open as comparisons (Bivio-11); the rest are files to compare.
+                let saved = dropped.filter(AppController.isSavedComparison)
+                if !saved.isEmpty { AppController.shared.openSaved(saved, droppedOn: model) }
+                let urls = dropped.filter { !saved.contains($0) }
+                guard !urls.isEmpty else { return }
                 let ok = SupportedFiles.filter(urls)
                 guard !ok.isEmpty else { return }
                 // One file dropped on a comparison takes the place of the side it lands on, even
@@ -382,11 +387,11 @@ struct EmptyComparisonView: View {
         let card = RoundedRectangle(cornerRadius: 18, style: .continuous)
         return ZStack {
             HStack(spacing: 0) {
-                DropZone(letter: "A", source: model.left) { urls in
+                DropZone(letter: "A", source: model.left, model: model) { urls in
                     if urls.count >= 2 { model.accept(urls: urls) } else if let u = urls.first { model.setSides(left: .file(u), right: model.right) }
                 }
                 Theme.divider.frame(width: 1).padding(.vertical, 28)
-                DropZone(letter: "B", source: model.right) { urls in
+                DropZone(letter: "B", source: model.right, model: model) { urls in
                     if urls.count >= 2 { model.accept(urls: urls) } else if let u = urls.first { model.setSides(left: model.left, right: .file(u)) }
                 }
             }
@@ -410,6 +415,8 @@ struct EmptyComparisonView: View {
 struct DropZone: View {
     let letter: String
     let source: Source?
+    /// The comparison the zone belongs to, where a saved comparison dropped on it opens.
+    var model: ComparisonModel? = nil
     let accept: ([URL]) -> Void
     @State private var targeted = false
 
@@ -438,7 +445,12 @@ struct DropZone: View {
         // The half takes a light accent veil while a file is dragged over it.
         .background(Theme.accent.opacity(targeted ? 0.12 : 0))
         .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
-            loadURLs(providers) { urls in
+            loadURLs(providers) { dropped in
+                // Saved comparisons open as comparisons (Bivio-11); the rest are files to compare.
+                let saved = dropped.filter(AppController.isSavedComparison)
+                if !saved.isEmpty, let model { AppController.shared.openSaved(saved, droppedOn: model) }
+                let urls = dropped.filter { !saved.contains($0) }
+                guard !urls.isEmpty else { return }
                 let ok = SupportedFiles.filter(urls)
                 if !ok.isEmpty { accept(ok) }
             }

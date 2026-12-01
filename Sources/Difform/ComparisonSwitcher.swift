@@ -117,6 +117,8 @@ final class ComparisonSwitcher: ObservableObject {
 /// border, the keys under it.
 private struct SwitcherGrid: View {
     @ObservedObject var switcher: ComparisonSwitcher
+    /// The card under the pointer: a click opens it, so it shows it can be clicked (Bivio-14).
+    @State private var hovered: String?
 
     static let card: CGFloat = 196
     static let gap: CGFloat = 14
@@ -137,7 +139,9 @@ private struct SwitcherGrid: View {
                 ScrollView {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(Self.card), spacing: Self.gap), count: columns), spacing: Self.gap) {
                         ForEach(Array(switcher.entries.enumerated()), id: \.element.id) { i, entry in
-                            card(entry, on: i == switcher.chosen).onTapGesture { switcher.open(i) }
+                            card(entry, on: i == switcher.chosen, hover: hovered == entry.id)
+                                .onHover { inside in hovered = inside ? entry.id : (hovered == entry.id ? nil : hovered) }
+                                .onTapGesture { switcher.open(i) }
                         }
                     }
                 }
@@ -155,7 +159,7 @@ private struct SwitcherGrid: View {
         .ignoresSafeArea()
     }
 
-    private func card(_ entry: ComparisonSwitcher.Entry, on: Bool) -> some View {
+    private func card(_ entry: ComparisonSwitcher.Entry, on: Bool, hover: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Group {
                 if let picture = entry.picture {
@@ -172,8 +176,9 @@ private struct SwitcherGrid: View {
         }
         .padding(8)
         .frame(width: Self.card)
-        .background(RoundedRectangle(cornerRadius: 10).fill(on ? Theme.accentSoft : Color.clear))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(on ? Theme.accent : Color.clear, lineWidth: 2))
+        .background(RoundedRectangle(cornerRadius: 10).fill(on ? Theme.accentSoft : hover ? Theme.accentSoft.opacity(0.55) : Color.clear))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(on ? Theme.accent : hover ? Theme.accent.opacity(0.45) : Color.clear, lineWidth: on ? 2 : 1.5))
+        .animation(.easeOut(duration: 0.12), value: hover)
         .contentShape(Rectangle())
         .accessibilityLabel(entry.title)
         .accessibilityAddTraits(on ? .isSelected : [])

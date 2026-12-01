@@ -187,3 +187,11 @@ public enum SavedComparisonError: Error, LocalizedError {
         }
     }
 }
+
+/// A saved comparison, a reference or a package: wherever it is dropped or opened it opens as a
+/// comparison, never as a file or a folder to compare (Bivio-11).
+public enum SavedComparisonFile {
+    public static func isSaved(_ url: URL) -> Bool {
+        url.isFileURL && (ReferenceComparison.readableExtensions + [PackageComparison.fileExtension]).contains(url.pathExtension.lowercased())
+    }
+}
