@@ -281,6 +281,8 @@ for match in re.finditer(r'^## (\d+)\. ([^\n]+)\n(.*?)(?=^## |\Z)', md, re.M | r
 # named in a `<!-- chiavi: a b c -->` comment, so one card can hold a family of short strings.
 labels = []
 label_keys = set()
+# The keys taken from a label's id, which may be only a name for the card (e-aggiornamenti).
+id_keys = set()
 labels_match = re.search(r'^## Etichette testuali\n(.*?)(?=^## |\Z)', md, re.M | re.S)
 if labels_match:
     for lm in re.finditer(r'^### ([^\n]+)\n(.*?)(?=^### |\Z)', labels_match[1], re.M | re.S):
@@ -302,7 +304,9 @@ if labels_match:
         if a11y:
             entry['a11y'] = True
         labels.append(entry)
-        label_keys.add(entry['id'][2:] if entry['id'].startswith('e-') else entry['id'])
+        id_key = entry['id'][2:] if entry['id'].startswith('e-') else entry['id']
+        label_keys.add(id_key)
+        id_keys.add(id_key)
         for comment in re.findall(r'<!--(.*?)-->', raw, re.S):
             named = re.match(r'\s*chiavi:(.*)', comment, re.S)
             if named:
@@ -373,6 +377,8 @@ italian_strings = PROFILE['strings']
 if '--approve-labels' in sys.argv:
     current, approved = italian_strings(), json.loads(APPROVED.read_text(encoding='utf-8'))
     for key in sorted(label_keys):
+        if key not in current and key in id_keys:
+            continue
         if key not in current:
             raise SystemExit(f'Etichetta {key}: la chiave non esiste in {PROFILE["strings_name"]}')
         approved[key] = current[key]
