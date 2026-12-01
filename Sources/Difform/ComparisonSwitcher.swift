@@ -89,6 +89,9 @@ final class ComparisonSwitcher: ObservableObject {
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.level = .floating
+        // The panel never becomes key (the keys stay with the comparison), so it asks for the
+        // pointer's moves itself, or its cards would never know they are under it (Bivio-14).
+        panel.acceptsMouseMovedEvents = true
         panel.isReleasedWhenClosed = false
         panel.contentView = NSHostingView(rootView: SwitcherGrid(switcher: self))
         panel.orderFrontRegardless()
