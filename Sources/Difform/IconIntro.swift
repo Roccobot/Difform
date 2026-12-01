@@ -3,10 +3,10 @@ import SwiftUI
 
 /// The icon at the top of the About panel, introduced once each time the panel appears: the
 /// icon's own glyph drawn one stroke at a time as in the loading animation, each interlace shadow
-/// arriving with the stroke that casts it, a little bigger than on the icon; then the base
-/// appears under it and the glyph
-/// comes down onto it, slowing to a stop exactly in place, where the real icon takes over and
-/// stays still. With Reduce Motion on, or without the layers, the real icon shows at once.
+/// arriving with the stroke that casts it, a little bigger than on the icon, while the base comes
+/// in under it, blurred at first and sharp just before the end; then the glyph comes down onto
+/// it, slowing to a stop exactly in place, where the real icon takes over and stays still. With
+/// Reduce Motion on, or without the layers, the real icon shows at once.
 /// Author: Rocco Casadei, a.k.a. Roccobot
 struct IconIntro: View {
     var size: CGFloat = 112
@@ -68,8 +68,11 @@ struct IconIntroFrame: View {
     static let landingStart = end - 1
     private static let landing = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.25, y: 0),
                                                   endControlPoint: UnitPoint(x: 0.1, y: 1))
-    /// The base fades in under the glyph while it comes down, and is whole before it lands.
-    static let baseStart = 2.1, baseEnd = 2.8
+    /// The base comes in almost at once and slowly, under the strokes being drawn: 0.1 seconds after
+    /// the start it begins, blurred by 4 points, and 0.2 seconds before the end it is whole and
+    /// sharp (the owner's request of 2026-12-01; seconds as played, so times the speed here).
+    static let baseStart = 0.1 * IconIntro.speed, baseEnd = end - 0.2 * IconIntro.speed
+    static let baseBlur: CGFloat = 4
     /// On the light window the white glyph is outlined in petrol, the dark end of the base's teal,
     /// until the base is under it.
     private static let petrol = Color(red: 0x0B / 255, green: 0x4F / 255, blue: 0x5C / 255)
@@ -95,25 +98,32 @@ struct IconIntroFrame: View {
             // icon comes in over the last moments, while the glyph is all but still. The two are
             // added, so the half-covered pixels of the rounded edge don't pile up.
             let real = Self.progress(t, Self.end - Self.handOver, Self.end)
+            let base = Self.baseShown(t)
             ZStack {
-                Canvas { context, size in draw(in: &context, size: size) }
-                    .opacity(1 - real)
+                ZStack {
+                    // The base under the glyph, with its blur measured in points on the screen.
+                    if base > 0 {
+                        Image(nsImage: layers.base).resizable().interpolation(.high)
+                            .blur(radius: Self.baseBlur * (1 - base))
+                            .opacity(base)
+                    }
+                    Canvas { context, size in draw(in: &context, size: size) }
+                }
+                .opacity(1 - real)
                 if real > 0 { Self.icon.opacity(real).blendMode(.plusLighter) }
             }
             .compositingGroup()
         }
     }
 
+    /// How much of the base shows, 0 to 1, eased at both ends.
+    static func baseShown(_ t: Double) -> Double { easeInOut(progress(t, baseStart, baseEnd)) }
+
     private func draw(in context: inout GraphicsContext, size: CGSize) {
         let scale = size.width / 1024
         context.scaleBy(x: scale, y: scale)
         let square = CGRect(x: 0, y: 0, width: 1024, height: 1024)
-        let base = Self.easeInOut(Self.progress(t, Self.baseStart, Self.baseEnd))
-        if base > 0 {
-            var under = context
-            under.opacity = base
-            under.draw(under.resolve(Image(nsImage: layers.base)), in: square)
-        }
+        let base = Self.baseShown(t)
         // Each stroke drawn so far, nil until it starts.
         let drawn: [Path?] = zip(GlyphStrokes.all, Self.strokes).map { path, span in
             let done = Self.progress(t, span.0, span.1)

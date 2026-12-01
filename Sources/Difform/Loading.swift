@@ -127,12 +127,43 @@ enum LoadingRecorder {
 
     /// The renderer draws in extended sRGB, and a GIF has no color profile: drawn as it is, a
     /// Display P3 image (the real icon) came out more saturated than in the app.
-    private static func sRGB(_ image: CGImage) -> CGImage? {
+    static func sRGB(_ image: CGImage) -> CGImage? {
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         return context.makeImage()
+    }
+}
+
+/// The About panel's icon introduction for the site (--intro-web <folder>): its frames as PNGs, on
+/// nothing, at 3x of the site's 148 points, 50 per second, one folder per appearance
+/// (intro-light, intro-dark), the last frame the still icon. The site's animated WebP is made from
+/// them with img2webp.
+enum IntroWebRecorder {
+    static let points: CGFloat = 148, scale: CGFloat = 3, fps = 50.0
+
+    static func write(to folder: URL) {
+        guard let layers = Credits.introLayers() else { return }
+        let frames = Int((IconIntro.duration * fps).rounded(.up))
+        for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let scheme: ColorScheme = name == "dark" ? .dark : .light
+            let out = folder.appendingPathComponent("intro-\(name)")
+            try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+            NSAppearance(named: appearance)!.performAsCurrentDrawingAppearance {
+                for i in 0...frames {
+                    let renderer = ImageRenderer(content: IconIntroFrame(t: Double(i) / fps * IconIntro.speed, dark: scheme == .dark, layers: layers)
+                        .frame(width: points, height: points)
+                        .environment(\.colorScheme, scheme))
+                    renderer.scale = scale
+                    guard let image = renderer.cgImage.flatMap({ LoadingRecorder.sRGB($0) }),
+                          let png = CGImageDestinationCreateWithURL(out.appendingPathComponent(String(format: "%03d.png", i)) as CFURL, "public.png" as CFString, 1, nil)
+                    else { continue }
+                    CGImageDestinationAddImage(png, image, nil)
+                    CGImageDestinationFinalize(png)
+                }
+            }
+        }
     }
 }
 
