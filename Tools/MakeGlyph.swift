@@ -1,11 +1,11 @@
 // Draws the icon's glyph (Assets/Icon/Difform.icon/Assets/glyph.png, 2048 px, transparent) with
-// Core Graphics from the shapes of the owner's Assets/Icon/Difform-app-v3-intreccio.svg, keeping
+// Core Graphics from the shapes of the owner's Assets/Icon/Difform-glyph-interlaced.svg, keeping
 // its interlace: in the upper half line 2 passes over the curve and line 1 under it, in the
 // lower half the other way round. The shapes are one translucent layer, so a crossing has the
 // same color as the rest, with no seam; what is on top is told by the shadows, blurred in full
 // (an SVG renderer clipped them to the shapes' boxes): each falls only where neither its own
 // shape nor a shape above it is, so it darkens the shapes below.
-//   swift Tools/MakeGlyph.swift Assets/Icon/Difform-app-v3-intreccio.svg Assets/Icon/Difform.icon/Assets/glyph.png
+//   swift Tools/MakeGlyph.swift Assets/Icon/Difform-glyph-interlaced.svg Assets/Icon/Difform.icon/Assets/glyph.png
 // With a folder as third argument it also writes the glyph's parts for the About panel's icon
 // introduction (Tools/MakeIntroLayers.swift): shapes.png, the shapes alone, and shadow-line1.png,
 // shadow-curve.png and shadow-line2.png, the shapes with only the shadows that stroke casts.
