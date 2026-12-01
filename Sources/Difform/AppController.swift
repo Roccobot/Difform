@@ -261,14 +261,20 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         let asked = AppDefaults.store.bool(forKey: "panelsSuggested")
         guard let window, PanelsSuggestion.shouldAsk(openWindows: windowsOnScreen.count, panelsOn: Prefs.shared.preferTabs, alreadyAsked: asked)
         else { return }
-        AppDefaults.store.set(true, forKey: "panelsSuggested")
-        let alert = NSAlert()
-        alert.messageText = L("Turn on panels?")
-        alert.informativeText = L("They let you keep several comparisons open at the same time without lots of windows scattered across the screen.")
-        alert.addButton(withTitle: L("Yes"))
-        alert.addButton(withTitle: L("Not now"))
-        alert.beginSheetModal(for: window) { response in
-            if response == .alertFirstButtonReturn { Prefs.shared.preferTabs = true }
+        // A moment after the window is on the screen: a sheet begun while it is still being shown
+        // never appears. Asked counts only once the sheet is up.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak window] in
+            guard let window, window.isVisible, window.attachedSheet == nil,
+                  !AppDefaults.store.bool(forKey: "panelsSuggested") else { return }
+            AppDefaults.store.set(true, forKey: "panelsSuggested")
+            let alert = NSAlert()
+            alert.messageText = L("Turn on panels?")
+            alert.informativeText = L("They let you keep several comparisons open at the same time without lots of windows scattered across the screen.")
+            alert.addButton(withTitle: L("Yes"))
+            alert.addButton(withTitle: L("Not now"))
+            alert.beginSheetModal(for: window) { response in
+                if response == .alertFirstButtonReturn { Prefs.shared.preferTabs = true }
+            }
         }
     }
 

@@ -201,7 +201,7 @@ enum AgentHandler {
             let right = try source(params, "right")
             let place = AgentPresence.shared.mode.opening(activateRequested: params["activate"] as? Bool ?? true)
             let c = app.openComparison(left: left, right: right, label: params["label"] as? String, activate: place.activate,
-                                       visible: place.onScreen, byAgent: true)
+                                       visible: place.onScreen, byAgent: agent != nil)
             adopt(c)
             if let agent { c.model.agentActivity = AgentActivity(author: agent, message: L("opened this comparison")) }
             try await waitForResult(c.model)
@@ -292,7 +292,7 @@ enum AgentHandler {
             let c = try target()
             return c.model.notes.map { note -> [String: Any] in
                 ["note_id": note.id, "difference_index": note.changeIndex as Any, "author": note.author, "text": note.text,
-                 "person": note.person,
+                 "side": note.side as Any, "line": note.line as Any, "person": note.person,
                  "highlights": note.marks.map { ["side": $0.side, "line": $0.line] }]
             }
 

@@ -59,7 +59,10 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
     }
 
     private func installToolbar() {
-        let toolbar = NSToolbar(identifier: "DifformToolbar")
+        // One identifier per window: AppKit keeps toolbars with the same identifier in step, so
+        // the Export button a package adds to its own toolbar went into every window's, twice
+        // with a second package, and laying out the duplicate ended the app.
+        let toolbar = NSToolbar(identifier: "DifformToolbar-\(model.id)")
         toolbar.displayMode = .iconOnly
         toolbar.delegate = toolbarDelegate
         window?.toolbar = toolbar
