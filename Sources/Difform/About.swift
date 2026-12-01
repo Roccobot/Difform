@@ -101,8 +101,11 @@ enum AboutWindow {
     private static var window: NSWindow?
 
     static func show() {
-        if window == nil {
-            let host = NSHostingController(rootView: AboutView().background(Theme.background))
+        // A new view each time, so the icon's introduction plays at every opening (Bivio-01).
+        let host = NSHostingController(rootView: AboutView().background(Theme.background))
+        if let window {
+            window.contentViewController = host
+        } else {
             let w = NSWindow(contentViewController: host)
             w.styleMask = [.titled, .closable, .fullSizeContentView]
             w.titlebarAppearsTransparent = true

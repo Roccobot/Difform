@@ -115,6 +115,9 @@ public enum ToolCatalog {
     ["name": "save",
      "description": "Save the edited sides to their files: both (default), or only left (A) or right (B).",
      "inputSchema": schema(["comparison_id": idProp, "side": ["type": "string", "enum": ["both", "left", "right"]]])],
+    ["name": "start_session",
+     "description": "Call this first whenever the person asks you to open or use Difform, in any words. Difform shows them a window where they choose which copy of Difform you work in (theirs, or a separate one started with a copy of their settings), the mode (normal, live or out of sight) and the integrated chat (this conversation, or a new Claude Code session that Difform starts). It returns their choice, already applied: with a separate copy every following tool works on that copy. If they cancel, ask them what they want instead.",
+     "inputSchema": schema([:])],
     ["name": "set_agent_mode",
      "description": "How you work with Difform, as the person chose (see the server instructions): headless keeps the comparisons you open in windows off the screen, which every tool and screenshot still reach, with an icon in the menu bar telling the person Difform is in use; live brings the window of each comparison you act on to the front, with 'An agent is at work: don't edit by hand.' in its bottom bar; visible, when you are done, puts any hidden comparison on the screen and removes the icon.",
      "inputSchema": schema(["mode": ["type": "string", "enum": ["headless", "live", "visible"]]], required: ["mode"])],
@@ -129,7 +132,7 @@ public enum ToolCatalog {
      "inputSchema": schema(["comparison_id": idProp, "on": ["type": "boolean"], "message": ["type": "string"],
                             "position": ["type": "string", "enum": ["bottom", "side"], "description": "Where the panel goes (the person can move it). Default bottom."]], required: ["on"])],
     ["name": "interactive_agent_mode",
-     "description": "Interactive agent mode: Difform starts its own Claude Code session in the background, connected to a chat panel in its window, so the person talks to an agent right there for as long as the panel is open. It is a NEW session, separate from yours: ask the person first (see the server instructions). context hands over what you know so far; message is the first line shown in the panel.",
+     "description": "Interactive agent mode: Difform starts its own Claude Code session in the background, connected to a chat panel in its window, so the person talks to an agent right there for as long as the panel is open. It is a NEW session, separate from yours: the person chooses it in start_session's window, which starts it; call this yourself only when they ask for it later. context hands over what you know so far; message is the first line shown in the panel.",
      "inputSchema": schema(["comparison_id": idProp, "on": ["type": "boolean"], "context": ["type": "string"],
                             "message": ["type": "string"], "position": ["type": "string", "enum": ["bottom", "side"]]], required: ["on"])],
     ["name": "wait_for_message",
@@ -174,7 +177,7 @@ public enum ToolCatalog {
     "go_to_difference": "go_to_difference", "go_to_line": "go_to_line", "add_note": "add_note", "list_notes": "list_notes",
     "remove_note": "remove_note", "clear_notes": "clear_notes", "set_status": "set_status", "swap_sides": "swap_sides",
     "set_options": "set_options", "close_comparison": "close_comparison", "apply_difference": "apply_difference",
-    "set_edit_mode": "set_edit_mode", "save": "save", "set_agent_mode": "set_agent_mode", "screenshot": "screenshot",
+    "set_edit_mode": "set_edit_mode", "save": "save", "set_agent_mode": "set_agent_mode", "start_session": "start_session", "screenshot": "screenshot",
     "set_appearance": "set_appearance", "set_language": "set_language", "show_tour": "show_tour",
     "replace_side": "replace_side", "list_recent_comparisons": "list_recent_comparisons",
     "remove_recent_comparison": "remove_recent_comparison", "clear_recent_comparisons": "clear_recent_comparisons",
@@ -211,32 +214,29 @@ public enum ToolCatalog {
     - The app: check_for_updates (a new version, shown in Sparkle's window).
     - Changing files: set_edit_mode (read_only or semi_manual), apply_difference (copy one side's \
     version to the other, or keep both), save (both sides, or only left or right).
-    - Working with the person: set_agent_mode (headless, live or visible), screenshot (a picture of \
+    - Working with the person: start_session (their choice of copy, mode and chat, first of all), \
+    set_agent_mode (headless, live or visible), screenshot (a picture of \
     a comparison or of a Settings tab, which you see, also out of sight), agent_mode (a chat panel \
     in Difform), wait_for_message and send_message (read and answer in that panel).
 
-    When the person asks you to do something with Difform, first ask them one multiple-choice \
-    question, in their language, offering 'Headless mode (Difform works out of sight, and an icon \
-    in the menu bar says it is in use)', 'Live mode (you see every step in Difform)' and \
-    'Interactive agent mode (with the integrated chat)'.
-    Headless mode: call set_agent_mode with headless before opening anything. Your comparisons open \
-    in windows off the screen; every tool works on them, and screenshot shows you what they look \
-    like. The person can bring one forward from the menu bar icon, which switches to live mode.
-    Live mode: call set_agent_mode with live. Each comparison you act on comes to the front, and \
-    its bottom bar asks the person not to edit by hand.
-    In both, call set_agent_mode with visible when you are done: hidden comparisons come on the \
-    screen and the icon goes away.
-    Interactive agent mode: Difform starts a new Claude Code session of its own, connected to a chat \
-    panel in its window. Before starting it, tell the person exactly this, in their language (in \
-    Italian, word for word): "La modalità agente interattiva (con la chat integrata), prevede di \
-    avviare una nuova sessione separata da questa. Se va bene, dammi conferma, altrimenti puoi \
-    tenere aperte contemporaneamente questa finestra e quella di Difform e lavorare in modalità \
-    agente normale". Only after they confirm, call interactive_agent_mode on true, passing in \
-    context what you know of their task. If they don't confirm, offer headless or live mode.
-    agent_mode, wait_for_message and send_message are a lighter chat panel tied to this session: \
-    messages reach you as <channel source="difform"> messages when this session was started with \
+    When the person asks you to open or use Difform, in any words, call start_session first: \
+    Difform shows them a window to choose the copy (theirs or a separate one), the mode and the \
+    integrated chat, and applies the choice before it returns. Don't ask them these questions \
+    yourself.
+    Normal mode: what you open shows like the person's own windows.
+    Out of sight (headless): your comparisons open in windows off the screen; every tool works on \
+    them, and screenshot shows you what they look like. The person can bring one forward from the \
+    menu bar icon, which switches to live mode.
+    Live mode: each comparison you act on comes to the front, and its bottom bar asks the person \
+    not to edit by hand.
+    When you are done, call set_agent_mode with visible: hidden comparisons come on the screen and \
+    the icon goes away.
+    Chat in this conversation: what the person writes in the panel reaches you as \
+    <channel source="difform"> messages when this session was started with \
     claude --dangerously-load-development-channels server:difform, otherwise only while you loop \
-    on wait_for_message.
+    on wait_for_message; answer with send_message.
+    Chat in a new conversation: Difform has started a Claude Code session of its own, connected \
+    to the panel (interactive_agent_mode); tell the person it is there, and stop.
     To change files: set_edit_mode semi_manual, apply_difference for each difference, then save.
     To test Difform without touching the person's own copy, start a second one with \
     DIFFORM_INSTANCE=<name> (open -n): it keeps its own settings, recent comparisons and \

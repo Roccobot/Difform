@@ -23,7 +23,9 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
         window.toolbarStyle = .unified
         window.tabbingIdentifier = "DifformComparison"
         window.tabbingMode = Prefs.shared.preferTabs ? .preferred : .automatic
-        window.setFrameAutosaveName("DifformComparisonWindow")
+        // macOS keeps the size and place in the app's own defaults, whatever the instance: another
+        // copy of Difform (Instance) would move the person's window, so only theirs remembers it.
+        if Instance.current == nil { window.setFrameAutosaveName("DifformComparisonWindow") }
         window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self

@@ -91,7 +91,8 @@ struct AgentChatHeader: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "sparkles").foregroundStyle(Theme.accentText)
-            Text(LF("Interactive agent: %@", chat.agentName))
+            // The agent's name as its client gives it; a call that names no agent shows none.
+            Text(chat.agentName == "Difform" ? L("Connected agent") : LF("Connected agent: %@", chat.agentName))
                 .font(.system(size: 12, weight: .semibold))
                 .lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 4)

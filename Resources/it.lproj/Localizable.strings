@@ -323,7 +323,8 @@
 "A preview that Anthropic turns on account by account: if Claude Code says channels are not available, the agent reads the chat only while it works." = "È un'anteprima che Anthropic attiva account per account: se Claude Code dice che i canali non sono disponibili, l'agente legge la chat solo mentre lavora.";
 "Interactive agent mode: %@" = "Modalità agente interattiva: %@";
 "Close interactive agent mode" = "Chiudi la modalità agente interattiva";
-"Interactive agent: %@" = "Agente interattivo: %@";
+"Connected agent: %@" = "Agente collegato: %@";
+"Connected agent" = "Agente collegato";
 "Interactive agent mode is on: write here what to do with these files." = "La modalità agente interattiva è attiva: scrivi qui che cosa fare con questi file.";
 "The interactive session has ended. Close the panel, or ask the agent in the terminal to start it again." = "La sessione interattiva è terminata. Chiudi il pannello, oppure chiedi all'agente nel terminale di riavviarla.";
 "Export" = "Esporta";
@@ -445,3 +446,28 @@
 "An agent is using Difform out of sight" = "Un agente sta usando Difform senza finestre";
 "Show and watch live" = "Mostra e segui dal vivo";
 "Agent" = "Agente";
+
+/* The window an agent shows when it opens Difform (Bivio, 1.5.0) */
+"%@ wants to use Difform" = "%@ vuole usare Difform";
+"Choose where and how it works." = "Scegli dove e come lavora.";
+"Copy of Difform" = "Copia di Difform";
+"This copy" = "Questa copia";
+"It works on the windows and comparisons you already have open." = "Lavora sulle finestre e sui confronti che hai già aperto.";
+"A separate copy" = "Una copia separata";
+"A second Difform with your settings: what it does there doesn't change yours." = "Una seconda copia di Difform con le tue impostazioni: quello che fa lì non cambia la tua.";
+"Mode" = "Modalità";
+"Normal" = "Normale";
+"Its windows open like yours." = "Le sue finestre si aprono come le tue.";
+"Live" = "Dal vivo";
+"Each window it works on comes to the front, with a notice in the bottom bar." = "Ogni finestra su cui lavora viene davanti, con un avviso nella barra in basso.";
+"Out of sight" = "Senza finestre";
+"It works off the screen; Difform's icon in the menu bar shows it is at work." = "Lavora fuori dallo schermo; l'icona di Difform nella barra dei menu dice che è al lavoro.";
+"Chat" = "Chat";
+"Integrated chat" = "Chat integrata";
+"Talk with the agent in the integrated chat panel." = "Dialoga con l'agente usando il pannello chat integrato.";
+"Continue this conversation" = "Continua questa conversazione";
+"New conversation" = "Nuova conversazione";
+"In the chat you answer the agent you're already talking to." = "Nella chat rispondi all'agente con cui stai già parlando.";
+"Difform starts a new Claude Code session, connected to the chat." = "Difform avvia una nuova sessione di Claude Code, collegata alla chat.";
+"Not available out of sight: the chat needs a window visible on the screen." = "Non disponibile senza finestre: la chat ha bisogno di una finestra visibile sullo schermo.";
+"Start" = "Inizia";

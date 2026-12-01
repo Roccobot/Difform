@@ -94,7 +94,7 @@ enum LoadingRecorder {
                 }
                 guard let layers = Credits.introLayers() else { return }
                 record(folder.appendingPathComponent("about-\(name).gif"), frames: introFrames) { i in
-                    IconIntroFrame(t: Double(i) / 30, dark: scheme == .dark, layers: layers)
+                    IconIntroFrame(t: Double(i) / 30 * IconIntro.speed, dark: scheme == .dark, layers: layers)
                         .frame(width: 112, height: 112)
                         .padding(28)
                         .background(Theme.background)

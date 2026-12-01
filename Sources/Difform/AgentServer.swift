@@ -406,6 +406,32 @@ enum AgentHandler {
                     "note": open ? (arrived.isEmpty ? "Nothing yet: call wait_for_message again." : "Do what they ask, answer with send_message, then wait again.")
                                  : "The person closed agent mode: stop waiting."]
 
+        case "start_session":
+            // Bivio: the person chooses the copy, the mode and the chat in a window of its own.
+            guard let choice = await SessionChooser.ask(agent: author) else { return ["cancelled": true] }
+            var out: [String: Any] = ["copy": choice.copy.rawValue, "mode": choice.mode.rawValue,
+                                      "chat": choice.chat, "conversation": choice.conversation.rawValue]
+            // This copy is the one showing the window; the separate one is the agent's own.
+            let instance = choice.copy == .separate ? Instance.agentCopy : Instance.current
+            out["instance"] = instance ?? NSNull()
+            var steps: [(String, [String: Any])] = [("set_agent_mode", ["mode": choice.mode.rawValue])]
+            if choice.chat {
+                steps.append((choice.conversation == .new ? "interactive_agent_mode" : "agent_mode", ["on": true]))
+            }
+            if instance == Instance.current {
+                for (method, stepParams) in steps {
+                    if let answer = try await handle(method: method, params: stepParams, agent: agent) as? [String: Any],
+                       let id = answer["comparison_id"] { out["comparison_id"] = id }
+                }
+            } else {
+                let endpoint = try await OtherCopy.reach(instance)
+                for (method, stepParams) in steps {
+                    if let answer = try await OtherCopy.call(method, stepParams, agent: agent, on: endpoint) as? [String: Any],
+                       let id = answer["comparison_id"] { out["comparison_id"] = id }
+                }
+            }
+            return out
+
         case "set_agent_mode":
             guard let mode = (params["mode"] as? String).flatMap(AgentWorkMode.init(rawValue:)) else {
                 throw AgentError("mode must be headless, live or visible.")

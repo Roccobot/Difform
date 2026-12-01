@@ -29,6 +29,7 @@ struct ComparisonView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            VStack(spacing: 0) {
             // A rounded bar that floats under the toolbar, shown once a file is known.
             if model.left != nil || model.right != nil {
                 PathBarSlot(model: model, viewport: model.viewport)
@@ -41,7 +42,7 @@ struct ComparisonView: View {
             HStack(spacing: 0) {
                 if model.agentChat.isOpen && model.agentChat.atSide && chatOnLeft {
                     AgentChatPanel(chat: model.agentChat, atSide: true)
-                    Divider()
+                    Color.clear.frame(width: 1)
                 }
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -50,8 +51,19 @@ struct ComparisonView: View {
                     .allowsHitTesting(!model.isLoading || model.isLoadingVisible)
                     .tourArea(.text)
                 if model.agentChat.isOpen && model.agentChat.atSide && !chatOnLeft {
-                    Divider()
+                    Color.clear.frame(width: 1)
                     AgentChatPanel(chat: model.agentChat, atSide: true)
+                }
+            }
+            }
+            // The side chat's edge: one line from the window's top edge, through the title bar
+            // and the path bar, down to the bottom bar (the owner's note on the 1.5.0 test).
+            .overlay(alignment: chatOnLeft ? .leading : .trailing) {
+                if model.agentChat.isOpen && model.agentChat.atSide {
+                    Rectangle().fill(Theme.divider).frame(width: 1)
+                        .padding(chatOnLeft ? .leading : .trailing, AgentChat.sideWidth)
+                        .ignoresSafeArea(edges: .top)
+                        .allowsHitTesting(false)
                 }
             }
             if model.agentChat.isOpen && !model.agentChat.atSide {
@@ -260,9 +272,10 @@ struct PathBarView: View {
             .overlay(alignment: chatHeaderOnLeft == true ? .leading : .trailing) {
                 if let onLeft = chatHeaderOnLeft {
                     HStack(spacing: 0) {
-                        if !onLeft { Divider().padding(.vertical, 7) }
+                        // The window's own line runs through here (ComparisonView).
+                        if !onLeft { Color.clear.frame(width: 1) }
                         AgentChatHeader(chat: model.agentChat)
-                        if onLeft { Divider().padding(.vertical, 7) }
+                        if onLeft { Color.clear.frame(width: 1) }
                     }
                     .frame(width: AgentChat.sideWidth + 1 - Self.margin)
                 }

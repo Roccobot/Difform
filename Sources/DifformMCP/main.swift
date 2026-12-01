@@ -36,8 +36,18 @@ final class AppLink: MCPAppLink {
     }
 
     func callTool(_ name: String, arguments: [String: Any], agent: String) throws -> Any {
+        // The chooser opens in the copy this connector belongs to, wherever the last choice sent it.
+        if name == "start_session" { follow(instance: Instance.current) }
         let endpoint = try AgentAPI.ensureRunning()
-        return try AgentAPI.call("tool_call", params: ["name": name, "arguments": arguments], agent: agent, endpoint: endpoint, timeout: 60)
+        // start_session waits for the person to choose in its window.
+        let timeout: TimeInterval = name == "start_session" ? 15 * 60 : 60
+        return try AgentAPI.call("tool_call", params: ["name": name, "arguments": arguments], agent: agent, endpoint: endpoint, timeout: timeout)
+    }
+
+    /// The copy of Difform the person chose for this session in start_session's window.
+    func follow(instance: String?) {
+        AgentAPI.targetInstance = instance
+        lastPid = nil
     }
 
     /// Cheap enough to ask every few seconds: the endpoint file, and `status` only when the app

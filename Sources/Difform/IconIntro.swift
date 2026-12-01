@@ -10,8 +10,11 @@ import SwiftUI
 /// Author: Rocco Casadei, a.k.a. Roccobot
 struct IconIntro: View {
     var size: CGFloat = 112
+    /// The introduction plays 1.3 times faster than its frames are timed (Bivio-01, the owner's
+    /// request on the 1.4.0 round).
+    static let speed = 1.3
     /// The glyph is in place at this second, and the animation stops.
-    static let duration: Double = IconIntroFrame.end
+    static let duration: Double = IconIntroFrame.end / speed
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
@@ -23,7 +26,7 @@ struct IconIntro: View {
         Group {
             if let layers, !reduceMotion, !finished {
                 TimelineView(.animation) { timeline in
-                    IconIntroFrame(t: timeline.date.timeIntervalSince(start), dark: colorScheme == .dark, layers: layers)
+                    IconIntroFrame(t: timeline.date.timeIntervalSince(start) * Self.speed, dark: colorScheme == .dark, layers: layers)
                 }
             } else {
                 IconIntroFrame.icon

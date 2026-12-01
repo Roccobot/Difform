@@ -33,12 +33,18 @@ func launch() {
     var screenshotPath: String? = nil
     var launchedByAgent = false
     var loadingGIFFolder: String? = nil
+    var chooserPreviewFolder: String? = nil
     var fileArguments: [String] = []
     var index = 1
     while index < arguments.count {
         let arg = arguments[index]
         if arg == "--loading-gif", index + 1 < arguments.count {
             loadingGIFFolder = arguments[index + 1]
+            index += 2
+            continue
+        }
+        if arg == "--chooser-preview", index + 1 < arguments.count {
+            chooserPreviewFolder = arguments[index + 1]
             index += 2
             continue
         }
@@ -63,6 +69,10 @@ func launch() {
     let app = NSApplication.shared
     if let loadingGIFFolder {
         LoadingRecorder.write(to: URL(fileURLWithPath: loadingGIFFolder))
+        exit(0)
+    }
+    if let chooserPreviewFolder {
+        ChooserPreview.write(to: URL(fileURLWithPath: chooserPreviewFolder))
         exit(0)
     }
     let controller = AppController.shared

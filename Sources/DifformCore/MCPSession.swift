@@ -16,6 +16,13 @@ public protocol MCPAppLink: AnyObject {
     /// The tools revision of the app running now, or nil when no app is running. It must not
     /// start the app: it is asked every few seconds.
     func runningRevision() -> String?
+    /// From now on talk to this copy of Difform (`Instance`), or to the person's own with nil:
+    /// the person chose it in the window start_session shows.
+    func follow(instance: String?)
+}
+
+public extension MCPAppLink {
+    func follow(instance: String?) {}
 }
 
 /// The Model Context Protocol side of difform-mcp: answers JSON-RPC messages and decides when to
@@ -68,6 +75,10 @@ public final class MCPSession {
             let arguments = params["arguments"] as? [String: Any] ?? [:]
             do {
                 let result = try link.callTool(name, arguments: arguments, agent: agentName)
+                // start_session says which copy of Difform the person chose: the next calls go there.
+                if let answer = result as? [String: Any], answer.keys.contains("instance") {
+                    link.follow(instance: answer["instance"] as? String)
+                }
                 return ["jsonrpc": "2.0", "id": id, "result": ["content": try Self.content(for: result), "isError": false] as [String: Any]]
             } catch {
                 return ["jsonrpc": "2.0", "id": id, "result": ["content": [["type": "text", "text": error.localizedDescription]], "isError": true] as [String: Any]]

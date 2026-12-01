@@ -20,6 +20,7 @@ private final class FakeApp: MCPAppLink {
             throw AgentAPI.ClientError.server("Difform has no tool named '\(name)'. Read tools/list again for the current tools.")
         }
         called.append(name)
+        if let answer, name == "start_session" { return answer }
         if name == "screenshot" { return ["image_base64": "iVBORw0KGgo=", "mime_type": "image/png", "path": "/tmp/shot.png", "width": 2560] }
         return ["ok": true]
     }
@@ -34,11 +35,27 @@ private final class FakeApp: MCPAppLink {
 
     var instructions: String? = "Instructions of the running app."
     func runningInstructions() -> String? { revision == nil ? nil : instructions }
+
+    var answer: [String: Any]? = nil
+    var followed: [String?] = []
+    func follow(instance: String?) { followed.append(instance) }
 }
 
 final class MCPSessionTests: XCTestCase {
     private func request(_ method: String, _ params: [String: Any] = [:], id: Int = 1) -> [String: Any] {
         ["jsonrpc": "2.0", "id": id, "method": method, "params": params]
+    }
+
+    /// Bivio: with a separate copy chosen in start_session's window, the connector works there.
+    func testTheConnectorFollowsTheCopyThePersonChose() {
+        let app = FakeApp()
+        let session = MCPSession(link: app)
+        app.answer = ["copy": "separate", "instance": "agent"]
+        _ = session.handle(request("tools/call", ["name": "start_session", "arguments": [:]]))
+        app.answer = ["copy": "same", "instance": NSNull()]
+        _ = session.handle(request("tools/call", ["name": "start_session", "arguments": [:]], id: 2))
+        _ = session.handle(request("tools/call", ["name": "list_comparisons", "arguments": [:]], id: 3))
+        XCTAssertEqual(app.followed, ["agent", nil])
     }
 
     func testInitializeSaysTheListCanChange() {

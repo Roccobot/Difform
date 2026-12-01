@@ -9,10 +9,16 @@ import AppKit
 public enum AgentAPI {
     public static let bundleIdentifier = "com.roccobot.difform"
 
-    /// Difform's folder in Application Support; a test instance has one of its own (`Instance`).
-    public static var supportDirectory: URL {
+    /// The copy of Difform this process talks to: its own instance, or the one the person chose
+    /// for the agent (difform-mcp, after start_session).
+    nonisolated(unsafe) public static var targetInstance: String? = Instance.current
+
+    /// Difform's folder in Application Support; another instance has one of its own (`Instance`).
+    public static var supportDirectory: URL { supportDirectory(of: targetInstance) }
+
+    public static func supportDirectory(of instance: String?) -> URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        return Instance.supportPath(Instance.current).reduce(base) { $0.appendingPathComponent($1, isDirectory: true) }
+        return Instance.supportPath(instance).reduce(base) { $0.appendingPathComponent($1, isDirectory: true) }
     }
 
     public static var endpointFile: URL { supportDirectory.appendingPathComponent("agent-endpoint.json") }
@@ -27,8 +33,12 @@ public enum AgentAPI {
         }
     }
 
-    public static func readEndpoint() -> Endpoint? {
-        guard let data = try? Data(contentsOf: endpointFile),
+    public static func readEndpoint() -> Endpoint? { readEndpoint(of: targetInstance) }
+
+    /// The endpoint of a given copy of Difform (nil: the person's own), if it is running.
+    public static func readEndpoint(of instance: String?) -> Endpoint? {
+        let file = supportDirectory(of: instance).appendingPathComponent("agent-endpoint.json")
+        guard let data = try? Data(contentsOf: file),
               let ep = try? JSONDecoder().decode(Endpoint.self, from: data) else { return nil }
         // The file may be left over from an app that has quit.
         if kill(ep.pid, 0) != 0 && errno == ESRCH { return nil }
@@ -97,8 +107,8 @@ public enum AgentAPI {
         config.addsToRecentItems = false
         // No window of its own: the agent opens what it needs, on the screen or off it.
         config.arguments = ["--launched-by-agent"]
-        // A helper of a test instance starts that instance, beside the user's own copy.
-        if let instance = Instance.current {
+        // A helper of another instance starts that instance, beside the user's own copy.
+        if let instance = targetInstance {
             config.environment = [Instance.variable: instance]
             config.createsNewApplicationInstance = true
         }

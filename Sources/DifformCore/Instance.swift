@@ -8,6 +8,8 @@ import Foundation
 /// Author: Rocco Casadei, a.k.a. Roccobot
 public enum Instance {
     public static let variable = "DIFFORM_INSTANCE"
+    /// The separate copy an agent works in when the person chooses it (start_session).
+    public static let agentCopy = "agent"
 
     /// The instance's name, or `nil` for the user's own copy. Only letters, digits, '-' and '_'
     /// are kept (the name ends up in a folder and a defaults domain); a name with none of them is
