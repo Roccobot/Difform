@@ -1,0 +1,36 @@
+{
+
+}
+ok Default
+{
+
+}
+ok Dark
+{
+
+}
+ok TintedLight
+{
+
+}
+ok TintedDark
+{
+
+}
+ok ClearLight
+{
+
+}
+ok ClearDark
+{
+
+}
+ok Light
+Unknown rendition name: Tinted. Should be one of “Default”, “Dark”, “TintedLight”, “TintedDark”, “ClearLight” or “ClearDark”
+no Tinted
+Unknown rendition name: Clear. Should be one of “Default”, “Dark”, “TintedLight”, “TintedDark”, “ClearLight” or “ClearDark”
+no Clear
+{
+
+}
+ok Mono
