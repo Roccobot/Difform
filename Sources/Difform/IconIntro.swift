@@ -55,6 +55,9 @@ struct IconIntroFrame: View {
     let t: Double
     let dark: Bool
     let layers: IntroLayers
+    /// On the light window, the strokes as they end up from the start: no petrol outline, and the
+    /// glyph's whole shadow under each stroke as it is drawn (a look on trial, 2026-12-01).
+    var finalLook = false
 
     /// The strokes keep the loading animation's timing: line 1, the curve, line 2.
     static let strokes: [(Double, Double)] = [(0, 0.52), (0.52, 1.3), (1.3, 1.82)]
@@ -109,6 +112,9 @@ struct IconIntroFrame: View {
                     }
                     Canvas { context, size in draw(in: &context, size: size) }
                 }
+                // One layer, then faded: faded one by one, the base showed through the glyph twice
+                // over the hand-over and the glyph flashed white.
+                .compositingGroup()
                 .opacity(1 - real)
                 if real > 0 { Self.icon.opacity(real).blendMode(.plusLighter) }
             }
@@ -146,7 +152,7 @@ struct IconIntroFrame: View {
         }
         let shapes = context.resolve(Image(nsImage: layers.shapes))
         let shadows = layers.shadows.map { context.resolve(Image(nsImage: $0)) }
-        if !dark, base < 1 {
+        if !dark, !finalLook, base < 1 {
             // A petrol line around the strokes, never under them (the glyph lets a little through),
             // gone as the base comes in.
             context.drawLayer { layer in
@@ -179,14 +185,27 @@ struct IconIntroFrame: View {
             }
         }
         // Outside the strokes the glyph casts only shadow on the base: it comes in with the base,
-        // so at the landing the layers are the real icon.
-        if base > 0 {
+        // so at the landing the layers are the real icon (in the final look it is whole at once).
+        // Only around the strokes drawn so far, and never on a stroke still to come: the base comes
+        // in while they are drawn, and the shapes in the shadow layers showed through it.
+        let outer = finalLook && !dark ? 1 : base
+        if outer > 0 {
+            let whole = t >= Self.strokes[2].1
             context.drawLayer { layer in
-                layer.opacity = base
-                layer.draw(shapes, in: square)
-                for shadow in shadows { layer.draw(shadow, in: square) }
-                layer.blendMode = .destinationOut
-                for case let path? in drawn { layer.stroke(path, with: .color(.white), style: mask) }
+                layer.opacity = outer
+                if !whole {
+                    layer.drawLayer { area in
+                        area.addFilter(.blur(radius: 12))
+                        for case let path? in drawn { area.stroke(path, with: .color(.white), style: reach) }
+                    }
+                    layer.blendMode = .sourceIn
+                }
+                layer.drawLayer { outside in
+                    outside.draw(shapes, in: square)
+                    for shadow in shadows { outside.draw(shadow, in: square) }
+                    outside.blendMode = .destinationOut
+                    for path in GlyphStrokes.all { outside.stroke(path, with: .color(.white), style: mask) }
+                }
             }
         }
     }

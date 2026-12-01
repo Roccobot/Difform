@@ -137,22 +137,22 @@ enum LoadingRecorder {
 }
 
 /// The About panel's icon introduction for the site (--intro-web <folder>): its frames as PNGs, on
-/// nothing, at 3x of the site's 148 points, 50 per second, one folder per appearance
-/// (intro-light, intro-dark), the last frame the still icon. The site's animated WebP is made from
-/// them with img2webp.
+/// nothing, at 3x of the site's 148 points, 60 per second, one folder per look (intro-light,
+/// intro-light-final, intro-dark), the last frame the still icon. The site's two videos with
+/// transparency (HEVC for Safari, VP9 for the others) are made from them with ffmpeg.
 enum IntroWebRecorder {
-    static let points: CGFloat = 148, scale: CGFloat = 3, fps = 50.0
+    static let points: CGFloat = 148, scale: CGFloat = 3, fps = 60.0
 
     static func write(to folder: URL) {
         guard let layers = Credits.introLayers() else { return }
         let frames = Int((IconIntro.duration * fps).rounded(.up))
-        for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            let scheme: ColorScheme = name == "dark" ? .dark : .light
+        for (name, appearance, finalLook) in [("light", NSAppearance.Name.aqua, false), ("light-final", .aqua, true), ("dark", .darkAqua, false)] {
+            let scheme: ColorScheme = appearance == .darkAqua ? .dark : .light
             let out = folder.appendingPathComponent("intro-\(name)")
             try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
             NSAppearance(named: appearance)!.performAsCurrentDrawingAppearance {
                 for i in 0...frames {
-                    let renderer = ImageRenderer(content: IconIntroFrame(t: Double(i) / fps * IconIntro.speed, dark: scheme == .dark, layers: layers)
+                    let renderer = ImageRenderer(content: IconIntroFrame(t: Double(i) / fps * IconIntro.speed, dark: scheme == .dark, layers: layers, finalLook: finalLook)
                         .frame(width: points, height: points)
                         .environment(\.colorScheme, scheme))
                     renderer.scale = scale
