@@ -159,6 +159,13 @@ struct GeneralSettings: View {
                               note: L("Every changed line is a difference of its own: three changed lines in a row count as three."),
                               isOn: $prefs.lineByLine)
             }
+            Section {
+                // The name on the person's notes (Bivio-05).
+                TextField(text: $prefs.noteName, prompt: Text(L("User"))) {
+                    Text(L("Your name on notes"))
+                    Text(L("Shown on the notes you add to a comparison.")).foregroundStyle(Theme.secondaryText)
+                }
+            }
         }
         .formStyle(.grouped)
     }

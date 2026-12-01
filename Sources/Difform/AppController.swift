@@ -149,12 +149,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     /// Opens a saved comparison (.dif or .difform). A .dif whose file can't be found asks what to
     /// do. Returns the window, or nil when nothing was opened.
     @discardableResult
-    func openSaved(_ url: URL, interactive: Bool = true, activate: Bool = true, visible: Bool = true) -> ComparisonWindowController? {
+    func openSaved(_ url: URL, interactive: Bool = true, activate: Bool = true, visible: Bool = true, byAgent: Bool = false) -> ComparisonWindowController? {
         do {
             if url.pathExtension.lowercased() == PackageComparison.fileExtension {
                 let contents = try PackageComparison.open(url)
-                return openComparison(left: .file(contents.left), right: .file(contents.right), label: url.deletingPathExtension().lastPathComponent,
-                                      activate: activate, visible: visible)
+                let c = openComparison(left: .file(contents.left), right: .file(contents.right), label: url.deletingPathExtension().lastPathComponent,
+                                       activate: activate, visible: visible, byAgent: byAgent)
+                c.model.notes = PackageComparison.notes(url).map(AgentNote.init)
+                return c
             }
             var sides = try ReferenceComparison.read(url)
             for isLeft in [true, false] {
@@ -182,8 +184,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
                 }
             }
             guard case .found(let a) = sides.left, case .found(let b) = sides.right else { return nil }
-            return openComparison(left: .file(a), right: .file(b), label: url.deletingPathExtension().lastPathComponent,
-                                  activate: activate, visible: visible)
+            let c = openComparison(left: .file(a), right: .file(b), label: url.deletingPathExtension().lastPathComponent,
+                                   activate: activate, visible: visible, byAgent: byAgent)
+            c.model.notes = ReferenceComparison.notes(url).map(AgentNote.init)
+            return c
         } catch {
             if interactive {
                 let alert = NSAlert(error: error)
@@ -213,7 +217,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     @discardableResult
     /// `visible` false keeps the window off the screen: an agent's comparison out of sight
     /// (AgentPresence), which never takes the person's empty window.
-    func openComparison(left: Source?, right: Source?, label: String? = nil, activate: Bool = true, tabbedWith: NSWindow? = nil, visible: Bool = true) -> ComparisonWindowController {
+    func openComparison(left: Source?, right: Source?, label: String? = nil, activate: Bool = true, tabbedWith: NSWindow? = nil, visible: Bool = true, byAgent: Bool = false) -> ComparisonWindowController {
         openedSomething = true
         // Reuse an untouched empty window instead of piling up windows.
         if visible, let empty = controllers.first(where: { $0.model.left == nil && $0.model.right == nil && $0.model.notes.isEmpty }), tabbedWith == nil {
@@ -240,20 +244,43 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         } else {
             controller.window?.orderFrontRegardless()
         }
+        if !byAgent { suggestPanelsIfNeeded(controller.window) }
         return controller
+    }
+
+    /// The comparison windows on the screen, a group of panels counting once.
+    private var windowsOnScreen: [NSWindow] {
+        controllers.compactMap(\.window).filter { w in
+            w.isVisible && (w.tabGroup?.selectedWindow ?? w) === w
+        }
+    }
+
+    /// Bivio-04: at the eighth comparison window the person opens, once, the suggestion to turn on
+    /// the panels; Yes turns on the option, so the next comparisons open as panels.
+    private func suggestPanelsIfNeeded(_ window: NSWindow?) {
+        let asked = AppDefaults.store.bool(forKey: "panelsSuggested")
+        guard let window, PanelsSuggestion.shouldAsk(openWindows: windowsOnScreen.count, panelsOn: Prefs.shared.preferTabs, alreadyAsked: asked)
+        else { return }
+        AppDefaults.store.set(true, forKey: "panelsSuggested")
+        let alert = NSAlert()
+        alert.messageText = L("Turn on panels?")
+        alert.informativeText = L("They let you keep several comparisons open at the same time without lots of windows scattered across the screen.")
+        alert.addButton(withTitle: L("Yes"))
+        alert.addButton(withTitle: L("Not now"))
+        alert.beginSheetModal(for: window) { response in
+            if response == .alertFirstButtonReturn { Prefs.shared.preferTabs = true }
+        }
     }
 
     /// A new comparison window in the middle of the screen, one step down and to the right for
     /// each comparison window already on the screen (a group of panels counts once): Bivio-03.
     private func place(_ window: NSWindow) {
-        let others = controllers.compactMap(\.window).filter { other in
-            other !== window && other.isVisible && (other.tabGroup?.selectedWindow ?? other) === other
-        }
-        window.centerOnCurrentScreen(cascade: others.count)
+        window.centerOnCurrentScreen(cascade: windowsOnScreen.filter { $0 !== window }.count)
     }
 
     func windowClosed(_ controller: ComparisonWindowController) {
         controllers.removeAll { $0 === controller }
+        ComparisonSwitcher.shared.forget(controller.model.id)
         AgentPresence.shared.forget(controller.model.id)
     }
 
@@ -275,6 +302,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         }
         controller.showWindow(nil)
         NSApp.activate()
+        suggestPanelsIfNeeded(controller.window)
     }
 
     @objc func newComparison(_ sender: Any?) {
@@ -284,6 +312,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         if let window = controller.window { place(window) }
         controller.showWindow(nil)
         NSApp.activate()
+        suggestPanelsIfNeeded(controller.window)
     }
 
     @objc func openDocument(_ sender: Any?) {

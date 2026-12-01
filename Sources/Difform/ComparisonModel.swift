@@ -31,6 +31,24 @@ struct AgentNote: Identifiable, Equatable {
     var text: String
     var author: String
     var date = Date()
+    /// The person's own note (Bivio-05), not an agent's.
+    var person = false
+    /// The words it is about.
+    var marks: [NoteMark] = []
+
+    var saved: SavedNote {
+        SavedNote(author: author, person: person, side: side, line: line, change: changeIndex, text: text, marks: marks.map(\.saved))
+    }
+
+    init(id: String, changeIndex: Int?, side: String?, line: Int?, text: String, author: String, person: Bool = false, marks: [NoteMark] = []) {
+        self.id = id; self.changeIndex = changeIndex; self.side = side; self.line = line
+        self.text = text; self.author = author; self.person = person; self.marks = marks
+    }
+
+    init(_ saved: SavedNote) {
+        self.init(id: String(UUID().uuidString.prefix(8)).lowercased(), changeIndex: saved.change, side: saved.side,
+                  line: saved.line, text: saved.text, author: saved.author, person: saved.person, marks: saved.markList)
+    }
 }
 
 struct AgentActivity: Equatable {
@@ -78,6 +96,10 @@ final class ComparisonModel: ObservableObject, Identifiable {
     @Published private(set) var state: ComparisonState = .empty
     @Published var currentChange: Int?
     @Published var notes: [AgentNote] = []
+    /// The note right above each row that has one, by row index: the row is drawn inside its frame.
+    @Published private(set) var noteAbove: [Int: AgentNote] = [:]
+    /// The note whose text is being written (a new one, or one double-clicked).
+    @Published var editingNoteID: String?
     /// The agent's latest status in the bottom bar. It goes away on its own after a while, and
     /// when the person saves, so an old "save now" never lingers.
     @Published var agentActivity: AgentActivity? {
@@ -355,7 +377,7 @@ final class ComparisonModel: ObservableObject, Identifiable {
             }
             if let t = result.textComparisonValue {
                 if let p = previousChange, p < t.changeCount { self.currentChange = p } else { self.currentChange = nil }
-                self.notes.removeAll { note in (note.changeIndex ?? 0) >= t.changeCount }
+                self.notes.removeAll { note in note.changeIndex.map { $0 >= t.changeCount } ?? false }
             }
             self.rebuildDisplay()
         }
@@ -436,13 +458,24 @@ final class ComparisonModel: ObservableObject, Identifiable {
     // MARK: Display list
 
     func rebuildDisplay() {
-        guard let t = textComparison else { displayItems = []; findMatches = []; return }
+        guard let t = textComparison else { displayItems = []; noteAbove = [:]; findMatches = []; return }
         var items: [DisplayItem] = []
         items.reserveCapacity(t.rows.count + notes.count)
         let context = max(0, prefs.contextLines)
-        let notesByChange = Dictionary(grouping: notes.filter { $0.changeIndex != nil }, by: { $0.changeIndex! })
-        let generalNotes = notes.filter { $0.changeIndex == nil }
-        for note in generalNotes { items.append(DisplayItem(id: Self.noteID(note.id), kind: .note(note.id))) }
+        // Each note sits above the row it is about (Bivio-05); one with no row, on top.
+        var notesByRow: [Int: [AgentNote]] = [:]
+        for note in notes {
+            if let row = NotePlacement.row(change: note.changeIndex, side: note.side, line: note.line, in: t.rows) {
+                notesByRow[row, default: []].append(note)
+            } else {
+                items.append(DisplayItem(id: Self.noteID(note.id), kind: .note(note.id)))
+            }
+        }
+        noteAbove = notesByRow.compactMapValues(\.last)
+        func appendRow(_ k: Int) {
+            for note in notesByRow[k] ?? [] { items.append(DisplayItem(id: Self.noteID(note.id), kind: .note(note.id))) }
+            items.append(DisplayItem(id: k, kind: .row(k)))
+        }
 
         var i = 0
         let rows = t.rows
@@ -453,23 +486,22 @@ final class ComparisonModel: ObservableObject, Identifiable {
                 let runLength = j - i
                 let keepBefore = i == 0 ? 0 : context
                 let keepAfter = j == rows.count ? 0 : context
-                if runLength > keepBefore + keepAfter + 1 && !expandedRuns.contains(i) {
-                    for k in i..<(i + keepBefore) { items.append(DisplayItem(id: k, kind: .row(k))) }
+                // A run with a note on one of its rows stays open, so the note is seen.
+                let noted = (i..<j).contains { notesByRow[$0] != nil }
+                if runLength > keepBefore + keepAfter + 1 && !expandedRuns.contains(i) && !noted {
+                    for k in i..<(i + keepBefore) { appendRow(k) }
                     let hiddenStart = i + keepBefore
                     let hiddenCount = runLength - keepBefore - keepAfter
                     items.append(DisplayItem(id: -1 - i, kind: .collapsed(start: hiddenStart, count: hiddenCount)))
-                    for k in (j - keepAfter)..<j { items.append(DisplayItem(id: k, kind: .row(k))) }
+                    for k in (j - keepAfter)..<j { appendRow(k) }
                     i = j
                     continue
                 }
-                for k in i..<j { items.append(DisplayItem(id: k, kind: .row(k))) }
+                for k in i..<j { appendRow(k) }
                 i = j
                 continue
             }
-            items.append(DisplayItem(id: i, kind: .row(i)))
-            if let ci = rows[i].changeIndex, let list = notesByChange[ci] {
-                for note in list { items.append(DisplayItem(id: Self.noteID(note.id), kind: .note(note.id))) }
-            }
+            appendRow(i)
             i += 1
         }
         displayItems = items
@@ -581,7 +613,7 @@ final class ComparisonModel: ObservableObject, Identifiable {
             self.state = .text(t)
             self.changeTick += 1
             if let p = previous, t.changeCount > 0 { self.currentChange = min(p, t.changeCount - 1) } else { self.currentChange = nil }
-            self.notes.removeAll { note in (note.changeIndex ?? 0) >= t.changeCount }
+            self.notes.removeAll { note in note.changeIndex.map { $0 >= t.changeCount } ?? false }
             self.rebuildDisplay()
             if let c = self.currentChange, select != nil { self.select(change: c) }
         }
@@ -638,6 +670,36 @@ final class ComparisonModel: ObservableObject, Identifiable {
     func addNote(_ note: AgentNote) {
         notes.append(note)
         rebuildDisplay()
+    }
+
+    /// A note of the person on a line of A or B (Bivio-05), its text written at once.
+    func addPersonNote(side: Side, line: Int, marks: [NoteMark] = []) {
+        let note = AgentNote(id: String(UUID().uuidString.prefix(8)).lowercased(), changeIndex: nil,
+                             side: side == .right ? "right" : "left", line: line, text: "", author: Prefs.shared.userName,
+                             person: true, marks: marks)
+        notes.append(note)
+        editingNoteID = note.id
+        rebuildDisplay()
+        NotesIntro.noteAdded()
+    }
+
+    /// Add to note: more words the note above this row is about; its text stays as it is.
+    func addMark(_ mark: NoteMark, toNoteAboveRow row: Int) {
+        guard let id = noteAbove[row]?.id, let i = notes.firstIndex(where: { $0.id == id }) else { return }
+        if !notes[i].marks.contains(mark) { notes[i].marks.append(mark) }
+        rebuildDisplay()
+    }
+
+    func setNoteText(_ id: String, _ text: String) {
+        guard let i = notes.firstIndex(where: { $0.id == id }) else { return }
+        notes[i].text = text
+        if editingNoteID == id { editingNoteID = nil }
+    }
+
+    /// The marks of the notes above a row, for one side and line (1-based).
+    func marks(row: Int, side: String, line: Int) -> [Range<Int>] {
+        guard let note = noteAbove[row] else { return [] }
+        return note.marks.filter { $0.side == side && $0.line == line }.map(\.range)
     }
 
     func removeNote(_ id: String) {

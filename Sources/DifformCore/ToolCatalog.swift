@@ -50,7 +50,7 @@ public enum ToolCatalog {
         "side": ["type": "string", "enum": ["left", "right"]],
      ], required: ["line"])],
     ["name": "add_note",
-     "description": "Leave a note in the comparison window, shown right under a difference (or at the top when no difference is given). Use it to explain a change, flag a problem or answer the person inside the viewer.",
+     "description": "Leave a note in the comparison window, shown right above a difference (or at the top when no difference is given). Use it to explain a change, flag a problem or answer the person inside the viewer.",
      "inputSchema": schema([
         "comparison_id": idProp,
         "text": ["type": "string"],
@@ -65,7 +65,7 @@ public enum ToolCatalog {
         "index": ["type": "integer", "description": "0-based index from get_differences."],
         "action": ["type": "string", "enum": ["copy_to_left", "copy_to_right", "keep_both_left_first", "keep_both_right_first"]],
      ], required: ["index", "action"])],
-    ["name": "list_notes", "description": "List the notes in a comparison.", "inputSchema": schema(["comparison_id": idProp])],
+    ["name": "list_notes", "description": "List the notes in a comparison: yours and the ones the person wrote (person true), with the lines they highlighted.", "inputSchema": schema(["comparison_id": idProp])],
     ["name": "remove_note", "description": "Remove one note.", "inputSchema": schema(["comparison_id": idProp, "note_id": ["type": "string"]], required: ["note_id"])],
     ["name": "clear_notes", "description": "Remove every note of a comparison.", "inputSchema": schema(["comparison_id": idProp])],
     ["name": "set_status",
@@ -116,8 +116,12 @@ public enum ToolCatalog {
      "description": "Save the edited sides to their files: both (default), or only left (A) or right (B).",
      "inputSchema": schema(["comparison_id": idProp, "side": ["type": "string", "enum": ["both", "left", "right"]]])],
     ["name": "start_session",
-     "description": "Call this first whenever the person asks you to open or use Difform, in any words. Difform shows them a window where they choose which copy of Difform you work in (theirs, or a separate one started with a copy of their settings), the mode (normal, live or out of sight) and the integrated chat (this conversation, or a new Claude Code session that Difform starts). It returns their choice, already applied: with a separate copy every following tool works on that copy. If they cancel, ask them what they want instead.",
-     "inputSchema": schema([:])],
+     "description": "Call this first whenever the person asks you to open or use Difform, in any words. Difform shows them a window where they choose which copy of Difform you work in (theirs, or a separate one started with a copy of their settings), the mode (normal, live or out of sight) and the integrated chat (this conversation, or a new Claude Code session that Difform starts). It returns their choice, already applied: with a separate copy every following tool works on that copy. If they cancel, ask them what they want instead. Pass what the person already said they want (for example 'out of sight in a separate copy'): it is selected in the window, the rest as they chose last time, and they confirm or change it.",
+     "inputSchema": schema([
+        "copy": ["type": "string", "enum": ["same", "separate"], "description": "Their own copy, or a separate one."],
+        "mode": ["type": "string", "enum": ["visible", "live", "headless"], "description": "Normal (visible), live, or out of sight (headless)."],
+        "chat": ["type": "boolean", "description": "The integrated chat on or off."],
+        "conversation": ["type": "string", "enum": ["current", "new"], "description": "The chat with this conversation, or a new Claude Code session."]])],
     ["name": "set_agent_mode",
      "description": "How you work with Difform, as the person chose (see the server instructions): headless keeps the comparisons you open in windows off the screen, which every tool and screenshot still reach, with an icon in the menu bar telling the person Difform is in use; live brings the window of each comparison you act on to the front, with 'An agent is at work: don't edit by hand.' in its bottom bar; visible, when you are done, puts any hidden comparison on the screen and removes the icon.",
      "inputSchema": schema(["mode": ["type": "string", "enum": ["headless", "live", "visible"]]], required: ["mode"])],
@@ -204,8 +208,9 @@ public enum ToolCatalog {
     - Recent comparisons: list_recent_comparisons, remove_recent_comparison, \
     clear_recent_comparisons.
     - Moving the view: go_to_difference, go_to_line.
-    - Talking in the window: add_note, list_notes, remove_note, clear_notes (notes under a \
-    difference), set_status (a short line in the bottom bar).
+    - Talking in the window: add_note, list_notes, remove_note, clear_notes (notes above a \
+    difference; the person writes notes too, and a saved comparison keeps them all), set_status \
+    (a short line in the bottom bar).
     - View options: set_options (ignore whitespace, line-by-line comparison, side by side or \
     unified, minimap, collapsed lines, wrapping, line numbers, invisible characters, which file \
     opens as A, more than two files dropped, tabs, wrap around), \

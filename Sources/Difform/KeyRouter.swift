@@ -18,6 +18,17 @@ enum KeyRouter {
 
     private static func route(_ event: NSEvent) -> Bool {
         if isRecording { return false }
+        // ⌥⇥ and ⌥⇧⇥: the grid of open comparisons (Bivio-04); Esc closes it.
+        let switcher = ComparisonSwitcher.shared
+        let held = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if event.keyCode == 48, held == .option || held == [.option, .shift],
+           switcher.press(backward: held.contains(.shift)) {
+            return true
+        }
+        if switcher.isShowing {
+            if event.keyCode == 53 { switcher.close() }
+            return true
+        }
         // While the tour is open its card has the keyboard, wherever the window's focus is (the
         // comparison under the card would take these keys otherwise): Tab and Shift-Tab move
         // between its buttons, Return, Enter and Space press the chosen one (Next at every step).

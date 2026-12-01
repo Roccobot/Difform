@@ -116,6 +116,8 @@ struct ComparisonView: View {
         // Outside the part rebuilt when the language changes, so the confirmation of that
         // change stays on screen.
         .overlay { ToastOverlay() }
+        // The explanation of the first note, under the toolbar (Bivio-05).
+        .overlay(alignment: .topTrailing) { NotesIntroCard() }
         .frame(minWidth: 640, minHeight: 360)
     }
 

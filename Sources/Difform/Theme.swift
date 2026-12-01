@@ -78,9 +78,11 @@ enum Theme {
     /// Text and glyphs on the filled accent (token contenuto-su-accento on turchese).
     static let onAccent = dynamic(0x00382F, 0x00382F)
     /// Accent you read: links, highlighted values (token testo-accento).
-    static let accentText = dynamic(0x0B6B5B, 0x4FD9BE)
+    static let nsAccentText = ns(0x0B6B5B, 0x4FD9BE)
+    static let accentText = Color(nsColor: nsAccentText)
     /// Soft accent surface (tokens menta-chiaro and glifo-tondo-traslucido).
-    static let accentSoft = dynamic(0xEBFFF7, 0x004247)
+    static let nsAccentSoft = ns(0xEBFFF7, 0x004247)
+    static let accentSoft = Color(nsColor: nsAccentSoft)
 
     // The dark theme uses the neutral greys of macOS (window #1E1E1E), like the Settings window.
     static let nsBackground = ns(0xFCFBF8, 0x1E1E1E)                // fondo
@@ -128,6 +130,12 @@ enum Theme {
     static let badge = accent
     static let agentAccent = accent
     static let agentBackground = accentSoft
+    /// The person's notes (Bivio-05): amber, so they never read as the agent's teal.
+    static let noteFill = dynamic(0xFFF5DB, 0x3D3017)
+    static let noteEdge = dynamic(0xD99E33, 0xDBA13D)
+    static let noteMark = dynamic(0xFFDB8C, 0x8C661F)
+    /// The words an agent's note is about.
+    static let agentMark = dynamic(0xB7E6DB, 0x1F5C52)
 
     // MARK: Lookups
 

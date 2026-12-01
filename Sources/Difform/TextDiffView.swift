@@ -32,7 +32,8 @@ enum LineRenderer {
     }
 
     static func attributed(_ line: String, highlights: [Range<Int>], color: Color, tabWidth: Int, invisibles: Bool,
-                           syntax: [(range: Range<Int>, kind: SyntaxKind)] = []) -> AttributedString {
+                           syntax: [(range: Range<Int>, kind: SyntaxKind)] = [],
+                           marks: [Range<Int>] = [], markColor: Color = .clear) -> AttributedString {
         var out = AttributedString()
         var offset = 0
         var hl = highlights.makeIterator()
@@ -42,11 +43,13 @@ enum LineRenderer {
         var segment = ""
         var segmentHighlighted = false
         var segmentKind: SyntaxKind? = nil
+        // The words a note is about (Bivio-05) take the note's color over the difference's.
+        var segmentMarked = false
 
         func flush() {
             guard !segment.isEmpty else { return }
             var part = AttributedString(segment)
-            if segmentHighlighted { part.backgroundColor = color }
+            if segmentMarked { part.backgroundColor = markColor } else if segmentHighlighted { part.backgroundColor = color }
             if let k = segmentKind {
                 part.foregroundColor = Theme.syntax(k)
                 if k == .heading { part.inlinePresentationIntent = .stronglyEmphasized }
@@ -61,8 +64,9 @@ enum LineRenderer {
             while let t = token, offset >= t.range.upperBound { token = tokens.next() }
             let isHighlighted = current.map { $0.contains(offset) } ?? false
             let kind = token.flatMap { $0.range.contains(offset) ? $0.kind : nil }
-            if isHighlighted != segmentHighlighted || kind != segmentKind {
-                flush(); segmentHighlighted = isHighlighted; segmentKind = kind
+            let isMarked = marks.contains { $0.contains(offset) }
+            if isHighlighted != segmentHighlighted || kind != segmentKind || isMarked != segmentMarked {
+                flush(); segmentHighlighted = isHighlighted; segmentKind = kind; segmentMarked = isMarked
             }
             if ch == "\t" {
                 segment += invisibles ? "→" + String(repeating: " ", count: max(0, tabWidth - 1)) : String(repeating: " ", count: tabWidth)
@@ -124,7 +128,7 @@ struct TextDiffView: View {
 
     private func scrollArea(_ metrics: TextMetrics) -> some View {
         let renderToken = "\(Theme.paletteKey)|\(model.currentChange ?? -1)|\(model.agentFocus ?? -1)|\(model.findCurrent ?? -1)|\(prefs.viewMode)|\(prefs.showLineNumbers)|\(prefs.wrapLines)|\(prefs.showInvisibles)|\(metrics.font.fontName)|\(metrics.font.pointSize)|\(prefs.tabWidth)|\(model.editing.map { "\($0.rowIndex)\($0.side)" } ?? "-")|\(model.editMode.rawValue)|\(prefs.syntaxColors)"
-        let itemsToken = "\(model.changeTick)|\(model.displayItems.count)|\(model.notes.map(\.id).joined())|\(model.displayItems.first?.id ?? 0)|\(model.displayItems.last?.id ?? 0)|\(prefs.viewMode)"
+        let itemsToken = "\(model.changeTick)|\(model.displayItems.count)|\(model.notes.map { "\($0.id)\($0.text.hashValue)\($0.marks.count)" }.joined())|\(model.editingNoteID ?? "-")|\(prefs.noteName)|\(model.displayItems.first?.id ?? 0)|\(model.displayItems.last?.id ?? 0)|\(prefs.viewMode)"
         return DiffTableView(
             items: model.displayItems,
             renderToken: renderToken,
@@ -189,9 +193,30 @@ struct TextDiffView: View {
         }
         Button(L("Edit A")) { model.beginEditing(side: .left, rowIndex: rowIndex) }
         Button(L("Edit B")) { model.beginEditing(side: .right, rowIndex: rowIndex) }
+        Divider()
+        // The words selected in this row: a new note about them, or, when the row already has
+        // one, only more words for that note, its text untouched (the owner's rule, Bivio-05).
+        if model.noteAbove[rowIndex] != nil {
+            Button(L("Add to note")) { addSelection(row, rowIndex: rowIndex, toNote: true) }
+        } else {
+            Button(L("Add a note to the selection")) { addSelection(row, rowIndex: rowIndex, toNote: false) }
+        }
     }
 
     private func menuTitle(_ command: CommandID) -> String { command.tooltip }
+
+    private func addSelection(_ row: DiffRow, rowIndex: Int, toNote: Bool) {
+        guard let words = SelectionReader.selectedText(),
+              let anchor = NotePlacement.anchor(selected: words, in: row, left: comparison.left.lines, right: comparison.right.lines) else {
+            NSSound.beep(); return
+        }
+        let mark = NoteMark(side: anchor.side, line: anchor.line, range: anchor.range)
+        if toNote {
+            model.addMark(mark, toNoteAboveRow: rowIndex)
+        } else {
+            model.addPersonNote(side: anchor.side == "right" ? .right : .left, line: anchor.line, marks: [mark])
+        }
+    }
 
     @ViewBuilder
     private func itemView(_ item: DisplayItem, _ metrics: TextMetrics) -> some View {
@@ -212,13 +237,23 @@ struct TextDiffView: View {
                                   editable: model.editingUnlocked,
                                   caretAtStart: model.editing?.caretAtStart ?? false,
                                   onEditorText: { model.editingText = $0 },
-                                  perform: { action in perform(action, rowIndex: index) })
+                                  perform: { action in perform(action, rowIndex: index) },
+                                  noteMarks: { side, line in model.marks(row: index, side: side == .right ? "right" : "left", line: line + 1) },
+                                  markColor: model.noteAbove[index].map(NoteColors.mark) ?? .clear,
+                                  onAddNote: { side, line in model.addPersonNote(side: side, line: line + 1) })
                 } else {
-                    UnifiedRowView(row: row, comparison: comparison, metrics: metrics, selected: selected, prefs: RowStyle(prefs))
+                    UnifiedRowView(row: row, comparison: comparison, metrics: metrics, selected: selected, prefs: RowStyle(prefs),
+                                   noteMarks: { side, line in model.marks(row: index, side: side == .right ? "right" : "left", line: line + 1) },
+                                   markColor: model.noteAbove[index].map(NoteColors.mark) ?? .clear,
+                                   onAddNote: { side, line in model.addPersonNote(side: side, line: line + 1) })
                 }
             }
             .overlay(alignment: .leading) {
                 if found { Rectangle().fill(Color.yellow.opacity(0.9)).frame(width: 4) }
+            }
+            .overlay {
+                // The bottom of the frame of the note right above this row (Bivio-05).
+                if let note = model.noteAbove[index] { NoteEmbrace(note: note, blocks: prefs.viewMode == .blocks) }
             }
             .contentShape(Rectangle())
             .onTapGesture {
@@ -231,7 +266,7 @@ struct TextDiffView: View {
                 .id(item.id)
         case .note(let noteID):
             if let note = model.notes.first(where: { $0.id == noteID }) {
-                AgentNoteView(note: note, metrics: metrics) { model.removeNote(noteID) }
+                NoteCardView(note: note, model: model, metrics: metrics, blocks: prefs.viewMode == .blocks)
                     .id(item.id)
             }
         }
@@ -257,6 +292,10 @@ struct BlocksRowView: View {
     /// The open editor's text as it is typed, for the status bar's Apply.
     var onEditorText: (String) -> Void = { _ in }
     var perform: (RowAction) -> Void = { _ in }
+    /// The words the note above is about, by side and line index, and the note's color.
+    var noteMarks: (Side, Int) -> [Range<Int>] = { _, _ in [] }
+    var markColor: Color = .clear
+    var onAddNote: ((Side, Int) -> Void)? = nil
 
     var body: some View {
         HalvesLayout(gutter: CenterGutter.width) {
@@ -364,7 +403,9 @@ extension BlocksRowView {
         } else {
             SideBlockView(lines: lines, range: range, highlights: highlights, kind: row.kind, side: side, selected: selected, metrics: metrics, prefs: prefs,
                           spacesOnly: row.kind == .change && BlocksRowView.differsOnlyInSpaces(comparison, row),
-                          language: SyntaxLanguage.forFile(side == .left ? comparison.left.title : comparison.right.title))
+                          language: SyntaxLanguage.forFile(side == .left ? comparison.left.title : comparison.right.title),
+                          marks: { noteMarks(side, $0) }, markColor: markColor,
+                          addNote: onAddNote.map { add in { add(side, $0) } })
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
@@ -454,13 +495,19 @@ struct SideBlockView: View {
     let prefs: RowStyle
     var spacesOnly = false
     var language: SyntaxLanguage? = nil
+    /// The words a note is about, by line index of this side.
+    var marks: (Int) -> [Range<Int>] = { _ in [] }
+    var markColor: Color = .clear
+    var addNote: ((Int) -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(range.enumerated()), id: \.offset) { (offset, lineIndex) in
                 LineView(text: lines[lineIndex], number: lineIndex + 1,
                          highlights: offset < highlights.count ? highlights[offset] : [],
-                         kind: kind, selected: selected, metrics: metrics, prefs: prefs, forceInvisibles: spacesOnly, language: language)
+                         kind: kind, selected: selected, metrics: metrics, prefs: prefs, forceInvisibles: spacesOnly, language: language,
+                         marks: marks(lineIndex), markColor: markColor,
+                         onAddNote: addNote.map { add in { add(lineIndex) } })
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -488,6 +535,11 @@ struct LineView: View {
     var secondNumber: Int? = nil
     var forceInvisibles = false
     var language: SyntaxLanguage? = nil
+    /// The words of this line a note is about, in the note's color.
+    var marks: [Range<Int>] = []
+    var markColor: Color = .clear
+    /// A right click on the line number adds a note to this line (Bivio-05).
+    var onAddNote: (() -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
@@ -496,6 +548,8 @@ struct LineView: View {
                     .font(.system(size: max(9, metrics.font.pointSize - 2)).monospacedDigit())
                     .foregroundStyle(selected && kind != .equal ? Color.white : Theme.gutterText)
                     .frame(width: metrics.digitsWidth, alignment: .trailing)
+                    .contentShape(Rectangle())
+                    .contextMenu { if let onAddNote { Button(L("Add a note")) { onAddNote() } } }
                 if secondNumber != nil || markerOverride != nil {
                     Text(secondNumber.map(String.init) ?? "")
                         .font(.system(size: max(9, metrics.font.pointSize - 2)).monospacedDigit())
@@ -525,11 +579,11 @@ struct LineView: View {
     private var content: some View {
         let invisibles = (prefs.showInvisibles && kind != .equal) || forceInvisibles
         let syntax = prefs.syntaxColors ? (language?.tokens(text) ?? []) : []
-        if highlights.isEmpty && !invisibles && syntax.isEmpty {
+        if highlights.isEmpty && !invisibles && syntax.isEmpty && marks.isEmpty {
             Text(verbatim: LineRenderer.plain(text, tabWidth: metrics.tabWidth))
         } else {
             Text(LineRenderer.attributed(text, highlights: highlights, color: Theme.word(kind, selected: selected), tabWidth: metrics.tabWidth,
-                                         invisibles: invisibles, syntax: syntax))
+                                         invisibles: invisibles, syntax: syntax, marks: marks, markColor: markColor))
         }
     }
 }
@@ -541,18 +595,28 @@ struct UnifiedRowView: View {
     let metrics: TextMetrics
     let selected: Bool
     let prefs: RowStyle
+    /// The words the note above is about, by side and line index, and the note's color.
+    var noteMarks: (Side, Int) -> [Range<Int>] = { _, _ in [] }
+    var markColor: Color = .clear
+    var onAddNote: ((Side, Int) -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if row.kind == .equal {
-                LineView(text: comparison.left.lines[row.left.lowerBound], number: row.left.lowerBound + 1, highlights: [], kind: .equal, selected: false, metrics: metrics, prefs: prefs, markerOverride: " ", secondNumber: row.right.lowerBound + 1)
+                LineView(text: comparison.left.lines[row.left.lowerBound], number: row.left.lowerBound + 1, highlights: [], kind: .equal, selected: false, metrics: metrics, prefs: prefs, markerOverride: " ", secondNumber: row.right.lowerBound + 1,
+                         marks: noteMarks(.left, row.left.lowerBound) + noteMarks(.right, row.right.lowerBound), markColor: markColor,
+                         onAddNote: onAddNote.map { add in { add(.right, row.right.lowerBound) } })
             } else {
                 ForEach(Array(row.left.enumerated()), id: \.offset) { (offset, i) in
-                    LineView(text: comparison.left.lines[i], number: i + 1, highlights: offset < row.leftHighlights.count ? row.leftHighlights[offset] : [], kind: .deletion, selected: selected, metrics: metrics, prefs: prefs, markerOverride: "−", secondNumber: nil)
+                    LineView(text: comparison.left.lines[i], number: i + 1, highlights: offset < row.leftHighlights.count ? row.leftHighlights[offset] : [], kind: .deletion, selected: selected, metrics: metrics, prefs: prefs, markerOverride: "−", secondNumber: nil,
+                             marks: noteMarks(.left, i), markColor: markColor,
+                             onAddNote: onAddNote.map { add in { add(.left, i) } })
                         .background(Theme.background(.deletion, selected: selected))
                 }
                 ForEach(Array(row.right.enumerated()), id: \.offset) { (offset, j) in
-                    LineView(text: comparison.right.lines[j], number: nil, highlights: offset < row.rightHighlights.count ? row.rightHighlights[offset] : [], kind: .insertion, selected: selected, metrics: metrics, prefs: prefs, markerOverride: "+", secondNumber: j + 1)
+                    LineView(text: comparison.right.lines[j], number: nil, highlights: offset < row.rightHighlights.count ? row.rightHighlights[offset] : [], kind: .insertion, selected: selected, metrics: metrics, prefs: prefs, markerOverride: "+", secondNumber: j + 1,
+                             marks: noteMarks(.right, j), markColor: markColor,
+                             onAddNote: onAddNote.map { add in { add(.right, j) } })
                         .background(Theme.background(.insertion, selected: selected))
                 }
             }
@@ -581,42 +645,5 @@ struct CollapsedRowView: View {
         }
         .buttonStyle(.plain)
         .tip(L("Show the hidden lines"))
-    }
-}
-
-/// A note left by an AI agent through the connector, shown under the change it refers to.
-struct AgentNoteView: View {
-    let note: AgentNote
-    let metrics: TextMetrics
-    let dismiss: () -> Void
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "sparkles")
-                .foregroundStyle(Theme.accentText)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(note.author).font(.system(size: 12, weight: .semibold))
-                    if let side = note.side, let line = note.line {
-                        Text(side == "right" ? LF("B, line %d", line) : LF("A, line %d", line))
-                            .font(.system(size: 11))
-                            .foregroundStyle(Theme.secondaryText)
-                    }
-                }
-                Text(note.text)
-                    .font(.system(size: max(11, metrics.font.pointSize - 1)))
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            Button(action: dismiss) { Image(systemName: "xmark") }
-                .accessibilityLabel(L("Remove the note"))
-                .buttonStyle(.borderless)
-                .tip(L("Remove the note"))
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(Theme.agentBackground)
-        .overlay(alignment: .leading) { Rectangle().fill(Theme.agentAccent).frame(width: 3) }
-        .padding(.vertical, 2)
     }
 }

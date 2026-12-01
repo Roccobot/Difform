@@ -17,13 +17,11 @@
 "1 difference" = "1 differenza";
 "1 unchanged line" = "1 riga uguale";
 "A folder can only be compared with another folder." = "Una cartella si confronta solo con un'altra cartella.";
-"A, line %d" = "A, riga %d";
 "AI agents" = "Agenti AI";
 "About Difform" = "Informazioni su Difform";
 "Always read whole files" = "Leggi sempre i file per intero";
 "An agent such as Claude Code can open comparisons, read the differences, move to a difference and leave notes under it. Everything it does shows in the window." = "Un agente come Claude Code può aprire confronti, leggere le differenze, spostarsi su una differenza e lasciare una nota sotto. Tutto quello che fa è visibile nella finestra.";
 "Appearance" = "Aspetto";
-"B, line %d" = "B, riga %d";
 "Bigger text" = "Ingrandisci il testo";
 "Both texts are empty" = "I due testi sono vuoti";
 "Bring all to front" = "Porta tutto in primo piano";
@@ -460,7 +458,7 @@
 "Normal" = "Normale";
 "Its windows open like yours." = "Le sue finestre si aprono come le tue.";
 "Live" = "Dal vivo";
-"Each window it works on comes to the front, with a notice in the bottom bar." = "Ogni finestra su cui lavora viene davanti, con un avviso nella barra in basso.";
+"The window comes to the front, with a notice in the bottom bar." = "La finestra passa in primo piano, con un avviso sulla barra inferiore.";
 "Out of sight" = "Senza finestre";
 "It works off the screen; Difform's icon in the menu bar shows it is at work." = "Lavora fuori dallo schermo; l'icona di Difform nella barra dei menu dice che è al lavoro.";
 "Chat" = "Chat";
@@ -473,3 +471,24 @@
 "Difform starts a new Claude Code session, connected to the chat." = "Difform avvia una nuova sessione di Claude Code, collegata alla chat.";
 "Not available out of sight: the chat needs a window visible on the screen." = "Non disponibile senza finestre: la chat ha bisogno di una finestra visibile sullo schermo.";
 "Start" = "Inizia";
+
+/* Notes for the person (Bivio-05) */
+"Add a note" = "Aggiungi una nota";
+"Add to note" = "Aggiungi alla nota";
+"Add a note to the selection" = "Aggiungi una nota alla selezione";
+"Note" = "Nota";
+"Double-click to write the note" = "Doppio clic per scrivere la nota";
+"Your name" = "Il tuo nome";
+"User" = "Utente";
+"Working notes" = "Note di lavoro";
+"Notes are temporary jottings and aren't saved in the text files. To keep them from one session to the next, save the comparison as a reference (.dre) or a package (.difform). Click **Save comparison** and choose the format." = "Le note sono appunti temporanei e non si salvano nei file di testo. Se vuoi che restino memorizzate tra una sessione e l'altra, salva il confronto come riferimento (.dre) o pacchetto (.difform). Clicca su **Salva il confronto** e scegli il formato.";
+"Got it" = "Ho capito";
+"Your name on notes" = "Il tuo nome nelle note";
+"Shown on the notes you add to a comparison." = "Compare sulle note che aggiungi a un confronto.";
+
+/* Open comparisons grid and panels suggestion (Bivio-04) */
+"⌥⇥ next · ⌥⇧⇥ back · let go of ⌥ to open" = "⌥⇥ avanti · ⌥⇧⇥ indietro · lascia ⌥ per aprire";
+"Turn on panels?" = "Vuoi attivare i pannelli?";
+"They let you keep several comparisons open at the same time without lots of windows scattered across the screen." = "Ti permettono di avere più confronti aperti contemporaneamente senza avere tante finestre sparse sullo schermo.";
+"Yes" = "Sì";
+"Not now" = "Non ora";

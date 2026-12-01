@@ -201,7 +201,7 @@ enum AgentHandler {
             let right = try source(params, "right")
             let place = AgentPresence.shared.mode.opening(activateRequested: params["activate"] as? Bool ?? true)
             let c = app.openComparison(left: left, right: right, label: params["label"] as? String, activate: place.activate,
-                                       visible: place.onScreen)
+                                       visible: place.onScreen, byAgent: true)
             adopt(c)
             if let agent { c.model.agentActivity = AgentActivity(author: agent, message: L("opened this comparison")) }
             try await waitForResult(c.model)
@@ -290,7 +290,11 @@ enum AgentHandler {
 
         case "list_notes":
             let c = try target()
-            return c.model.notes.map { ["note_id": $0.id, "difference_index": $0.changeIndex as Any, "author": $0.author, "text": $0.text] }
+            return c.model.notes.map { note -> [String: Any] in
+                ["note_id": note.id, "difference_index": note.changeIndex as Any, "author": note.author, "text": note.text,
+                 "person": note.person,
+                 "highlights": note.marks.map { ["side": $0.side, "line": $0.line] }]
+            }
 
         case "remove_note":
             let c = try target()
@@ -355,7 +359,7 @@ enum AgentHandler {
             // Opens (or closes) the chat panel; with no comparison open, an empty window is made.
             let c: ComparisonWindowController
             if let found = app.controller(id: params["comparison_id"] as? String) { c = found }
-            else { c = app.openComparison(left: nil, right: nil, activate: true) }
+            else { c = app.openComparison(left: nil, right: nil, activate: true, byAgent: true) }
             if params["on"] as? Bool ?? true {
                 NSApp.activate()
                 c.window?.makeKeyAndOrderFront(nil)
@@ -372,7 +376,7 @@ enum AgentHandler {
             // agent calling this has asked the person first: it is a separate session.
             let c: ComparisonWindowController
             if let found = app.controller(id: params["comparison_id"] as? String) { c = found }
-            else { c = app.openComparison(left: nil, right: nil, activate: true) }
+            else { c = app.openComparison(left: nil, right: nil, activate: true, byAgent: true) }
             if params["on"] as? Bool ?? true {
                 NSApp.activate()
                 c.window?.makeKeyAndOrderFront(nil)
@@ -408,7 +412,9 @@ enum AgentHandler {
 
         case "start_session":
             // Bivio: the person chooses the copy, the mode and the chat in a window of its own.
-            guard let choice = await SessionChooser.ask(agent: author) else { return ["cancelled": true] }
+            let preset = SessionChooser.lastChoice.preselected(copy: params["copy"] as? String, mode: params["mode"] as? String,
+                                                               chat: params["chat"] as? Bool, conversation: params["conversation"] as? String)
+            guard let choice = await SessionChooser.ask(agent: author, preset: preset) else { return ["cancelled": true] }
             var out: [String: Any] = ["copy": choice.copy.rawValue, "mode": choice.mode.rawValue,
                                       "chat": choice.chat, "conversation": choice.conversation.rawValue]
             // This copy is the one showing the window; the separate one is the agent's own.
@@ -493,7 +499,7 @@ enum AgentHandler {
                 }
             }
             let place = AgentPresence.shared.mode.opening()
-            guard let c = app.openSaved(url, interactive: false, activate: place.activate, visible: place.onScreen) else {
+            guard let c = app.openSaved(url, interactive: false, activate: place.activate, visible: place.onScreen, byAgent: true) else {
                 throw AgentError("\(url.lastPathComponent) could not be opened.")
             }
             adopt(c)
@@ -625,7 +631,7 @@ enum AgentHandler {
             guard let samples = AppController.copySamples() else { throw AgentError("The sample files can't be copied.") }
             let place = AgentPresence.shared.mode.opening()
             let c = AppController.shared.openComparison(left: .file(samples.0), right: .file(samples.1),
-                                                        activate: place.activate, visible: place.onScreen)
+                                                        activate: place.activate, visible: place.onScreen, byAgent: true)
             adopt(c)
             try await waitForResult(c.model)
             return describe(c.model)

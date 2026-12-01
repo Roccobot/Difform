@@ -93,7 +93,7 @@ struct Shortcut: Codable, Equatable, Hashable {
 
 /// Commands that can get a custom shortcut, with their default shortcuts.
 enum CommandID: String, CaseIterable, Identifiable {
-    case newComparison, openFiles, nextChange, previousChange, swapSides, jumpToLine
+    case newComparison, openFiles, nextChange, previousChange, swapSides, jumpToLine, addNote
     case find, findNext, findPrevious
     case sideBySide, unified, ignoreWhitespace, lineByLine, wrapLines, lineNumbers, collapseUnchanged, showInvisibles
     case minimapRight, minimapLeft, minimapHidden, biggerText, smallerText, wrapAround
@@ -110,6 +110,7 @@ enum CommandID: String, CaseIterable, Identifiable {
         case .previousChange: return L("Previous difference")
         case .swapSides: return L("Swap A and B")
         case .jumpToLine: return L("Go to line…")
+        case .addNote: return L("Add a note")
         case .find: return L("Find…")
         case .findNext: return L("Find next")
         case .findPrevious: return L("Find previous")
@@ -156,6 +157,7 @@ enum CommandID: String, CaseIterable, Identifiable {
         case .previousChange: return #selector(ComparisonWindowController.previousChange(_:))
         case .swapSides: return #selector(ComparisonWindowController.swapSides(_:))
         case .jumpToLine: return #selector(ComparisonWindowController.jumpToLine(_:))
+        case .addNote: return #selector(ComparisonWindowController.addNote(_:))
         case .find: return #selector(ComparisonWindowController.showFind(_:))
         case .findNext: return #selector(ComparisonWindowController.findNextMatch(_:))
         case .findPrevious: return #selector(ComparisonWindowController.findPreviousMatch(_:))
@@ -205,6 +207,7 @@ enum CommandID: String, CaseIterable, Identifiable {
         case .previousChange: return Shortcut(up, .command)
         case .swapSides: return Shortcut("\\", .command)
         case .jumpToLine: return Shortcut("l", .command)
+        case .addNote: return Shortcut("p", .command)
         case .find: return Shortcut("f", .command)
         case .findNext: return Shortcut("g", .command)
         case .findPrevious: return Shortcut("g", [.command, .shift])

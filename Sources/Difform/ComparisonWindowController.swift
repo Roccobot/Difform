@@ -45,6 +45,10 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
             .store(in: &cancellables)
         updateTitle()
         model.undoManager = window.undoManager
+        NotesIntro.shared.$visible
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] on in self?.toolbarDelegate.highlightSave(on) }
+            .store(in: &cancellables)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -120,6 +124,11 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
         }
     }
 
+    /// The order of use that ⌥⇥ follows (Bivio-04).
+    func windowDidBecomeKey(_ notification: Notification) {
+        ComparisonSwitcher.shared.touch(model.id)
+    }
+
     func windowWillClose(_ notification: Notification) {
         model.close()
         AppController.shared.windowClosed(self)
@@ -130,6 +139,18 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
     @objc func nextChange(_ sender: Any?) { model.nextChange() }
     @objc func previousChange(_ sender: Any?) { model.previousChange() }
     @objc func swapSides(_ sender: Any?) { model.swap() }
+
+    /// ⌘P (Bivio-05): a note on the selected difference, on B when it has lines there (the
+    /// newer version), else on A; written at once.
+    @objc func addNote(_ sender: Any?) {
+        guard let t = model.textComparison, let ci = model.currentChange,
+              let row = t.rows.first(where: { $0.changeIndex == ci }) else { NSSound.beep(); return }
+        if !row.right.isEmpty {
+            model.addPersonNote(side: .right, line: row.right.lowerBound + 1)
+        } else {
+            model.addPersonNote(side: .left, line: row.left.lowerBound + 1)
+        }
+    }
     @objc func showFind(_ sender: Any?) { model.findVisible = true }
     @objc func findNextMatch(_ sender: Any?) { model.findVisible = true; model.findNext() }
     @objc func findPreviousMatch(_ sender: Any?) { model.findVisible = true; model.findNext(backwards: true) }
@@ -274,6 +295,31 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
     private weak var modeGroup: NSToolbarItemGroup?
     private weak var minimapGroup: NSToolbarItemGroup?
     private var cancellables: Set<AnyCancellable> = []
+    private weak var saveItem: NSToolbarItem?
+
+    /// The Save comparison button, ringed in the accent while the first note's explanation is on
+    /// screen (Bivio-05): that is where the notes are kept. The ring is drawn into the button's own
+    /// image, so the toolbar centres it on the button like any icon.
+    func highlightSave(_ on: Bool) {
+        let symbol = NSImage(systemSymbolName: "square.and.arrow.down", accessibilityDescription: L("Save comparison"))
+        guard on, let glyph = symbol?.withSymbolConfiguration(.init(pointSize: 13, weight: .regular)
+            .applying(.init(paletteColors: [Theme.nsAccentText]))) else {
+            saveItem?.image = symbol
+            return
+        }
+        let side: CGFloat = 28
+        let ringed = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+            let ring = NSBezierPath(ovalIn: rect.insetBy(dx: 1, dy: 1))
+            Theme.nsAccentSoft.setFill(); ring.fill()
+            Theme.nsAccent.setStroke(); ring.lineWidth = 2; ring.stroke()
+            let size = glyph.size
+            glyph.draw(in: NSRect(x: (rect.width - size.width) / 2, y: (rect.height - size.height) / 2,
+                                  width: size.width, height: size.height))
+            return true
+        }
+        ringed.accessibilityDescription = L("Save comparison")
+        saveItem?.image = ringed
+    }
 
     /// The editing control shows the current mode: read-only, block editing, whole files.
     func refreshLock() {
@@ -389,10 +435,11 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
             return g
         case Self.saveID:
             let item = NSToolbarItem(itemIdentifier: id)
+            saveItem = item
             item.label = L("Save comparison")
             item.toolTip = CommandID.saveComparison.tooltip
-            item.image = NSImage(systemSymbolName: "square.and.arrow.down", accessibilityDescription: L("Save comparison"))
             item.action = #selector(ComparisonWindowController.saveComparison(_:))
+            highlightSave(NotesIntro.shared.visible)
             return item
         case Self.swapID:
             let item = NSToolbarItem(itemIdentifier: id)

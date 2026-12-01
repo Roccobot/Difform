@@ -1,0 +1,227 @@
+import AppKit
+import DifformCore
+import SwiftUI
+
+/// The notes of a comparison (Bivio-05): each sits above the line it is about and its frame wraps
+/// that line too; the person's are amber with a person symbol and their name, an agent's teal
+/// with its sparkles. A double click on the text edits it, one on the person's name renames them.
+/// Author: Rocco Casadei, a.k.a. Roccobot
+struct NoteCardView: View {
+    let note: AgentNote
+    @ObservedObject var model: ComparisonModel
+    @ObservedObject var prefs = Prefs.shared
+    let metrics: TextMetrics
+    /// Side by side: the card takes the half of its side.
+    let blocks: Bool
+
+    var body: some View {
+        if blocks, let side = note.side {
+            HalvesLayout(gutter: CenterGutter.width) {
+                if side == "left" { card } else { Color.clear.frame(height: 1) }
+                Color.clear.frame(height: 1)
+                if side == "right" { card } else { Color.clear.frame(height: 1) }
+            }
+        } else {
+            card
+        }
+    }
+
+    private var card: some View {
+        NoteCard(note: note, model: model, metrics: metrics)
+            .padding(.top, 4)
+    }
+}
+
+/// The card itself: the note's color, its author and its text, the top of the frame.
+private struct NoteCard: View {
+    let note: AgentNote
+    @ObservedObject var model: ComparisonModel
+    let metrics: TextMetrics
+    @State private var draft = ""
+    @State private var renaming = false
+    @State private var name = ""
+    @FocusState private var focused: Bool
+    @FocusState private var nameFocused: Bool
+
+    private var editing: Bool { model.editingNoteID == note.id }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: note.person ? "person.crop.circle.fill" : "sparkles")
+                .foregroundStyle(NoteColors.edge(note))
+                .font(.system(size: 14))
+            VStack(alignment: .leading, spacing: 2) {
+                author
+                if editing {
+                    TextField(L("Note"), text: $draft, axis: .vertical)
+                        .textFieldStyle(.plain)
+                        .focused($focused)
+                        .onSubmit { model.setNoteText(note.id, draft) }
+                        .onAppear { draft = note.text; focused = true }
+                        .onChange(of: focused) { _, now in if !now { model.setNoteText(note.id, draft) } }
+                } else {
+                    Text(note.text.isEmpty ? L("Double-click to write the note") : note.text)
+                        .foregroundStyle(note.text.isEmpty ? Theme.secondaryText : Theme.text)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .onTapGesture(count: 2) { model.editingNoteID = note.id }
+                }
+            }
+            .font(.system(size: max(11, metrics.font.pointSize - 1)))
+            Button { model.removeNote(note.id) } label: { Image(systemName: "xmark") }
+                .accessibilityLabel(L("Remove the note"))
+                .buttonStyle(.borderless)
+                .tip(L("Remove the note"))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(NoteColors.fill(note))
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: NoteColors.radius, topTrailingRadius: NoteColors.radius))
+        .overlay(NoteFrame(top: true).stroke(NoteColors.edge(note), lineWidth: 1.5))
+        .padding(.horizontal, NoteColors.inset)
+    }
+
+    @ViewBuilder private var author: some View {
+        if renaming {
+            TextField(L("Your name"), text: $name)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12, weight: .semibold))
+                .focused($nameFocused)
+                .onAppear { name = Prefs.shared.noteName; nameFocused = true }
+                .onSubmit(rename)
+                .onChange(of: nameFocused) { _, now in if !now { rename() } }
+        } else {
+            Text(note.person ? Prefs.shared.userName : note.author)
+                .font(.system(size: 12, weight: .semibold))
+                .onTapGesture(count: 2) { if note.person { renaming = true } }
+        }
+    }
+
+    private func rename() {
+        Prefs.shared.noteName = name.trimmingCharacters(in: .whitespaces)
+        renaming = false
+        model.objectWillChange.send()
+    }
+}
+
+/// One half of a frame: the top with its sides (the card) or the sides with the bottom (the line).
+struct NoteFrame: Shape {
+    let top: Bool
+    func path(in rect: CGRect) -> Path {
+        let r = NoteColors.radius
+        let box = rect.insetBy(dx: 0.75, dy: 0)
+        var p = Path()
+        if top {
+            p.move(to: CGPoint(x: box.minX, y: box.maxY))
+            p.addLine(to: CGPoint(x: box.minX, y: box.minY + r))
+            p.addArc(center: CGPoint(x: box.minX + r, y: box.minY + r), radius: r, startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
+            p.addLine(to: CGPoint(x: box.maxX - r, y: box.minY))
+            p.addArc(center: CGPoint(x: box.maxX - r, y: box.minY + r), radius: r, startAngle: .degrees(270), endAngle: .degrees(0), clockwise: false)
+            p.addLine(to: CGPoint(x: box.maxX, y: box.maxY))
+        } else {
+            p.move(to: CGPoint(x: box.minX, y: box.minY))
+            p.addLine(to: CGPoint(x: box.minX, y: box.maxY - r))
+            p.addArc(center: CGPoint(x: box.minX + r, y: box.maxY - r), radius: r, startAngle: .degrees(180), endAngle: .degrees(90), clockwise: true)
+            p.addLine(to: CGPoint(x: box.maxX - r, y: box.maxY))
+            p.addArc(center: CGPoint(x: box.maxX - r, y: box.maxY - r), radius: r, startAngle: .degrees(90), endAngle: .degrees(0), clockwise: true)
+            p.addLine(to: CGPoint(x: box.maxX, y: box.minY))
+        }
+        return p
+    }
+}
+
+/// The bottom of a note's frame around the row under it: on its side's half, or across the row.
+struct NoteEmbrace: View {
+    let note: AgentNote
+    let blocks: Bool
+
+    var body: some View {
+        if blocks, let side = note.side {
+            HalvesLayout(gutter: CenterGutter.width) {
+                if side == "left" { edge } else { Color.clear }
+                Color.clear
+                if side == "right" { edge } else { Color.clear }
+            }
+            .allowsHitTesting(false)
+        } else {
+            edge.allowsHitTesting(false)
+        }
+    }
+
+    private var edge: some View {
+        NoteFrame(top: false).stroke(NoteColors.edge(note), lineWidth: 1.5)
+            .padding(.horizontal, NoteColors.inset)
+            .padding(.bottom, 1)
+    }
+}
+
+enum NoteColors {
+    static let radius: CGFloat = 8
+    static let inset: CGFloat = 4
+    static func fill(_ note: AgentNote) -> Color { note.person ? Theme.noteFill : Theme.agentBackground }
+    static func edge(_ note: AgentNote) -> Color { note.person ? Theme.noteEdge : Theme.agentAccent }
+    static func mark(_ note: AgentNote) -> Color { note.person ? Theme.noteMark : Theme.agentMark }
+}
+
+/// The explanation shown the first time the person adds a note (Bivio-05, text by the owner),
+/// with the Export button of the toolbar outlined while it is on screen.
+@MainActor
+final class NotesIntro: ObservableObject {
+    static let shared = NotesIntro()
+    @Published var visible = false
+    private static let key = "notesIntroShown"
+
+    static func noteAdded() {
+        guard !AppDefaults.store.bool(forKey: key) else { return }
+        AppDefaults.store.set(true, forKey: key)
+        shared.visible = true
+    }
+}
+
+struct NotesIntroCard: View {
+    @ObservedObject var intro = NotesIntro.shared
+
+    var body: some View {
+        if intro.visible {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(L("Working notes")).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text)
+                Text((try? AttributedString(markdown: L("Notes are temporary jottings and aren't saved in the text files. To keep them from one session to the next, save the comparison as a reference (.dre) or a package (.difform). Click **Save comparison** and choose the format."))) ?? "")
+                    .font(.system(size: 12.5)).foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Spacer()
+                    Button(L("Got it")) { intro.visible = false }.keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(16)
+            .frame(width: 360)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Theme.surface).shadow(color: .black.opacity(0.18), radius: 14, y: 6))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.divider))
+            .padding(.top, 10).padding(.trailing, 16)
+        }
+    }
+}
+
+/// The words selected in the comparison's text, read by asking the selected text to copy itself
+/// and then putting back what the clipboard held: SwiftUI's selectable text doesn't tell its
+/// selection otherwise. Used by a row's 'Add a note to the selection' and 'Add to note'.
+@MainActor
+enum SelectionReader {
+    static func selectedText() -> String? {
+        let board = NSPasteboard.general
+        let saved: [[NSPasteboard.PasteboardType: Data]] = (board.pasteboardItems ?? []).map { item in
+            Dictionary(uniqueKeysWithValues: item.types.compactMap { type in item.data(forType: type).map { (type, $0) } })
+        }
+        let before = board.changeCount
+        NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil)
+        guard board.changeCount != before else { return nil }
+        let text = board.string(forType: .string)
+        board.clearContents()
+        board.writeObjects(saved.map { entries in
+            let item = NSPasteboardItem()
+            for (type, data) in entries { item.setData(data, forType: type) }
+            return item
+        })
+        return text
+    }
+}

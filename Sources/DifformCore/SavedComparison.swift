@@ -21,7 +21,7 @@ public enum ReferenceComparison {
     static var creation: URL.BookmarkCreationOptions { securityScoped ? [.withSecurityScope] : [] }
     static var resolution: URL.BookmarkResolutionOptions { securityScoped ? [.withSecurityScope, .withoutUI, .withoutMounting] : [.withoutUI, .withoutMounting] }
 
-    public static func write(left: URL, right: URL, to url: URL) throws {
+    public static func write(left: URL, right: URL, notes: [SavedNote] = [], to url: URL) throws {
         func entry(_ file: URL) -> [String: Any] {
             var e: [String: Any] = ["path": file.path]
             if let bookmark = try? file.bookmarkData(options: creation, includingResourceValuesForKeys: nil, relativeTo: nil) {
@@ -29,7 +29,8 @@ public enum ReferenceComparison {
             }
             return e
         }
-        let object: [String: Any] = ["format": "difform-reference", "version": 1, "left": entry(left), "right": entry(right)]
+        var object: [String: Any] = ["format": "difform-reference", "version": 1, "left": entry(left), "right": entry(right)]
+        if !notes.isEmpty { object["notes"] = try SavedNote.encode(notes) }
         let data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         try data.write(to: url, options: .atomic)
     }

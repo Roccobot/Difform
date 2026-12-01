@@ -178,6 +178,12 @@ final class Prefs: ObservableObject {
     @Published var largeFileLimitMB: Int { didSet { d.set(largeFileLimitMB, forKey: "largeFileLimitMB") } }
     @Published var expandChangedFolders: Bool { didSet { d.set(expandChangedFolders, forKey: "expandChangedFolders") } }
     @Published var preferTabs: Bool { didSet { d.set(preferTabs, forKey: "preferTabs") } }
+    /// The person's name on their notes (Bivio-05); empty means the default, 'User'.
+    @Published var noteName: String { didSet { d.set(noteName, forKey: "noteName") } }
+    var userName: String {
+        let name = noteName.trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? L("User") : name
+    }
     @Published var agentConnectorEnabled: Bool { didSet { d.set(agentConnectorEnabled, forKey: "agentConnectorEnabled") } }
     @Published var syntaxColors: Bool { didSet { d.set(syntaxColors, forKey: "syntaxColors") } }
     /// The highlight palette, and the intensity chosen for each palette.
@@ -252,6 +258,7 @@ final class Prefs: ObservableObject {
         largeFileLimitMB = d.integer(forKey: "largeFileLimitMB")
         expandChangedFolders = d.bool(forKey: "expandChangedFolders")
         preferTabs = d.bool(forKey: "preferTabs")
+        noteName = d.string(forKey: "noteName") ?? ""
         agentConnectorEnabled = d.bool(forKey: "agentConnectorEnabled")
         syntaxColors = d.bool(forKey: "syntaxColors")
         diffPalette = d.string(forKey: "diffPalette") ?? DiffPalette.clear.id

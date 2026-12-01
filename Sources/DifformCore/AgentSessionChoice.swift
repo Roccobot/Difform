@@ -24,6 +24,21 @@ public struct AgentSessionChoice: Equatable, Sendable, Codable {
         self.conversation = conversation
     }
 
+    /// The choice the window opens with: the last one, changed where the agent passed what the
+    /// person asked for (Bivio-10: 'open Difform out of sight in a separate copy'). Values it
+    /// doesn't know are left as they were.
+    public func preselected(copy: String?, mode: String?, chat: Bool?, conversation: String?) -> AgentSessionChoice {
+        var choice = self
+        if let copy = copy.flatMap(Copy.init(rawValue:)) { choice.copy = copy }
+        if let mode = mode.flatMap(AgentWorkMode.init(rawValue:)) { choice.mode = mode }
+        if let chat { choice.chat = chat }
+        if let conversation = conversation.flatMap(Conversation.init(rawValue:)) {
+            choice.conversation = conversation
+            if chat == nil { choice.chat = true }
+        }
+        return choice
+    }
+
     /// The chat needs a window on the screen.
     public var chatAvailable: Bool { mode.showsNewWindows }
 

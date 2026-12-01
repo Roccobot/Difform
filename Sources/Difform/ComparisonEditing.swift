@@ -261,10 +261,13 @@ extension ComparisonModel {
         guard let a = left?.url, let b = right?.url else {
             throw AgentError(L("Only a comparison of two files on disk can be saved."))
         }
+        // The notes live only in the saved comparison (Bivio-05).
+        let kept = notes
         if asPackage {
             // The package copies the files as they are on disk; edits not saved yet go into the
             // copies, never into the originals. From here on the window works on the copies.
             try PackageComparison.create(at: url, left: a, right: b)
+            try PackageComparison.writeNotes(kept.map(\.saved), to: url)
             let contents = try PackageComparison.open(url)
             if isDirty, let t = textComparison {
                 if leftDirty { try Self.encode(t.left).write(to: contents.left, options: .atomic) }
@@ -274,9 +277,10 @@ extension ComparisonModel {
             leftDirty = false
             rightDirty = false
             setSides(left: .file(contents.left), right: .file(contents.right))
+            notes = kept
             RecentPairs.shared.record(left: contents.left, right: contents.right, isFolder: false)
         } else {
-            try ReferenceComparison.write(left: a, right: b, to: url)
+            try ReferenceComparison.write(left: a, right: b, notes: kept.map(\.saved), to: url)
             RecentPairs.shared.record(left: a, right: b, isFolder: false)
         }
         ToastCenter.shared.show(LF("Comparison saved as %@", url.lastPathComponent), symbol: "square.and.arrow.down")

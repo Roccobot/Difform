@@ -15,6 +15,16 @@ struct AgentSessionChoiceTests {
         #expect(choice.effective == AgentSessionChoice(copy: .separate, mode: .headless, chat: false))
     }
 
+    /// Bivio-10: what the person asked the agent is selected in the window, the rest as last time.
+    @Test func theAgentPreselectsWhatThePersonAsked() {
+        let last = AgentSessionChoice(copy: .same, mode: .live, chat: true, conversation: .current)
+        let asked = last.preselected(copy: "separate", mode: "headless", chat: nil, conversation: nil)
+        #expect(asked == AgentSessionChoice(copy: .separate, mode: .headless, chat: true, conversation: .current))
+        #expect(last.preselected(copy: nil, mode: nil, chat: nil, conversation: nil) == last)
+        #expect(last.preselected(copy: "elsewhere", mode: "fast", chat: nil, conversation: nil) == last)
+        #expect(AgentSessionChoice().preselected(copy: nil, mode: nil, chat: nil, conversation: "new").chat)
+    }
+
     @Test func onTheScreenTheChatStaysAsChosen() {
         #expect(AgentSessionChoice(mode: .live, chat: true).effective.chat)
         #expect(!AgentSessionChoice(mode: .visible, chat: false).effective.chat)

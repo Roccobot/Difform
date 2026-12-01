@@ -42,7 +42,7 @@ struct AgentSessionChooserView: View {
                          text: L("Its windows open like yours."),
                          selected: choice.mode == .visible) { choice.mode = .visible }
                     card(symbol: "eye", title: L("Live"),
-                         text: L("Each window it works on comes to the front, with a notice in the bottom bar."),
+                         text: L("The window comes to the front, with a notice in the bottom bar."),
                          selected: choice.mode == .live) { choice.mode = .live }
                     card(symbol: "eye.slash", title: L("Out of sight"),
                          text: L("It works off the screen; Difform's icon in the menu bar shows it is at work."),
@@ -182,9 +182,9 @@ final class SessionChooser: NSObject, ObservableObject, NSWindowDelegate {
     private init(choice: AgentSessionChoice) { self.choice = choice }
 
     /// Shows the window in front and waits: the person's choice, or nil when they cancel or close it.
-    static func ask(agent: String) async -> AgentSessionChoice? {
+    static func ask(agent: String, preset: AgentSessionChoice? = nil) async -> AgentSessionChoice? {
         current?.finish(nil)
-        let chooser = SessionChooser(choice: lastChoice)
+        let chooser = SessionChooser(choice: preset ?? lastChoice)
         current = chooser
         return await withCheckedContinuation { continuation in
             chooser.continuation = continuation
