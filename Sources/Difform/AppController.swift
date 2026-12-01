@@ -149,11 +149,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     /// Opens a saved comparison (.dif or .difform). A .dif whose file can't be found asks what to
     /// do. Returns the window, or nil when nothing was opened.
     @discardableResult
-    func openSaved(_ url: URL, interactive: Bool = true) -> ComparisonWindowController? {
+    func openSaved(_ url: URL, interactive: Bool = true, activate: Bool = true, visible: Bool = true) -> ComparisonWindowController? {
         do {
             if url.pathExtension.lowercased() == PackageComparison.fileExtension {
                 let contents = try PackageComparison.open(url)
-                return openComparison(left: .file(contents.left), right: .file(contents.right), label: url.deletingPathExtension().lastPathComponent)
+                return openComparison(left: .file(contents.left), right: .file(contents.right), label: url.deletingPathExtension().lastPathComponent,
+                                      activate: activate, visible: visible)
             }
             var sides = try ReferenceComparison.read(url)
             for isLeft in [true, false] {
@@ -181,7 +182,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
                 }
             }
             guard case .found(let a) = sides.left, case .found(let b) = sides.right else { return nil }
-            return openComparison(left: .file(a), right: .file(b), label: url.deletingPathExtension().lastPathComponent)
+            return openComparison(left: .file(a), right: .file(b), label: url.deletingPathExtension().lastPathComponent,
+                                  activate: activate, visible: visible)
         } catch {
             if interactive {
                 let alert = NSAlert(error: error)

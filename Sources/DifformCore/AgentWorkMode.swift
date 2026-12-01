@@ -22,6 +22,18 @@ public enum AgentWorkMode: String, CaseIterable, Sendable {
     /// Whether the menu bar icon and the windows' mark say that an agent works out of sight.
     public var showsIndicator: Bool { self == .headless }
 
+    /// How a comparison the agent opens goes on the screen, the same for every tool that opens one
+    /// (open_comparison, open_saved_comparison, load_test_files): out of sight it stays off the
+    /// screen; live it comes to the front; otherwise it shows like the person's own windows, in
+    /// front unless the agent asked not to (`activate` false).
+    public func opening(activateRequested: Bool = true) -> (onScreen: Bool, activate: Bool) {
+        switch self {
+        case .headless: (false, false)
+        case .live: (true, true)
+        case .visible: (true, activateRequested)
+        }
+    }
+
     /// The windows still off the screen when the mode changes to this one: out of sight they stay
     /// hidden, otherwise they all come on screen.
     public func windowsToShow(hidden: [String]) -> [String] { self == .headless ? [] : hidden }

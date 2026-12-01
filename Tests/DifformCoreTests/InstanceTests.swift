@@ -28,3 +28,22 @@ struct InstanceTests {
         #expect(Instance.name(in: ["DIFFORM_INSTANCE": "../ /"]) == "test")
     }
 }
+
+/// Sipario: load_test_files opened its window on the screen while the agent worked out of sight,
+/// because only open_comparison followed the work mode. Every tool now asks the mode.
+@Suite("Agent opening")
+struct AgentOpeningTests {
+    @Test func outOfSightNothingComesOnTheScreen() {
+        #expect(AgentWorkMode.headless.opening() == (false, false))
+        #expect(AgentWorkMode.headless.opening(activateRequested: true) == (false, false))
+    }
+
+    @Test func liveAlwaysComesToTheFront() {
+        #expect(AgentWorkMode.live.opening(activateRequested: false) == (true, true))
+    }
+
+    @Test func visibleShowsAndComesForwardUnlessAskedNot() {
+        #expect(AgentWorkMode.visible.opening() == (true, true))
+        #expect(AgentWorkMode.visible.opening(activateRequested: false) == (true, false))
+    }
+}

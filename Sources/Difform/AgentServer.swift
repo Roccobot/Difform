@@ -199,12 +199,10 @@ enum AgentHandler {
         case "open_comparison":
             let left = try source(params, "left")
             let right = try source(params, "right")
-            // Out of sight the window stays off the screen; live it comes to the front.
-            let presence = AgentPresence.shared
-            let activate = presence.mode == .live || (presence.mode == .visible && params["activate"] as? Bool ?? true)
-            let c = app.openComparison(left: left, right: right, label: params["label"] as? String, activate: activate,
-                                       visible: presence.mode.showsNewWindows)
-            if !presence.mode.showsNewWindows { presence.keepHidden(c) } else if presence.mode == .live { c.model.keepAgentLive() }
+            let place = AgentPresence.shared.mode.opening(activateRequested: params["activate"] as? Bool ?? true)
+            let c = app.openComparison(left: left, right: right, label: params["label"] as? String, activate: place.activate,
+                                       visible: place.onScreen)
+            adopt(c)
             if let agent { c.model.agentActivity = AgentActivity(author: agent, message: L("opened this comparison")) }
             try await waitForResult(c.model)
             if params["wait"] as? Bool == true {
@@ -463,7 +461,11 @@ enum AgentHandler {
                     }
                 }
             }
-            guard let c = app.openSaved(url, interactive: false) else { throw AgentError("\(url.lastPathComponent) could not be opened.") }
+            let place = AgentPresence.shared.mode.opening()
+            guard let c = app.openSaved(url, interactive: false, activate: place.activate, visible: place.onScreen) else {
+                throw AgentError("\(url.lastPathComponent) could not be opened.")
+            }
+            adopt(c)
             try await waitForResult(c.model)
             if let agent { c.model.agentActivity = AgentActivity(author: agent, message: L("opened this comparison")) }
             var out = describe(c.model)
@@ -590,7 +592,10 @@ enum AgentHandler {
 
         case "load_test_files":
             guard let samples = AppController.copySamples() else { throw AgentError("The sample files can't be copied.") }
-            let c = AppController.shared.openComparison(left: .file(samples.0), right: .file(samples.1))
+            let place = AgentPresence.shared.mode.opening()
+            let c = AppController.shared.openComparison(left: .file(samples.0), right: .file(samples.1),
+                                                        activate: place.activate, visible: place.onScreen)
+            adopt(c)
             try await waitForResult(c.model)
             return describe(c.model)
 
@@ -771,6 +776,13 @@ enum AgentHandler {
             try await Task.sleep(for: .milliseconds(50))
         }
         throw AgentError("The comparison is still running.")
+    }
+
+    /// A comparison the agent just opened, kept as its work mode says (AgentWorkMode.opening):
+    /// out of sight it is listed in the menu bar icon's menu, live it stays in front.
+    static func adopt(_ c: ComparisonWindowController) {
+        let presence = AgentPresence.shared
+        if !presence.mode.showsNewWindows { presence.keepHidden(c) } else if presence.mode == .live { c.model.keepAgentLive() }
     }
 
     static func describe(_ m: ComparisonModel) -> [String: Any] {
