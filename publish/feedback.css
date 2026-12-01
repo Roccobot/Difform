@@ -317,13 +317,10 @@ h1 {
 .df-icon-dark {
   display: none;
 }
-/* A black shadow around the icon (the user's request, 2026-10-10): lighter and discreet on the
-   light theme; on the dark one, where the icon's dark square would sink into the page, wide and
-   soft, without the tight dark ring of the first version (his note: *più sfumata e più tenue*).
-   drop-shadow follows the icon's own outline, transparent margin excluded. */
-.df-icon-light {
-  filter: drop-shadow(0 0.02em 0.08em rgb(0 0 0 / 0.2));
-}
+/* On the dark theme a black shadow around the icon, where its dark square would sink into the
+   page: wide and soft, without a tight dark ring (Aomidori's DF, the user's note of 2026-10-10:
+   *più sfumata e più tenue*); drop-shadow follows the icon's own outline. On the light theme
+   Difform's icon has no shadow (his request of 2026-12-01: it is not needed), unlike Aomidori's. */
 .df-icon-dark {
   filter: drop-shadow(0 0 0.4em rgb(0 0 0 / 0.6));
 }
