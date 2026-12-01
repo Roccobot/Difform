@@ -110,10 +110,10 @@ build/AppIcon.icns: Assets/Icon/Difform.icon/icon.json Assets/Icon/Difform.icon/
 # each stroke casts, drawn by Icon Composer from the glyph's parts (Tools/MakeGlyph.swift) and
 # taken apart by Tools/MakeIntroLayers.swift; without Xcode, the copies kept in Assets/Icon/intro
 # (make icon-files) are used. Placed like the flat icon, in the central 824 points.
-build/intro/intro-base.png: Assets/Icon/Difform.icon/icon.json Assets/Icon/Difform.icon/Assets/glyph.png Assets/Icon/Difform-app-v3-intreccio.svg Tools/MakeGlyph.swift Tools/MakeIntroLayers.swift
+build/intro/intro-base.png: Assets/Icon/Difform.icon/icon.json Assets/Icon/Difform.icon/Assets/glyph.png Assets/Icon/Difform-glyph-interlaced.svg Tools/MakeGlyph.swift Tools/MakeIntroLayers.swift
 	mkdir -p build/intro build/glyph-parts
 	if [ -x "$(ICTOOL)" ]; then \
-		swift Tools/MakeGlyph.swift Assets/Icon/Difform-app-v3-intreccio.svg build/glyph-parts/glyph.png build/glyph-parts >/dev/null && \
+		swift Tools/MakeGlyph.swift Assets/Icon/Difform-glyph-interlaced.svg build/glyph-parts/glyph.png build/glyph-parts >/dev/null && \
 		swift -O Tools/MakeIntroLayers.swift "$(ICTOOL)" Assets/Icon/Difform.icon build/glyph-parts build/intro; \
 	else cp Assets/Icon/intro/intro-*.png build/intro/; fi
 	for f in build/intro/intro-*.png; do \
@@ -128,17 +128,17 @@ icon-files: Assets/Icon/Difform.icon/icon.json Assets/Icon/Difform.icon/Assets/g
 	"$(ICTOOL)" Assets/Icon/Difform.icon --export-image --output-file Assets/Icon/Difform-8192.png \
 		--platform macOS --rendition Default --width 1024 --height 1024 --scale 8 >/dev/null
 	mkdir -p build/glyph-parts
-	swift Tools/MakeGlyph.swift Assets/Icon/Difform-app-v3-intreccio.svg build/glyph-parts/glyph.png build/glyph-parts >/dev/null
+	swift Tools/MakeGlyph.swift Assets/Icon/Difform-glyph-interlaced.svg build/glyph-parts/glyph.png build/glyph-parts >/dev/null
 	swift -O Tools/MakeIntroLayers.swift "$(ICTOOL)" Assets/Icon/Difform.icon build/glyph-parts Assets/Icon/intro
 
 # The document icons of .dre and .difform (Assets/Icon/Documents), drawn with Core Graphics.
 doc-icons:
 	swift Tools/MakeDocIcons.swift Assets/Icon/Documents
 
-# The icon's glyph, drawn with Core Graphics from the shapes and interlace of the owner's
-# Assets/Icon/Difform-app-v3-intreccio.svg (an SVG renderer clipped the shadows).
+# The icon's glyph, drawn with Core Graphics from the shapes and interlace of the
+# owner's Assets/Icon/Difform-glyph-interlaced.svg (an SVG renderer clipped the shadows).
 glyph:
-	swift Tools/MakeGlyph.swift Assets/Icon/Difform-app-v3-intreccio.svg Assets/Icon/Difform.icon/Assets/glyph.png
+	swift Tools/MakeGlyph.swift Assets/Icon/Difform-glyph-interlaced.svg Assets/Icon/Difform.icon/Assets/glyph.png
 
 # The Mac App Store edition: sandboxed, without the agent connector, the command line tool or
 # Git setup (compiled with -D APPSTORE, in its own build folder), bundle id
