@@ -17,7 +17,7 @@ jobs:
           mkdir -p refs
           sw_vers > refs/log.txt
           swift .github/onetime/DocIconVectors.swift | tee -a refs/log.txt
-          swift Tools/MakeDocIcons.swift refs/png >> refs/log.txt
+
       - name: Committa sul branch
         run: |
           git config user.name "github-actions[bot]"
