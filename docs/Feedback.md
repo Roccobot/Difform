@@ -1,12 +1,12 @@
 # Feedback Difform
 
-Versione **1.6.1**: le note su A e su B con `⌘O` e `⌘P`, il menu del testo selezionato ridotto all'essenziale con la voce della nota, i confronti salvati trascinati sulla finestra, le finestre raccolte in pannelli, l'effetto sulle schede della griglia e la nuova presentazione dell'icona nelle Informazioni.
+Versione **1.6.2**: le righe che restano ferme quando la lista cambia, il salvataggio che aggiorna il confronto già salvato, la domanda alla chiusura con note non salvate, `⇧⌘T` e `⌘T`, le voci della nota assenti durante la modifica e l'icona più nitida nelle Informazioni.
 [il DF](https://difform-feedback.roccobot-b90.workers.dev/feedback).
-Commit prodotto su `main`: `eaac7da` (1.6.1, build 13).
+Commit prodotto su `main`: `58c8f1d` (1.6.2, build 14).
 
 Questo è il documento condiviso da tutti gli agenti e le piattaforme.
 La [guida di manutenzione](Feedback-maintenance.md) spiega come prenderlo in carico e aggiornarlo.
-Giro **1.6.1**, nuovo: le sei prove della 1.6.1, nella versione completa scaricata dall'ultima release di GitHub (o arrivata da sola con `Controlla aggiornamenti…`). Del giro 1.6.0 la prova 1, non approvata, e la prova 2, accettabile, tornano qui rifatte.
+Giro **1.6.2**, nuovo: le sei prove della 1.6.2, nella versione completa scaricata dall'ultima release di GitHub (o arrivata da sola con `Controlla aggiornamenti…`). Del giro 1.6.1 la prova 5 è superata (l'avviso compare una volta sola, e le finestre raccolte in pannelli erano giuste) e la prova 6, rifatta, l'hai approvata a schermo; le etichette di quel giro sono approvate.
 
 Nel documento interattivo scegli **Tutto OK**, **Accettabile** o **Non approvato**;
 nessuna scelta significa **Non provato**. Un secondo clic sulla scelta la cancella.
@@ -17,58 +17,66 @@ appunti), Esporta e Importa (uno ZIP con risposte e allegati), Salva, Invia. **E
 Il campo del dispositivo resta come l'hai compilato; Altro e allegati liberi si azzerano, salvo in un documento cumulativo, dove restano quelli del giro che prosegue, e le risposte alle prove chiuse escono dalla bozza.
 `Invia` rende leggibile il giro senza avviare lavori.
 
-Le etichette testuali di questo giro sono i nomi delle due voci della nota con la scorciatoia e la voce nuova del menu del testo selezionato. Il tondo più grande attorno a `Salva il confronto`, che compare solo alla prima nota, l'ho provato io a schermo: non c'è una prova perché da te la presentazione delle note è già passata.
+Le etichette testuali di questo giro sono la voce nuova del menu `File` e i testi delle due domande alla chiusura. La spiegazione della prima nota, che adesso compare sotto `Salva confronto`, l'ho provata io a finestra larga e stretta: non c'è una prova perché compare una volta sola, e da te è già comparsa.
 
 | Voce | Stato | Commento dell'utente | Azione successiva |
 |---|---|---|---|
-| 1.6.1-01 | Non provato | | Attendere il collaudo. |
-| 1.6.1-02 | Non provato | | Attendere il collaudo. |
-| 1.6.1-03 | Non provato | | Attendere il collaudo. |
-| 1.6.1-04 | Non provato | | Attendere il collaudo. |
-| 1.6.1-05 | Non provato | | Attendere il collaudo. |
-| 1.6.1-06 | Non provato | | Attendere il collaudo. |
+| 1.6.2-01 | Non provato | | Attendere il collaudo. |
+| 1.6.2-02 | Non provato | | Attendere il collaudo. |
+| 1.6.2-03 | Non provato | | Attendere il collaudo. |
+| 1.6.2-04 | Non provato | | Attendere il collaudo. |
+| 1.6.2-05 | Non provato | | Attendere il collaudo. |
+| 1.6.2-06 | Non provato | | Attendere il collaudo. |
 
-## 1. Le note con ⌘O e ⌘P
+## 1. Le righe ferme
 
-Apri un confronto di due file di testo e scegli una differenza che ha righe su tutti e due i lati. Premi `⌘O`: la nota nasce sopra la riga, nella metà A. Scegli un'altra differenza e premi `⌘P`: la nota nasce nella metà B. Su una differenza che ha righe da un lato solo, la nota va su quel lato qualunque dei due tasti premi. `File` › `Apri…` adesso è `⇧⌘O`, e le due voci della nota sono nel menu `Naviga`.
+Apri un confronto di due file lunghi e scorri fino a metà. Aggiungi una nota con `⌘O`, scrivi qualcosa, poi eliminala. Attiva e disattiva `Confronto riga per riga`. Passa alla `Modifica semi-manuale` e torna alla sola lettura. Ogni volta la riga in cima resta al suo posto, e le righe non saltano né lampeggiano.
 
-## 2. Il menu del testo selezionato
+## 2. Salvare un confronto già salvato
 
-Seleziona una o più parole in una riga senza nota, nella metà A, e fai clic destro sulla selezione: il menu ha solo `Cerca con…`, `Copia` ed `Evidenzia in una nuova nota`, senza separatori. Sceglila: la nota nasce su A, con le parole evidenziate. Seleziona altre parole nella stessa riga e fai clic destro: al posto della voce della nota c'è `Aggiungi alla nota`, che le evidenzia nella stessa nota senza toccarne il testo. Riprova nella metà B: la nota va su B.
+Apri un `.dre` salvato, aggiungi una nota e premi `⇧⌘S`: nessuna domanda, e il file è aggiornato (chiudi e riapri il `.dre`: la nota c'è). Fai lo stesso con un `.difform`. Poi scegli `File` › `Salva il confronto con nome…` (`⌥⇧⌘S`): la finestra chiede sempre come e dove salvare, anche per un confronto che ha già il suo file.
 
-## 3. I confronti salvati trascinati sulla finestra
+## 3. La chiusura con note non salvate
 
-Trascina un `.dre` su una finestra di Difform che ha già un confronto: si apre in una finestra nuova, o in un pannello nuovo se hai i pannelli attivi, e il confronto di prima resta com'è. Apri una finestra vuota (`⌘N`) e trascinaci un `.difform`: il confronto salvato si carica in quella finestra, anche se lo lasci su una delle due zone A e B.
+In un confronto mai salvato aggiungi una nota e chiudi la finestra: compare `Vuoi chiudere i file?`, coi due modi di salvare e, sotto, `Annulla` e `Chiudi` rosso affiancati al centro, grandi uguali. Apri poi un `.dre` salvato, aggiungi una nota e chiudi: compare la domanda che chiede se salvare le note nel suo file, col nome del file e con `Salva`, `Annulla` e `Non salvare`. `Salva` aggiorna il file e chiude; `Non salvare` chiude e il file resta com'era. Chiudendo un confronto senza note nuove non compare niente.
 
-## 4. La griglia dei confronti col puntatore
+## 4. ⇧⌘T e ⌘T
 
-Con tre o quattro confronti aperti, tieni premuto `⌥` e premi `⇥`. Senza lasciare `⌥`, passa col puntatore sopra le schede: quella sotto il puntatore prende un fondo e un bordo tenui, diversi da quelli della scheda scelta, e un clic la apre.
+Premi `⇧⌘T`: il tema cambia. Premi `⌘T`: si apre un confronto nuovo; con i pannelli attivi, si apre come pannello nuovo della finestra in primo piano.
 
-## 5. Le finestre raccolte in pannelli
+## 5. La nota mentre modifichi
 
-Con i pannelli disattivati, apri otto finestre di confronto. All'avviso `Vuoi attivare i pannelli?` rispondi `Sì`: le otto finestre diventano pannelli della prima che avevi aperto, nell'ordine in cui le avevi aperte.
+Entra nella modifica di un blocco, o nella `Modifica completa dei file in Difform`, seleziona del testo e fai clic destro: il menu non ha voci della nota. Esci dalla modifica e scrivi una nota: mentre il cursore è nella nota, `⇧⌘↩` non ha effetto. Chiusa la nota, `⇧⌘↩` torna a funzionare.
 
-## 6. La nuova presentazione dell'icona
+## 6. L'icona nelle Informazioni
 
-Apri `Difform` › `Informazioni su Difform`, nel tema chiaro e poi nel tema scuro. Il glifo si disegna un tratto alla volta, nel tema chiaro pieno nel suo colore e con un contorno petrolio sottile; la base compare quasi subito, sfocata, e diventa nitida poco prima della fine. Il glifo scende verso la base in un movimento unico, a passo regolare, e frena solo alla fine; mentre è in alto la sua ombra è più larga e morbida, e si stringe mentre si avvicina. Alla fine resta l'icona ferma, senza lampi di bianco. È la stessa animazione del sito di Difform.
+Apri `Difform` › `Informazioni su Difform`, nel tema chiaro e nel tema scuro. Alla fine dell'animazione l'icona è nitida, con i bordi puliti a qualunque dimensione della finestra.
 
 ## Etichette testuali
 
-### e-note-lati · Le note su A e su B
+### e-salva-nome · Il salvataggio con nome
 <!-- chiavi:
-Add a note on A
-Add a note on B
+Save comparison as…
 -->
-Aggiungi una nota su A
-Aggiungi una nota su B
+Salva il confronto con nome…
 
-### e-evidenzia · La nota dal menu del testo selezionato
+### e-chiudi-file · La chiusura di un confronto mai salvato
 <!-- chiavi:
-Highlight in a new note
+Do you want to close the files?
+The notes won't be saved. Save the comparison as a reference or a package to keep them.
 -->
-Evidenzia in una nuova nota
+Vuoi chiudere i file?
+Le note non saranno salvate. Salva il confronto come riferimento o pacchetto per mantenerle.
+
+### e-salva-note · La chiusura di un confronto salvato
+<!-- chiavi:
+Do you want to save the notes in %@?
+If you don't save them, the notes added or changed will be lost.
+-->
+Vuoi salvare le note in %@?
+Se non le salvi, le note aggiunte o modificate andranno perse.
 
 ## Prossimi passi
 
-- **Adesso**: le sei prove della 1.6.1, nella versione completa 1.6.1, e le etichette delle due voci della nota con la scorciatoia e della voce del menu del testo selezionato.
+- **Adesso**: le sei prove della 1.6.2, nella versione completa 1.6.2, e le etichette della voce `Salva il confronto con nome…` e delle due domande alla chiusura.
 - **Dopo**: le versioni nuove di Difform passano da qui, una prova per ogni funzione nuova o cambiata, e le etichette dei testi italiani nuovi.
