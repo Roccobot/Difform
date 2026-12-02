@@ -117,7 +117,9 @@ struct TextDiffView: View {
         let metrics = TextMetrics(prefs: prefs, maxLineNumber: max(comparison.left.lines.count, comparison.right.lines.count))
         HStack(spacing: 0) {
             if prefs.minimapPosition == .left {
+                // Above the text, so the note dots that straddle the divider show whole.
                 OnlyWhenScrolling(scrollable: model.viewport.scrollable) { minimap(metrics); Divider() }
+                    .zIndex(1)
             }
             scrollArea(metrics)
             if prefs.minimapPosition == .right {
