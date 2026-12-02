@@ -706,6 +706,10 @@ enum AgentHandler {
                     "editing_note": c.model.editingNoteID ?? "none", "unlocked": c.model.editingUnlocked,
                     "free_caret": c.model.fullCaret.map { "\($0.side) \($0.line)" } ?? "none",
                     "free_current": c.model.fullCurrent ?? -1,
+                    "mode": c.model.editMode.rawValue,
+                    "unsaved_a": c.model.unsaved(.left), "unsaved_b": c.model.unsaved(.right),
+                    "notes_unsaved": c.model.notesUnsaved, "free_draft": c.model.fullDraft != nil,
+                    "window_edited": c.window?.isDocumentEdited ?? false, "window_title": c.window?.title ?? "",
                     "free_viewport": [c.model.freeScroll.viewport.offset, c.model.freeScroll.viewport.visible, c.model.freeScroll.viewport.content]]
 
         case "debug_free_scroll" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:

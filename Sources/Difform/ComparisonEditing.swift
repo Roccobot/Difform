@@ -357,13 +357,8 @@ extension ComparisonModel {
         if leftChanged { leftDirty = true }
         if rightChanged { rightDirty = true }
         recompute(left: a, right: b, select: select)
-        // A saved package keeps its own copies up to date: every change is written at once and
-        // goes into its history.
-        if let package {
-            if leftChanged, write(a, source: left, side: .left, window: nil) { leftDirty = false }
-            if rightChanged, write(b, source: right, side: .right, window: nil) { rightDirty = false }
-            try? PackageComparison.recordHistory(package, action: actionName)
-        }
+        // In a package too a change waits for ⌘S, with the unsaved dot, as in any document (the
+        // owner's choice Pacchetto-01): written at once, it left nothing to save and no mark.
     }
 
     /// The .difform package these files belong to, when the comparison was opened from one.
@@ -495,6 +490,8 @@ extension ComparisonModel {
         let savesLeft = leftDirty && side != .right, savesRight = rightDirty && side != .left
         if savesLeft { ok = write(t.left, source: left, side: .left, window: window) && ok }
         if savesRight { ok = write(t.right, source: right, side: .right, window: window) && ok }
+        // Each save of a package's files is a step of its history.
+        if ok, savesLeft || savesRight, let package { try? PackageComparison.recordHistory(package, action: "save") }
         // A package keeps its notes with its files, so saving updates them too (the owner's 1.7.0
         // screen test: the dot after the title stayed after ⌘S).
         var savesNotes = false

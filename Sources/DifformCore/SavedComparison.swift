@@ -76,7 +76,7 @@ public enum ReferenceComparison {
 }
 
 /// A comparison saved as a package (`.difform`): a folder macOS shows as one file, holding a copy
-/// of both files as they were when saved and a history of every change. Opened, it edits only its
+/// of both files as they were when saved and a history of every save. Opened, it edits only its
 /// own copies, never the originals; the copies can be exported anywhere.
 ///
 ///     Name.difform/
