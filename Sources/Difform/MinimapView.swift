@@ -100,7 +100,6 @@ struct MinimapView: View {
             ZStack(alignment: .topLeading) {
                 MinimapScaledMarkers(viewport: viewport, layout: layout, current: model.currentChange, focus: model.agentFocus)
                 MinimapViewportView(viewport: viewport)
-                MinimapNoteDots(viewport: viewport, fractions: layout.noteFractions, onLeft: prefs.minimapPosition == .left)
             }
             .contentShape(Rectangle())
             .gesture(
@@ -176,33 +175,13 @@ struct MinimapMarkersView: View, Equatable {
                     ctx.fill(Path(ellipseIn: CGRect(x: size.width - 6, y: y, width: 5, height: 5)), with: .color(Theme.accent))
                 }
             }
-        }
-    }
-}
-
-/// Each note's dot sits on the line between the text and the minimap, half over each, so it
-/// never reads as part of a change (the owner's mockup in the 1.7.0 screen test; before, the dots
-/// had a lane of their own inside the minimap). It draws past the minimap's edge on purpose.
-struct MinimapNoteDots: View {
-    @ObservedObject var viewport: ViewportState
-    let fractions: [CGFloat]
-    /// The minimap is on the left of the text, so the dots go on its right edge.
-    let onLeft: Bool
-
-    var body: some View {
-        GeometryReader { geo in
-            let scale = min(1, max(0.05, viewport.content / max(1, viewport.visible)))
-            // The divider is 1 pt wide, outside the minimap: the dot is centered on it.
-            let x = onLeft ? geo.size.width + 0.5 : -0.5
-            ForEach(Array(fractions.enumerated()), id: \.offset) { _, f in
-                Circle()
-                    .fill(Theme.noteEdge)
-                    .frame(width: 6, height: 6)
-                    .overlay(Circle().stroke(Theme.text.opacity(0.45), lineWidth: 1).frame(width: 8, height: 8))
-                    .position(x: x, y: f * geo.size.height * (scale * 100).rounded() / 100 + 3)
+            // Each note is a plain amber dot in the gap between the two columns, over the
+            // difference lines (the owner's mockup in the 1.7.0 screen test).
+            let gap = leftX + column + 2, dot: CGFloat = 10
+            for f in layout.noteFractions {
+                ctx.fill(Path(ellipseIn: CGRect(x: gap - dot / 2, y: f * size.height, width: dot, height: dot)), with: .color(Theme.noteEdge))
             }
         }
-        .allowsHitTesting(false)
     }
 }
 
