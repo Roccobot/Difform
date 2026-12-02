@@ -152,6 +152,11 @@ Il Mac è il computer personale di Rocco, e le istanze di prova compaiono sul su
 - **L'elenco degli aggiornamenti** (appcast) è `Difform/appcast.xml` del repo dell'hub, servito da
   <https://roccobot.github.io/Difform/appcast.xml> (`SUFeedURL`); punta agli zip delle release di
   GitHub. La voce di ogni versione la scrive `make release` (`Tools/appcast_item.py`).
+- **Le note che la finestra di aggiornamento mostra sono pagine del sito**, `Difform/notes/<versione>-en.html`
+  e `-it.html` dell'hub, scritte da `Tools/release_notes.py` con le note della release, e la voce
+  le indica tutte e due (`xml:lang="it"` per l'italiano), così Sparkle mostra quella della lingua del
+  Mac (segnalazione di Rocco sulla 1.6.2, 2026-12-02: la pagina della release di GitHub, nella
+  finestra, aveva il piè di pagina di GitHub e un elenco dei file che non finiva di caricarsi).
 - ⚠️⚠️ **La chiave privata EdDSA** vive solo nel portachiavi di Rocco (account `difform`) e nella
   sua copia di riserva: mai nel repo né in chat, e mai lasciata in un file. Una copia installata si
   fida solo della chiave pubblica che contiene: persa la privata, quelle copie non si aggiornano più.

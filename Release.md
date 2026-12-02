@@ -63,10 +63,21 @@ unzip -p difform-sparkle-key.zip difform-sparkle-private.key | make release SPAR
 gh release create v1.3.0 build/Release/Difform-1.3.0.zip --title "Difform 1.3.0" --notes "Le novità di questa versione."
 ```
 
-4. La voce di `build/Release/appcast-item.xml` va in cima all'elenco degli aggiornamenti,
+4. Le stesse note diventano due pagine del sito, inglese e italiano, quelle che la finestra di
+   aggiornamento di Sparkle mostra nella lingua del Mac (la pagina della release di GitHub, lì
+   dentro, mostrava il piè di pagina di GitHub e un elenco dei file che non finiva di caricarsi).
+   Le note vanno in un file, inglese sopra, una riga `---`, italiano sotto, lo stesso testo di
+   `--notes`:
+
+```
+python3 Tools/release_notes.py 1.3.0 note.md ../roccobot.github.io/Difform/notes
+```
+
+5. La voce di `build/Release/appcast-item.xml` va in cima all'elenco degli aggiornamenti,
    `Difform/appcast.xml` del repo dell'hub, dentro `<channel>`; col push dell'hub le copie
    installate la vedono (al più entro un giorno, o subito con `Controlla aggiornamenti…`). L'elenco
-   va pubblicato **dopo** la release di GitHub, perché punta al suo zip.
+   va pubblicato **dopo** la release di GitHub, perché punta al suo zip, e insieme alle due pagine
+   delle note, a cui punta la voce.
 
 Il tasto della pagina, dopo l'easter egg, punta da solo all'ultima versione pubblicata: il resto
 del sito non va toccato.

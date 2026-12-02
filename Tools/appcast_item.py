@@ -4,7 +4,8 @@
 
 `make release` calls it after the notarized zip is ready. The sign_update output is the zip's EdDSA
 signature and its length, as Sparkle's tool prints them (sparkle:edSignature="..." length="...").
-The zip is the asset of the GitHub release v<version>, where Release.md says to publish it.
+The zip is the asset of the GitHub release v<version>, where Release.md says to publish it; the
+release notes are the two pages Tools/release_notes.py writes for Difform/notes/ of the site.
 Author: Rocco Casadei, a.k.a. Roccobot
 """
 import re
@@ -13,6 +14,9 @@ from email.utils import formatdate
 
 REPO = "https://github.com/Roccobot/Difform"
 MINIMUM_SYSTEM = "26.0"
+# The release notes as pages of the site, one per language (Tools/release_notes.py): Sparkle shows
+# the one of the Mac's language, English otherwise.
+NOTES = "https://roccobot.github.io/Difform/notes"
 
 
 def item(version: str, build: str, signature: str) -> str:
@@ -29,7 +33,8 @@ def item(version: str, build: str, signature: str) -> str:
             <sparkle:version>{build}</sparkle:version>
             <sparkle:shortVersionString>{version}</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>{MINIMUM_SYSTEM}</sparkle:minimumSystemVersion>
-            <sparkle:releaseNotesLink>{REPO}/releases/tag/v{version}</sparkle:releaseNotesLink>
+            <sparkle:releaseNotesLink>{NOTES}/{version}-en.html</sparkle:releaseNotesLink>
+            <sparkle:releaseNotesLink xml:lang="it">{NOTES}/{version}-it.html</sparkle:releaseNotesLink>
             <enclosure url="{url}" sparkle:edSignature="{ed_signature}" length="{length}" type="application/octet-stream"/>
         </item>"""
 
