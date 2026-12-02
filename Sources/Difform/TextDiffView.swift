@@ -168,12 +168,15 @@ struct TextDiffView: View {
                 model.editLine(rowIndex: index, side: side)
                 return model.editing != nil
             },
-            onClick: { row, _ in
+            onClick: { row, fraction in
                 guard row >= 0, row < model.displayItems.count, case .row(let index) = model.displayItems[row].kind else {
                     model.clickedOutsideEditor(row: nil)
                     return
                 }
-                model.clickedOutsideEditor(row: index)
+                // Side by side, the other half of the edited row is outside the editor too; the
+                // band in the middle holds the copy arrows, which act on their own.
+                let half: Side? = prefs.viewMode != .blocks ? nil : fraction < 0.47 ? .left : fraction > 0.53 ? .right : nil
+                model.clickedOutsideEditor(row: index, side: half)
                 if let ci = comparison.rows[index].changeIndex, model.currentChange != ci { model.select(change: ci, scroll: false) }
             },
             showsScroller: prefs.minimapPosition == .hidden

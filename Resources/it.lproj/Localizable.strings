@@ -180,6 +180,7 @@
 "Open %@ and %@" = "Apri %@ e %@";
 "Save A only" = "Salva solo A";
 "Save B only" = "Salva solo B";
+"Unsaved changes" = "Modifiche non salvate";
 "another app" = "un'altra app";
 "%@ modified by %@" = "%@ modificato da %@";
 "Direct editing on" = "Modifica diretta attiva";

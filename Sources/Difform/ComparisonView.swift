@@ -366,10 +366,12 @@ struct PathBarView: View {
                         Button(L("Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                     }
                     .tip(url.path)
+                    if model.unsaved(sideID) { UnsavedDot() }
                     if dirty { SaveSideButton(side: sideID) { model.save(in: NSApp.keyWindow, only: sideID) } }
                 } else {
                     Image(systemName: "doc.plaintext").foregroundStyle(Theme.secondaryText).font(.system(size: 11))
                     Text(source.title).lineLimit(1)
+                    if model.unsaved(sideID) { UnsavedDot() }
                     if dirty { SaveSideButton(side: sideID) { model.save(in: NSApp.keyWindow, only: sideID) } }
                 }
             }
@@ -380,6 +382,19 @@ struct PathBarView: View {
         }
         .font(.system(size: 12))
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// The dot after a file's name while its text is not saved, as macOS marks an edited document
+/// (the owner's 1.7.0 screen test).
+struct UnsavedDot: View {
+    var body: some View {
+        Circle()
+            .fill(Theme.accent)
+            .frame(width: 7, height: 7)
+            .padding(.horizontal, 2)
+            .tip(L("Unsaved changes"))
+            .accessibilityLabel(L("Unsaved changes"))
     }
 }
 

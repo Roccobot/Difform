@@ -220,6 +220,14 @@ final class ComparisonModel: ObservableObject, Identifiable {
     /// Saving writes the files, which the watchers would report as outside changes.
     var ignoreWatchersUntil = Date.distantPast
     var isDirty: Bool { leftDirty || rightDirty }
+    /// A side whose text differs from its file: edits not saved, or free editing not applied yet.
+    /// The path bar marks it after the file's name (the owner's 1.7.0 screen test).
+    func unsaved(_ side: Side) -> Bool {
+        if side == .left ? leftDirty : rightDirty { return true }
+        guard let draft = fullDraft, let t = textComparison else { return false }
+        return side == .left ? draft.left != t.left.lines.joined(separator: "\n")
+                             : draft.right != t.right.lines.joined(separator: "\n")
+    }
     /// Files open read-only; the lock in the toolbar allows editing them.
     @Published var editMode: EditMode = .locked
     /// The mode to go back to after an edit opened from the keyboard.
@@ -677,11 +685,11 @@ final class ComparisonModel: ObservableObject, Identifiable {
     }
 
     func swap() {
+        applyOpenEditor()
         let a = left
         left = right
         right = a
         (leftDirty, rightDirty) = (rightDirty, leftDirty)
-        if editing != nil { editing = nil }
         notes = notes.map { note in
             var n = note
             if n.side == "left" { n.side = "right" } else if n.side == "right" { n.side = "left" }

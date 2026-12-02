@@ -106,10 +106,10 @@ extension ComparisonModel {
 
     func setEditMode(_ mode: EditMode) {
         guard mode != editMode else { return }
-        // Leaving whole-file editing keeps what was typed there.
+        // Leaving whole-file editing, or a block's editor, keeps what was typed there.
+        applyOpenEditor()
         if editMode == .free { applyFullDraft() }
         editMode = mode
-        editing = nil
         if mode == .free, let t = textComparison {
             fullDraft = FullDraft(left: t.left.lines.joined(separator: "\n"), right: t.right.lines.joined(separator: "\n"))
             fullSnapshot = FreeEditing.snapshot(of: t)
@@ -297,8 +297,10 @@ extension ComparisonModel {
 
     /// A click outside the open editor applies it and, when the lock opened only for it, closes the
     /// lock again (the owner's 1.6.2 round, I).
-    func clickedOutsideEditor(row: Int?) {
-        guard let open = editing, open.rowIndex != row else { return }
+    /// The side counts when the row is shown side by side: a click on the other file's half of the
+    /// edited row applies it too (the owner's 1.7.0 screen test).
+    func clickedOutsideEditor(row: Int?, side: Side? = nil) {
+        guard let open = editing, open.rowIndex != row || (side != nil && side != open.side) else { return }
         finishEditing(text: editingText)
     }
 
@@ -309,6 +311,15 @@ extension ComparisonModel {
     }
 
     func cancelEditing() { editing = nil; leaveKeyboardEditing() }
+
+    /// Applies the open editor before an action that closes it: only Esc and Cancel throw the
+    /// typed text away (the owner's 1.7.0 screen test: the lock and swapping lost it). The mode
+    /// is left to the action.
+    func applyOpenEditor() {
+        guard editing != nil else { return }
+        returnMode = nil
+        finishEditing(text: editingText)
+    }
 
     /// Replaces the edited lines with the editor's text.
     func finishEditing(text: String) {

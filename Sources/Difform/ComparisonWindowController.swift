@@ -72,10 +72,12 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
 
     func updateTitle() {
         guard let window else { return }
-        window.title = model.title
+        // Notes not saved in the comparison get a dot after its title; the close button's dot
+        // stands for anything not saved, text or notes (the owner's 1.7.0 screen test).
+        window.title = model.notesUnsaved ? model.title + " \u{2022}" : model.title
         window.subtitle = model.subtitle
         window.representedURL = model.left?.url
-        window.isDocumentEdited = model.isDirty
+        window.isDocumentEdited = model.unsaved(.left) || model.unsaved(.right) || model.notesUnsaved
         toolbarDelegate.refreshLock()
     }
 
