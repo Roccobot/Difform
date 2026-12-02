@@ -50,7 +50,7 @@ public enum ToolCatalog {
         "side": ["type": "string", "enum": ["left", "right"]],
      ], required: ["line"])],
     ["name": "add_note",
-     "description": "Leave a note in the comparison window, shown right above a difference (or at the top when no difference is given). Use it to explain a change, flag a problem or answer the person inside the viewer.",
+     "description": "Leave a note in the comparison window, shown right above a difference (or at the top when no difference is given). Use it to explain a change, flag a problem or answer the person inside the viewer. A line has one note at most: adding a second one there returns an error.",
      "inputSchema": schema([
         "comparison_id": idProp,
         "text": ["type": "string"],
