@@ -80,7 +80,6 @@ public enum ToolCatalog {
         "minimap": ["type": "string", "enum": ["left", "right", "hidden"]],
         "collapse_unchanged": ["type": "boolean"],
         "wrap_lines": ["type": "boolean"],
-        "show_line_numbers": ["type": "boolean"],
         "show_invisibles": ["type": "boolean"],
         "line_by_line": ["type": "boolean", "description": "Line-by-line comparison: every changed line is a difference of its own (three changed lines in a row count as three)."],
         "ab_assignment": ["type": "string", "enum": ["date", "name", "size"], "description": "Which of two files dropped together opens as A (left): the older one, the first by name, or the smaller one."],
@@ -212,7 +211,7 @@ public enum ToolCatalog {
     difference; the person writes notes too, and a saved comparison keeps them all), set_status \
     (a short line in the bottom bar).
     - View options: set_options (ignore whitespace, line-by-line comparison, side by side or \
-    unified, minimap, collapsed lines, wrapping, line numbers, invisible characters, which file \
+    unified, minimap, collapsed lines, wrapping, invisible characters, which file \
     opens as A, more than two files dropped, tabs, wrap around), \
     set_appearance (light, dark or system theme), set_language (english, italian or system), \
     show_tour (the five-step tour of the window, for a person new to Difform).

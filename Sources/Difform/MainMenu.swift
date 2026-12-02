@@ -156,7 +156,6 @@ enum MainMenu {
         add(.ignoreWhitespace, to: m)
         add(.lineByLine, to: m)
         add(.wrapLines, to: m)
-        add(.lineNumbers, to: m)
         add(.collapseUnchanged, to: m)
         add(.showInvisibles, to: m)
         m.addItem(.separator())

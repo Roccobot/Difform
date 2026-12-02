@@ -503,7 +503,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     @objc func toggleIgnoreWhitespace(_ sender: Any?) { Prefs.shared.ignoreWhitespace.toggle() }
     @objc func toggleLineByLine(_ sender: Any?) { Prefs.shared.lineByLine.toggle() }
     @objc func toggleWrapLines(_ sender: Any?) { Prefs.shared.wrapLines.toggle() }
-    @objc func toggleLineNumbers(_ sender: Any?) { Prefs.shared.showLineNumbers.toggle() }
     @objc func toggleCollapseUnchanged(_ sender: Any?) { Prefs.shared.collapseUnchanged.toggle() }
     @objc func toggleInvisibles(_ sender: Any?) { Prefs.shared.showInvisibles.toggle() }
     @objc func minimapRight(_ sender: Any?) { Prefs.shared.minimapPosition = .right }
@@ -621,7 +620,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         case #selector(toggleIgnoreWhitespace(_:)): menuItem.state = p.ignoreWhitespace ? .on : .off
         case #selector(toggleLineByLine(_:)): menuItem.state = p.lineByLine ? .on : .off
         case #selector(toggleWrapLines(_:)): menuItem.state = p.wrapLines ? .on : .off
-        case #selector(toggleLineNumbers(_:)): menuItem.state = p.showLineNumbers ? .on : .off
         case #selector(toggleCollapseUnchanged(_:)): menuItem.state = p.collapseUnchanged ? .on : .off
         case #selector(toggleInvisibles(_:)): menuItem.state = p.showInvisibles ? .on : .off
         case #selector(minimapRight(_:)): menuItem.state = p.minimapPosition == .right ? .on : .off

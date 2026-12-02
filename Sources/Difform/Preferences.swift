@@ -168,7 +168,6 @@ final class Prefs: ObservableObject {
     /// Each changed line is a difference of its own.
     @Published var lineByLine: Bool { didSet { d.set(lineByLine, forKey: "lineByLine") } }
     @Published var wrapLines: Bool { didSet { d.set(wrapLines, forKey: "wrapLines") } }
-    @Published var showLineNumbers: Bool { didSet { d.set(showLineNumbers, forKey: "showLineNumbers") } }
     @Published var collapseUnchanged: Bool { didSet { d.set(collapseUnchanged, forKey: "collapseUnchanged") } }
     @Published var contextLines: Int { didSet { d.set(contextLines, forKey: "contextLines") } }
     @Published var showInvisibles: Bool { didSet { d.set(showInvisibles, forKey: "showInvisibles") } }
@@ -222,7 +221,6 @@ final class Prefs: ObservableObject {
             "ignoreWhitespace": false,
             "lineByLine": false,
             "wrapLines": true,
-            "showLineNumbers": true,
             "collapseUnchanged": false,
             "contextLines": 3,
             "showInvisibles": false,
@@ -248,7 +246,6 @@ final class Prefs: ObservableObject {
         ignoreWhitespace = d.bool(forKey: "ignoreWhitespace")
         lineByLine = d.bool(forKey: "lineByLine")
         wrapLines = d.bool(forKey: "wrapLines")
-        showLineNumbers = d.bool(forKey: "showLineNumbers")
         collapseUnchanged = d.bool(forKey: "collapseUnchanged")
         contextLines = d.integer(forKey: "contextLines")
         showInvisibles = d.bool(forKey: "showInvisibles")

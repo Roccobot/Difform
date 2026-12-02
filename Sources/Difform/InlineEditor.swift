@@ -67,7 +67,7 @@ struct PlainTextEditor: NSViewRepresentable {
             if window?.firstResponder === self, event.charactersIgnoringModifiers?.lowercased() == "d", flags == .command {
                 duplicateLines(nil); return true
             }
-            // ⌘↩ applies here, before the menu sees it (the menu's ⌘↩ opens whole files).
+            // ⌘↩ applies here, before the menu sees it (the menu's ⌘↩ edits the selected difference).
             if window?.firstResponder === self, event.keyCode == 36, flags == .command {
                 onCommit?(); return true
             }

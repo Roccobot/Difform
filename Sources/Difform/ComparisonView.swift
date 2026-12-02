@@ -493,7 +493,6 @@ struct BottomBarView: View {
                     toggle("list.bullet.indent", .lineByLine, $prefs.lineByLine)
                         .tourArea(.lineByLine)
                     toggle("text.word.spacing", .wrapLines, $prefs.wrapLines)
-                    toggle("list.number", .lineNumbers, $prefs.showLineNumbers)
                     toggle("rectangle.compress.vertical", .collapseUnchanged, $prefs.collapseUnchanged)
                     toggle("paragraphsign", .showInvisibles, $prefs.showInvisibles)
                 }

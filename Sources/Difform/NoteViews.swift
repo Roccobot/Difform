@@ -240,26 +240,42 @@ final class SelectionNoteMenu: NSObject {
         guard let menu = note.object as? NSMenu, menu.supermenu == nil, menu !== NSApp.mainMenu,
               menu.items.contains(where: { $0.action == #selector(NSText.copy(_:)) }),
               !menu.items.contains(where: { $0.action == #selector(addNote(_:)) }),
-              let controller = NSApp.keyWindow?.windowController as? ComparisonWindowController,
-              controller.model.textComparison != nil, let row = controller.model.pointerRow,
+              let controller = NSApp.keyWindow?.windowController as? ComparisonWindowController
+        else { return }
+        Self.trim(menu, editable: (NSApp.keyWindow?.firstResponder as? NSTextView)?.isEditable == true)
+        guard controller.model.textComparison != nil, let row = controller.model.pointerRow,
               // While a difference is edited semi-manually the highlights are off, so a note
               // about the words would make no sense there (Bivio-22).
               controller.model.editing == nil, controller.model.fullDraft == nil
         else { return }
-        // Only what a comparison's text needs (the owner's choice, 2026-12-01): searching the web
-        // for the words and copying them; Look up, Translate, Share, Font, Summarize, Writing
-        // Tools, Spelling, Substitutions and Speech go, and every separator with them.
-        for item in menu.items {
-            let action = item.action.map(NSStringFromSelector)?.lowercased() ?? ""
-            let keep = item.action == #selector(NSText.copy(_:)) || action.contains("searchwith")
-            if !keep { menu.removeItem(item) }
-        }
         let title = controller.model.noteAbove[row] != nil ? L("Add to note") : L("Highlight in a new note")
         let item = NSMenuItem(title: title, action: #selector(addNote(_:)), keyEquivalent: "")
         item.target = self
         item.representedObject = [row, Self.pointerSide(in: controller.window) == "left" ? 0 : 1]
         menu.addItem(item)
         added = [(menu, item)]
+    }
+
+    /// Only what a comparison's text needs, in every case (the owner's choice, 2026-12-01, and his
+    /// 1.6.2 round, L): searching the web for the words, Copy, and Difform's own items; in a box
+    /// being edited also Cut and Paste (Menu-01). Look up, Translate, Share, Font, Summarize,
+    /// Writing Tools, Spelling, Substitutions and Speech go, and the separators with them, except
+    /// one between Difform's items and the rest.
+    static func trim(_ menu: NSMenu, editable: Bool) {
+        let ours: Set<String> = ["sortSelectedLines:", "duplicateLines:"]
+        var kept: [NSMenuItem] = []
+        for item in menu.items {
+            let name = item.action.map(NSStringFromSelector) ?? ""
+            let keep = item.action == #selector(NSText.copy(_:)) || name.lowercased().contains("searchwith") || ours.contains(name)
+                || (editable && (item.action == #selector(NSText.cut(_:)) || item.action == #selector(NSText.paste(_:))))
+            if keep { kept.append(item) }
+        }
+        menu.removeAllItems()
+        let own = kept.filter { ours.contains($0.action.map(NSStringFromSelector) ?? "") }
+        let rest = kept.filter { !own.contains($0) }
+        own.forEach(menu.addItem)
+        if !own.isEmpty && !rest.isEmpty { menu.addItem(.separator()) }
+        rest.forEach(menu.addItem)
     }
 
     @objc private func ended(_ note: Notification) {

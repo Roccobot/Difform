@@ -110,7 +110,7 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
                 return false
             }
             SaveChoice.present(on: sender, title: L("Do you want to close the files?"),
-                               subtitle: L("The notes won't be saved. Save the comparison as a reference or a package to keep them."),
+                               subtitle: L("The notes won't be saved. Save the comparison as a package to keep them."),
                                closeAnyway: { [weak self, weak sender] in
                                    self?.notesCloseConfirmed = true
                                    DispatchQueue.main.async { sender?.performClose(nil) }
@@ -393,10 +393,20 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
         saveItem?.image = ringed
     }
 
-    /// The editing control shows the current mode: read-only, block editing, whole files.
+    /// The editing control (Lucchetto-01, the owner's 1.6.2 round, I): the lock, closed while
+    /// read-only and open, and lit, while lines are edited semi-manually; and free editing, lit
+    /// while it is on.
     func refreshLock() {
         guard let group = lockGroup, let model = controller?.model else { return }
-        group.selectedIndex = EditMode.allCases.firstIndex(of: model.editMode) ?? 0
+        let open = model.editMode == .limited
+        let lock = open ? EditMode.limited : .locked
+        if group.subitems.count == 2 {
+            group.subitems[0].image = NSImage(systemSymbolName: lock.symbol, accessibilityDescription: lock.title)
+            group.subitems[0].toolTip = lock.title
+            group.subitems[0].label = lock.title
+        }
+        group.setSelected(open, at: 0)
+        group.setSelected(model.editMode == .free, at: 1)
         group.isEnabled = model.textComparison != nil
         refreshExport()
     }
@@ -419,10 +429,15 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
 
     @objc func exportChosen(_ sender: Any?) { controller?.exportPackage(sender) }
 
+    /// The segment clicked is the one whose lit state no longer matches the mode: the lock opens
+    /// or closes, free editing starts or ends (back to read-only).
     @objc func editModeChosen(_ sender: NSToolbarItemGroup) {
         guard let model = controller?.model else { return }
-        let modes = EditMode.allCases
-        if sender.selectedIndex >= 0 && sender.selectedIndex < modes.count { model.setEditMode(modes[sender.selectedIndex]) }
+        if sender.isSelected(at: 1) != (model.editMode == .free) {
+            model.setEditMode(model.editMode == .free ? .locked : .free)
+        } else if sender.isSelected(at: 0) != (model.editMode == .limited) {
+            model.setEditMode(model.editMode == .limited ? .locked : .limited)
+        }
         refreshLock()
     }
 
@@ -446,9 +461,10 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
     }
 
     /// A native group of toggle buttons: macOS draws its hover outline and selection itself.
-    private func group(_ id: NSToolbarItem.Identifier, symbols: [String], titles: [String], action: Selector) -> NSToolbarItemGroup {
+    private func group(_ id: NSToolbarItem.Identifier, symbols: [String], titles: [String], action: Selector,
+                       selection: NSToolbarItemGroup.SelectionMode = .selectOne) -> NSToolbarItemGroup {
         let images = symbols.enumerated().map { NSImage(systemSymbolName: $0.element, accessibilityDescription: titles[$0.offset])! }
-        let group = NSToolbarItemGroup(itemIdentifier: id, images: images, selectionMode: .selectOne, labels: titles, target: self, action: action)
+        let group = NSToolbarItemGroup(itemIdentifier: id, images: images, selectionMode: selection, labels: titles, target: self, action: action)
         group.controlRepresentation = .expanded
         for (i, item) in group.subitems.enumerated() { item.toolTip = titles[i] }
         return group
@@ -500,7 +516,8 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
             item.view = button
             return item
         case Self.lockID:
-            let g = group(id, symbols: EditMode.allCases.map(\.symbol), titles: EditMode.allCases.map(\.title), action: #selector(editModeChosen(_:)))
+            let g = group(id, symbols: [EditMode.locked.symbol, EditMode.free.symbol], titles: [EditMode.locked.title, EditMode.free.title],
+                          action: #selector(editModeChosen(_:)), selection: .selectAny)
             g.label = L("Editing")
             lockGroup = g
             refreshLock()

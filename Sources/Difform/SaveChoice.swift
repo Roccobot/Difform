@@ -41,11 +41,26 @@ struct SaveChoiceView: View {
 
     private var exportKey: String { ShortcutStore.shared.shortcut(for: .exportPackage)?.display ?? "⌘E" }
 
-    /// Large next to the large Close, the same size (the owner's 1.6.2 round).
     private func cancelButton(large: Bool = false) -> some View {
         Button(L("Cancel")) { close(nil) }
-            .buttonStyle(AppButtonStyle(large: large))
+            .buttonStyle(AppButtonStyle(large: large, wide: large))
             .keyboardShortcut(.cancelAction)
+    }
+
+    /// Close, in a lighter red than the system's (the owner's 1.6.2 round, 03).
+    private static let closeRed = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor(srgbRed: 0.85, green: 0.36, blue: 0.33, alpha: 1)
+            : NSColor(srgbRed: 0.95, green: 0.46, blue: 0.43, alpha: 1)
+    })
+
+    private var packageHalf: some View {
+        SaveChoiceHalf(symbol: "shippingbox", title: L("Package with copies"), fileExtension: ".difform",
+                       summary: L("A copy of A and B as they are now, in one file."),
+                       points: [L("The whole history of edits is applied to the copies in the package."),
+                                L("The original files are never touched."),
+                                LF("Export the copies whenever you like (%@).", exportKey)],
+                       button: L("Save package…")) { close(true) }
     }
 
     var body: some View {
@@ -58,8 +73,19 @@ struct SaveChoiceView: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            // Closing with unsaved notes: Cancel and Close above the card, half the width each, so
+            // they stand apart from the card's button; notes are kept only in a package, so the card
+            // offers that alone (the owner's 1.6.2 round, 03, and his choice Dre-01).
+            if let closeAnyway {
+                HStack(spacing: 12) {
+                    cancelButton(large: true)
+                    Button(L("Close"), role: .destructive, action: closeAnyway)
+                        .buttonStyle(ProminentButtonStyle(tint: Self.closeRed, large: true, wide: true))
+                }
+            }
             ZStack {
                 HStack(spacing: 0) {
+                    if closeAnyway == nil {
                     SaveChoiceHalf(symbol: "link", title: L("References to the files"), fileExtension: ".dre",
                                    summary: L("A small file that stores\nthe paths of A and B."),
                                    points: [L("Edits are applied to the original files."),
@@ -67,12 +93,8 @@ struct SaveChoiceView: View {
                                             L("A deleted file is replaced (when you ask) by another.")],
                                    button: L("Save as…")) { close(false) }
                     Theme.divider.frame(width: 1).padding(.vertical, 24)
-                    SaveChoiceHalf(symbol: "shippingbox", title: L("Package with copies"), fileExtension: ".difform",
-                                   summary: L("A copy of A and B as they are now, in one file."),
-                                   points: [L("The whole history of edits is applied to the copies in the package."),
-                                            L("The original files are never touched."),
-                                            LF("Export the copies whenever you like (%@).", exportKey)],
-                                   button: L("Save package…")) { close(true) }
+                    }
+                    packageHalf
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .background(Theme.surface)
@@ -80,16 +102,8 @@ struct SaveChoiceView: View {
                 .overlay(card.strokeBorder(Theme.divider, lineWidth: 1))
                 .shadow(color: .black.opacity(colorScheme == .light ? 0.05 : 0), radius: 8, y: 2)
             }
-            // Closing with unsaved notes: Cancel and Close side by side in the middle, the same
-            // size, symmetric about the centre line (the owner's 1.6.2 round); saving alone:
-            // Cancel on the right.
-            if let closeAnyway {
-                HStack(spacing: 16) {
-                    cancelButton(large: true)
-                    Button(L("Close"), role: .destructive, action: closeAnyway)
-                        .buttonStyle(ProminentButtonStyle(tint: .red, large: true))
-                }
-            } else {
+            // Saving alone: Cancel on the right, under the card.
+            if closeAnyway == nil {
                 HStack {
                     Spacer()
                     cancelButton()
@@ -99,7 +113,7 @@ struct SaveChoiceView: View {
         .padding(.horizontal, 24)
         .padding(.top, 26)
         .padding(.bottom, 20)
-        .frame(width: 680)
+        .frame(width: closeAnyway == nil ? 680 : 460)
         .background(Theme.background)
     }
 }

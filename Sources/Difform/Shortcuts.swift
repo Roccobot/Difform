@@ -95,7 +95,7 @@ struct Shortcut: Codable, Equatable, Hashable {
 enum CommandID: String, CaseIterable, Identifiable {
     case newComparison, openFiles, nextChange, previousChange, swapSides, jumpToLine, addNoteLeft, addNote
     case find, findNext, findPrevious
-    case sideBySide, unified, ignoreWhitespace, lineByLine, wrapLines, lineNumbers, collapseUnchanged, showInvisibles
+    case sideBySide, unified, ignoreWhitespace, lineByLine, wrapLines, collapseUnchanged, showInvisibles
     case minimapRight, minimapLeft, minimapHidden, biggerText, smallerText, wrapAround
     case cycleTheme, switchLanguage
     case toggleLock, copyToLeft, copyToRight, keepBothAThenB, keepBothBThenA, editLeft, editRight, editSelected, editWholeFiles, sortLines, save, saveLeft, saveRight, saveComparison, saveComparisonAs, exportPackage, revert
@@ -120,7 +120,6 @@ enum CommandID: String, CaseIterable, Identifiable {
         case .ignoreWhitespace: return L("Ignore whitespace differences")
         case .lineByLine: return L("Line-by-line comparison")
         case .wrapLines: return L("Wrap lines")
-        case .lineNumbers: return L("Show line numbers")
         case .collapseUnchanged: return L("Collapse unchanged lines")
         case .showInvisibles: return L("Show invisible characters")
         case .minimapRight: return L("Minimap on the right")
@@ -169,7 +168,6 @@ enum CommandID: String, CaseIterable, Identifiable {
         case .ignoreWhitespace: return #selector(AppController.toggleIgnoreWhitespace(_:))
         case .lineByLine: return #selector(AppController.toggleLineByLine(_:))
         case .wrapLines: return #selector(AppController.toggleWrapLines(_:))
-        case .lineNumbers: return #selector(AppController.toggleLineNumbers(_:))
         case .collapseUnchanged: return #selector(AppController.toggleCollapseUnchanged(_:))
         case .showInvisibles: return #selector(AppController.toggleInvisibles(_:))
         case .minimapRight: return #selector(AppController.minimapRight(_:))
@@ -235,8 +233,10 @@ enum CommandID: String, CaseIterable, Identifiable {
         case .saveComparisonAs: return Shortcut("s", [.command, .shift, .option])
         case .exportPackage: return Shortcut("e", .command)
         case .sortLines: return Shortcut("\r", [.command, .control])
-        case .editSelected: return Shortcut("\r", [.command, .shift])
-        case .editWholeFiles: return Shortcut("\r", .command)
+        // ⌘↩ edits the selected difference and confirms it, ⇧⌘↩ opens free editing (the owner's
+        // 1.6.2 round, F: the other way round until 1.6.2).
+        case .editSelected: return Shortcut("\r", .command)
+        case .editWholeFiles: return Shortcut("\r", [.command, .shift])
         default: return nil
         }
     }
@@ -248,6 +248,10 @@ enum CommandID: String, CaseIterable, Identifiable {
         case .swapSides: return Shortcut("\t", .control)
         // ⌘T, the new tab of every Mac app: a new panel with the panels on, else a new window.
         case .newComparison: return Shortcut("t", .command)
+        // In free editing ⌘← and ⌘→ move the caret to the start and end of the line, so copying
+        // a difference to A or B has ⌃← and ⌃→ too (the owner's 1.6.2 round, G).
+        case .copyToLeft: return Shortcut(Shortcut.arrow(NSLeftArrowFunctionKey), .control)
+        case .copyToRight: return Shortcut(Shortcut.arrow(NSRightArrowFunctionKey), .control)
         default: return nil
         }
     }

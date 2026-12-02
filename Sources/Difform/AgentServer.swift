@@ -582,7 +582,6 @@ enum AgentHandler {
             if let v = params["minimap"] as? String, let m = MinimapPosition(rawValue: v) { p.minimapPosition = m }
             if let v = params["collapse_unchanged"] as? Bool { p.collapseUnchanged = v }
             if let v = params["wrap_lines"] as? Bool { p.wrapLines = v }
-            if let v = params["show_line_numbers"] as? Bool { p.showLineNumbers = v }
             if let v = params["show_invisibles"] as? Bool { p.showInvisibles = v }
             if let v = params["line_by_line"] as? Bool { p.lineByLine = v }
             let ab: [String: ABAssignment] = ["date": .olderLeft, "name": .alphabeticalLeft, "size": .smallerLeft]
@@ -767,6 +766,47 @@ enum AgentHandler {
                     "toolbars": NSApp.windows.compactMap { $0.toolbar?.items.map(\.itemIdentifier.rawValue).joined(separator: ",") },
                     "modal": NSApp.modalWindow.map { String(describing: type(of: $0)) } ?? "none",
                     "windows": NSApp.windows.map { "\(type(of: $0)) visible=\($0.isVisible) title=\($0.title)" }]
+
+        case "debug_resize" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            // For tests only: resizes the comparison's window through the given widths, a step per
+            // turn of the run loop as a live resize does, and says for each step how long it took,
+            // which row was at the top and how many rows on screen were corrected after drawing.
+            let c = try target()
+            guard let window = c.window, let widths = params["widths"] as? [Double] else { throw AgentError("widths is required.") }
+            func table(in view: NSView) -> NSTableView? {
+                if let t = view as? NSTableView { return t }
+                for sub in view.subviews { if let t = table(in: sub) { return t } }
+                return nil
+            }
+            var steps: [[String: Any]] = []
+            for w in widths {
+                let before = DiffTableView.Coordinator.lateVisibleFixes
+                let start = Date()
+                var frame = window.frame
+                frame.size.width = w
+                window.setFrame(frame, display: true)
+                window.displayIfNeeded()
+                let ms = Date().timeIntervalSince(start) * 1000
+                try await Task.sleep(for: .milliseconds(30))
+                var top = -1
+                if let t = table(in: window.contentView ?? NSView()), let clip = t.enclosingScrollView?.contentView {
+                    top = t.row(at: NSPoint(x: 1, y: clip.bounds.minY + 0.5))
+                }
+                steps.append(["width": w, "ms": Int(ms), "top_row": top, "late_fixes": DiffTableView.Coordinator.lateVisibleFixes - before])
+            }
+            return ["steps": steps]
+
+        case "debug_scroll_log" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            // For tests only: start (on: true) or stop and read the scroll positions the lists went
+            // through, to catch a jump that lasts one frame.
+            if params["on"] as? Bool == true {
+                DiffTableView.Coordinator.scrollLog = []
+                DiffTableView.Coordinator.recordsScroll = true
+                return ["ok": true]
+            }
+            DiffTableView.Coordinator.recordsScroll = false
+            return ["positions": DiffTableView.Coordinator.scrollLog.map { Int($0.rounded()) },
+                    "late_visible_fixes": DiffTableView.Coordinator.lateVisibleFixes]
 
         case "debug_about" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             // For tests only: opens the information panel and saves a picture of it.

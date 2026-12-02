@@ -27,7 +27,7 @@ struct MinimapLayout: Equatable {
     @MainActor
     static func build(items: [DisplayItem], comparison: TextComparison, notes: [AgentNote], metrics: TextMetrics, width: CGFloat, prefs: Prefs) -> MinimapLayout {
         let unified = prefs.viewMode == .unified
-        let gutter = (prefs.showLineNumbers ? metrics.digitsWidth * (unified ? 2 : 1) : 0) + max(14, metrics.charWidth * 1.6) + 8
+        let gutter = metrics.digitsWidth * (unified ? 2 : 1) + max(14, metrics.charWidth * 1.6) + 8
         let columnWidth = max(40, (unified ? width : (width - CenterGutter.width) / 2) - gutter)
         let charsPerLine = max(1, Int(columnWidth / max(1, metrics.charWidth)))
         let wrap = prefs.wrapLines

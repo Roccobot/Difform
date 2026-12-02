@@ -533,7 +533,7 @@ final class ComparisonModel: ObservableObject, Identifiable {
     }
 
     func minimapLayout(comparison: TextComparison, metrics: TextMetrics, prefs: Prefs) -> MinimapLayout {
-        let key = "\(changeTick)|\(displayItems.count)|\(notes.count)|\(Int(listWidth))|\(metrics.font.fontName)|\(metrics.font.pointSize)|\(prefs.wrapLines)|\(prefs.viewMode)|\(prefs.showLineNumbers)"
+        let key = "\(changeTick)|\(displayItems.count)|\(notes.count)|\(Int(listWidth))|\(metrics.font.fontName)|\(metrics.font.pointSize)|\(prefs.wrapLines)|\(prefs.viewMode)"
         if let cache = minimapCache, cache.key == key { return cache.layout }
         let layout = MinimapLayout.build(items: displayItems, comparison: comparison, notes: notes, metrics: metrics, width: listWidth, prefs: prefs)
         minimapCache = (key, layout)

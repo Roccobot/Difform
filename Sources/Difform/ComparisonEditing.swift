@@ -149,7 +149,7 @@ extension ComparisonModel {
 
     // MARK: From the keyboard
 
-    /// ⌘↩: opens both files whole, the caret at the start of the selected difference's line;
+    /// ⇧⌘↩: opens both files whole, the caret at the start of the selected difference's line;
     /// pressed again, applies them and goes back to the mode it came from.
     func toggleWholeFileEditing() {
         guard textComparison != nil, editing == nil else { return }
@@ -158,7 +158,7 @@ extension ComparisonModel {
         setEditMode(.free)
     }
 
-    /// ⇧⌘↩: edits the selected difference (the first one if none is selected) on side A, or B
+    /// ⌘↩: edits the selected difference (the first one if none is selected) on side A, or B
     /// when A has no lines there, the caret at the start of its first line; ⌘↩ applies it and
     /// goes back to the mode it came from.
     func editSelectedDifferenceFromKeyboard() {
@@ -198,6 +198,45 @@ extension ComparisonModel {
         editingText = (side == .left ? t.left.lines[row.left] : t.right.lines[row.right]).joined(separator: "\n")
         editing = EditTarget(side: side, range: side == .left ? row.left : row.right, rowIndex: rowIndex)
         if let ci = row.changeIndex { currentChange = ci }
+    }
+
+    /// A double click on a line (the owner's 1.6.2 round, I): read-only and semi-manual editing are
+    /// two faces of one mode. From read-only the lock opens for this line and closes again when the
+    /// editor does; with another line's editor open, that one is applied and this one opens at once.
+    /// The side asked for, or the other one when the row has no lines there.
+    func editLine(rowIndex: Int, side asked: Side) {
+        guard let t = textComparison, rowIndex < t.rows.count, fullDraft == nil, !writingNote else { return }
+        let row = t.rows[rowIndex]
+        let side: Side = (asked == .left ? row.left : row.right).isEmpty ? (asked == .left ? .right : .left) : asked
+        var line = (side == .left ? row.left : row.right).lowerBound
+        var index = rowIndex
+        if let open = editing {
+            if open.rowIndex == rowIndex && open.side == side { return }
+            let typed = editingText.isEmpty ? 0 : editingText.components(separatedBy: "\n").count
+            // The open editor is applied without leaving the mode: the next line opens in it.
+            let back = returnMode
+            returnMode = nil
+            finishEditing(text: editingText)
+            returnMode = back
+            // Lines added or removed above, on the same side, move this one.
+            if open.side == side && open.range.upperBound <= line { line += typed - open.range.count }
+            guard let now = textComparison else { return }
+            let found = now.rows.firstIndex { (side == .left ? $0.left : $0.right).contains(line) }
+                ?? now.rows.firstIndex { (side == .left ? $0.left : $0.right).lowerBound == line }
+            guard let found else { leaveKeyboardEditing(); return }
+            index = found
+        } else if editMode == .locked {
+            returnMode = .locked
+            setEditMode(.limited)
+        }
+        beginEditing(side: side, rowIndex: index)
+    }
+
+    /// A click outside the open editor applies it and, when the lock opened only for it, closes the
+    /// lock again (the owner's 1.6.2 round, I).
+    func clickedOutsideEditor(row: Int?) {
+        guard let open = editing, open.rowIndex != row else { return }
+        finishEditing(text: editingText)
     }
 
     /// Edits the selected difference's lines on one side.
