@@ -137,7 +137,7 @@ enum CommandID: String, CaseIterable, Identifiable {
         case .editLeft: return L("Edit A")
         case .editRight: return L("Edit B")
         case .sortLines: return L("Sort selected lines")
-        case .editSelected: return L("Semi-manual editing of the selected difference")
+        case .editSelected: return L("Guided editing of the selected difference")
         case .editWholeFiles: return L("Free editing")
         case .save: return L("Save")
         case .saveLeft: return L("Save A")

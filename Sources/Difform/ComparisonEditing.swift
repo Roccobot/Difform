@@ -28,8 +28,9 @@ enum EditMode: String, CaseIterable {
     /// The official names, used for the toolbar's tooltips, the menu and the toasts.
     var title: String {
         switch self {
-        case .locked: return L("Read-only")
-        case .limited: return L("Semi-manual editing")
+        // The lock closed and the lock open are one mode for the person (Lucchetto-01), with one
+        // name (the owner's 1.7.0 screen test).
+        case .locked, .limited: return L("Guided editing")
         case .free: return L("Free editing")
         }
     }

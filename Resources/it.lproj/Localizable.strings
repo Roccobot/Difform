@@ -183,15 +183,10 @@
 "another app" = "un'altra app";
 "%@ modified by %@" = "%@ modificato da %@";
 "Direct editing on" = "Modifica diretta attiva";
-"Editing locked" = "Modifica bloccata";
-"Editing locked: open the lock in the toolbar to edit" = "Modifica bloccata: apri il lucchetto nella barra in alto per modificare";
 "Saved" = "Salvato";
 "A saved" = "A salvato";
 "B saved" = "B salvato";
 "Editing on" = "Modifica attiva";
-"Read-only" = "Sola lettura";
-"Editing on: click to lock" = "Modifica attiva: fai clic per bloccarla";
-"Read-only: click to edit" = "Sola lettura: fai clic per modificare";
 "Allow editing" = "Consenti la modifica";
 "~ changed line: the highlighted parts differ between A and B" = "~ riga modificata: le parti evidenziate sono diverse fra A e B";
 "Colors" = "Colori";
@@ -280,10 +275,10 @@
 "Whole files: ⌘↩ applies and goes back to the comparison, Esc cancels, ⌘D duplicates the line; right click to sort lines" = "File completi: ⌘↩ applica e torna al confronto, Esc annulla, ⌘D duplica la riga; clic destro per ordinare le righe";
 "Sort selected lines" = "Ordina le righe selezionate";
 "⌘⏎ to confirm, Esc to cancel." = "⌘⏎ per confermare, Esc per annullare.";
-"Semi-manual editing" = "Modifica semi-manuale";
+"Guided editing" = "Modifica guidata";
 "Free editing" = "Modifica libera";
 "Editing mode: %@" = "Modalità di modifica: %@";
-"Semi-manual editing of the selected difference" = "Modifica semi-manuale della differenza selezionata";
+"Guided editing of the selected difference" = "Modifica guidata della differenza selezionata";
 "Line-by-line comparison" = "Confronto riga per riga";
 "Every changed line is a difference of its own: three changed lines in a row count as three." = "Ogni riga diversa è una differenza a sé: tre righe diverse di seguito contano come tre.";
 "Save A" = "Salva A";
@@ -396,7 +391,7 @@
 "From one difference to the next" = "Da una differenza all'altra";
 "Use the arrows at the bottom right or %@ and %@ to move from one result to the next. The minimap at the side shows them all at a glance and works as a visual scroll bar." = "Usa le frecce in basso a destra oppure %@ e %@ per passare da un risultato all'altro. La mini-mappa a lato le mostra tutte a colpo d'occhio, e fa da barra di scorrimento visuale.";
 "Read, correct, edit" = "Leggi, correggi, modifica";
-"At first both files are read-only {lock.fill}. Double-click a line or\U00A0press\U00A0%@ to edit it semi-manually: the lock opens\U00A0{lock.open.fill} and closes again when you're\U00A0done. Click {square.and.pencil} or\U00A0press\U00A0%@ to\U00A0enter free\U00A0editing. %@\U00A0confirms the changes. With\U00A0the\U00A0buttons beside a difference, or %@ %@, you copy A's version into B or\U00A0the\U00A0other way round." = "All'inizio i file sono in sola lettura {lock.fill}. Con un doppio clic su una riga o\U00A0%@ la modifichi in modalità semi-manuale: il lucchetto si apre\U00A0{lock.open.fill} e si richiude quando hai\U00A0finito. Con un clic su\U00A0{square.and.pencil}\U00A0o\U00A0%@ entri in modalità modifica libera. %@\U00A0conferma\U00A0le\U00A0modifiche. Con i pulsanti contestuali o\U00A0%@\U00A0%@ copi la versione di A in B o viceversa.";
+"At first both files are in guided editing, with the lock closed {lock.fill}. Double-click a line or\U00A0press\U00A0%@ to edit it: the lock opens\U00A0{lock.open.fill} and closes again when you're\U00A0done. Click {square.and.pencil} or\U00A0press\U00A0%@ to\U00A0enter free\U00A0editing. %@\U00A0confirms the changes. With\U00A0the\U00A0buttons beside a difference, or %@ %@, you copy A's version into B or\U00A0the\U00A0other way round." = "All'inizio i file sono in modifica guidata, col lucchetto chiuso {lock.fill}. Con un doppio clic su una riga o\U00A0%@ la modifichi: il lucchetto si apre\U00A0{lock.open.fill} e si richiude quando hai\U00A0finito. Con un clic su\U00A0{square.and.pencil}\U00A0o\U00A0%@ entri in modalità modifica libera. %@\U00A0conferma\U00A0le\U00A0modifiche. Con i pulsanti contestuali o\U00A0%@\U00A0%@ copi la versione di A in B o viceversa.";
 "Switches" = "Interruttori";
 "If you want several consecutive different lines to count each as a change of its own instead of one block, turn on the line-by-line comparison. You can also choose how to treat trailing spaces, whether to collapse long runs of equal lines in the view, and whether long lines wrap." = "Se vuoi che più righe diverse consecutive contino ciascuna come una modifica a sé anziché come un blocco unico, attiva il confronto riga per riga. Puoi anche decidere come valutare gli spazi in fondo, se comprimere nella vista molte righe uguali, se le righe lunghe devono andare a capo.";
 "All set!" = "Tutto pronto!";

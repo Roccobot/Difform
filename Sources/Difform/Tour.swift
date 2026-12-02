@@ -31,11 +31,11 @@ enum Tour {
                          text: LF("Use the arrows at the bottom right or %@ and %@ to move from one result to the next. The minimap at the side shows them all at a glance and works as a visual scroll bar.",
                                   key(.previousChange), key(.nextChange))),
             TourStepInfo(area: .toolbar, title: L("Read, correct, edit"),
-                         text: LF("At first both files are read-only {lock.fill}. Double-click a line or\u{00A0}press\u{00A0}%@ to edit it semi-manually: the lock opens\u{00A0}{lock.open.fill} and closes again when you're\u{00A0}done. Click {square.and.pencil} or\u{00A0}press\u{00A0}%@ to\u{00A0}enter free\u{00A0}editing. %@\u{00A0}confirms the changes. With\u{00A0}the\u{00A0}buttons beside a difference, or %@ %@, you copy A's version into B or\u{00A0}the\u{00A0}other way round.",
+                         text: LF("At first both files are in guided editing, with the lock closed {lock.fill}. Double-click a line or\u{00A0}press\u{00A0}%@ to edit it: the lock opens\u{00A0}{lock.open.fill} and closes again when you're\u{00A0}done. Click {square.and.pencil} or\u{00A0}press\u{00A0}%@ to\u{00A0}enter free\u{00A0}editing. %@\u{00A0}confirms the changes. With\u{00A0}the\u{00A0}buttons beside a difference, or %@ %@, you copy A's version into B or\u{00A0}the\u{00A0}other way round.",
                                   key(.editSelected), key(.editWholeFiles), key(.editSelected), key(.copyToRight), key(.copyToLeft)),
-                         // The owner's request of 2026-11-30: the first line reaches the open lock in
-                         // Italian (with the key tied to it, 489 points of text) and ⇧⌘↩ in English
-                         // (442), measured with this card's font and boxes; 460 left 428.
+                         // Wider than the other cards (the owner's request of 2026-11-30): with the
+                         // 'guided editing' text no line of either language starts or ends with a
+                         // word alone, checked on this card's screenshot.
                          cardWidth: 524),
             TourStepInfo(area: .toggles, title: L("Switches"),
                          text: L("If you want several consecutive different lines to count each as a change of its own instead of one block, turn on the line-by-line comparison. You can also choose how to treat trailing spaces, whether to collapse long runs of equal lines in the view, and whether long lines wrap.")),
