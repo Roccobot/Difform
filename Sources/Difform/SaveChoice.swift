@@ -60,7 +60,7 @@ struct SaveChoiceView: View {
                        points: [L("The whole history of edits is applied to the copies in the package."),
                                 L("The original files are never touched."),
                                 LF("Export the copies whenever you like (%@).", exportKey)],
-                       button: L("Save package…")) { close(true) }
+                       button: L("Save package…"), centeredButton: closeAnyway != nil) { close(true) }
     }
 
     var body: some View {
@@ -125,6 +125,9 @@ private struct SaveChoiceHalf: View {
     let summary: String
     let points: [String]
     let button: String
+    /// Alone in the card that closes with notes, the button sits in the middle, under the two
+    /// centered buttons above (the owner's 1.7.0 screen test).
+    var centeredButton = false
     let action: () -> Void
 
     var body: some View {
@@ -156,6 +159,7 @@ private struct SaveChoiceHalf: View {
             Spacer(minLength: 4)
             Button(button, action: action)
                 .buttonStyle(ProminentButtonStyle(tint: Theme.accent))
+                .frame(maxWidth: centeredButton ? .infinity : nil)
         }
         .padding(22)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
