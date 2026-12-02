@@ -230,6 +230,8 @@ private struct IntroPlacement: ViewModifier {
 final class SelectionNoteMenu: NSObject {
     static let shared = SelectionNoteMenu()
     private var added: [(NSMenu, NSMenuItem)] = []
+    /// The menu kept trimmed while it is open, and whether its text can be edited.
+    private var watched: (menu: NSMenu, editable: Bool)?
 
     func install() {
         NotificationCenter.default.addObserver(self, selector: #selector(began(_:)), name: NSMenu.didBeginTrackingNotification, object: nil)
@@ -242,7 +244,14 @@ final class SelectionNoteMenu: NSObject {
               !menu.items.contains(where: { $0.action == #selector(addNote(_:)) }),
               let controller = NSApp.keyWindow?.windowController as? ComparisonWindowController
         else { return }
-        Self.trim(menu, editable: (NSApp.keyWindow?.firstResponder as? NSTextView)?.isEditable == true)
+        let editable = (NSApp.keyWindow?.firstResponder as? NSTextView)?.isEditable == true
+        Self.trim(menu, editable: editable)
+        // macOS adds AutoFill to an editable text's menu after it has started to open, so the
+        // menu is trimmed again whenever an item arrives (the owner's 1.7.0 screen test).
+        watched = (menu, editable)
+        NotificationCenter.default.addObserver(self, selector: #selector(itemArrived(_:)), name: NSMenu.didAddItemNotification, object: menu)
+        // And once more right after it opens, in case the item arrives without a notification.
+        itemArrived(Notification(name: NSMenu.didAddItemNotification, object: menu))
         guard controller.model.textComparison != nil, let row = controller.model.pointerRow,
               // While a difference is edited semi-manually the highlights are off, so a note
               // about the words would make no sense there (Bivio-22).
@@ -261,14 +270,7 @@ final class SelectionNoteMenu: NSObject {
     /// Writing Tools, Spelling, Substitutions and Speech go, and the separators with them, except
     /// one between Difform's items and the rest.
     static func trim(_ menu: NSMenu, editable: Bool) {
-        let ours: Set<String> = ["sortSelectedLines:", "duplicateLines:"]
-        var kept: [NSMenuItem] = []
-        for item in menu.items {
-            let name = item.action.map(NSStringFromSelector) ?? ""
-            let keep = item.action == #selector(NSText.copy(_:)) || name.lowercased().contains("searchwith") || ours.contains(name)
-                || (editable && (item.action == #selector(NSText.cut(_:)) || item.action == #selector(NSText.paste(_:))))
-            if keep { kept.append(item) }
-        }
+        let kept = menu.items.filter { kept($0, editable: editable) }
         menu.removeAllItems()
         let own = kept.filter { ours.contains($0.action.map(NSStringFromSelector) ?? "") }
         let rest = kept.filter { !own.contains($0) }
@@ -277,13 +279,40 @@ final class SelectionNoteMenu: NSObject {
         rest.forEach(menu.addItem)
     }
 
+    /// An item that is not one of the kept ones goes, on the next turn of the run loop, which
+    /// also runs while the menu is open; the note item stays at the bottom.
+    @objc private func itemArrived(_ note: Notification) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let (menu, editable) = self.watched else { return }
+            let note = self.added.first { $0.0 === menu }?.1
+            let stray = menu.items.contains { !$0.isSeparatorItem && $0 !== note && !Self.kept($0, editable: editable) }
+            guard stray else { return }
+            if let note { menu.removeItem(note) }
+            Self.trim(menu, editable: editable)
+            if let note { menu.addItem(note) }
+        }
+    }
+
     @objc private func ended(_ note: Notification) {
+        if let menu = note.object as? NSMenu, menu === watched?.menu {
+            NotificationCenter.default.removeObserver(self, name: NSMenu.didAddItemNotification, object: menu)
+            watched = nil
+        }
         // After the item's action, which runs once the menu has closed.
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             for (menu, item) in self.added where menu.items.contains(item) { menu.removeItem(item) }
             self.added = []
         }
+    }
+
+    /// Difform's own items in an editing box.
+    private static let ours: Set<String> = ["sortSelectedLines:", "duplicateLines:"]
+
+    static func kept(_ item: NSMenuItem, editable: Bool) -> Bool {
+        let name = item.action.map(NSStringFromSelector) ?? ""
+        return item.action == #selector(NSText.copy(_:)) || name.lowercased().contains("searchwith") || ours.contains(name)
+            || (editable && (item.action == #selector(NSText.cut(_:)) || item.action == #selector(NSText.paste(_:))))
     }
 
     @objc private func addNote(_ sender: NSMenuItem) {
