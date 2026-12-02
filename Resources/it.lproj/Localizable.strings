@@ -64,7 +64,6 @@
 "Help" = "Aiuto";
 "Hidden" = "Nascosta";
 "Hide Difform" = "Nascondi Difform";
-"Hide minimap" = "Nascondi la mini-mappa";
 "Hide others" = "Nascondi altre";
 "Ignore whitespace differences" = "Ignora le differenze di spazi";
 "Include hidden files and folders" = "Includi file e cartelle nascosti";
@@ -75,8 +74,6 @@
 "Light theme" = "Tema chiaro";
 "Lines kept around each difference: %d" = "Righe visibili attorno a ogni differenza: %d";
 "Merge all windows" = "Unisci tutte le finestre";
-"Minimap on the left" = "Mini-mappa a sinistra";
-"Minimap on the right" = "Mini-mappa a destra";
 "Minimap position" = "Posizione della mini-mappa";
 "Minimap" = "Mini-mappa";
 "Minimap: click or drag to move through the text" = "Mini-mappa: fai clic o trascina per spostarti nel testo";
@@ -302,8 +299,6 @@
 "%@ is working…" = "%@ sta lavorando…";
 "Message to the agent" = "Messaggio per l'agente";
 "Send" = "Invia";
-"Chat at the bottom" = "Chat in basso";
-"Chat at the side" = "Chat laterale";
 "Claude Code with Difform's continuous chat (start it this way)" = "Claude Code con la chat continua di Difform (avvialo così)";
 "A preview that Anthropic turns on account by account: if Claude Code says channels are not available, the agent reads the chat only while it works." = "È un'anteprima che Anthropic attiva account per account: se Claude Code dice che i canali non sono disponibili, l'agente legge la chat solo mentre lavora.";
 "Interactive agent mode: %@" = "Modalità agente interattiva: %@";

@@ -506,9 +506,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     @objc func toggleWrapLines(_ sender: Any?) { Prefs.shared.wrapLines.toggle() }
     @objc func toggleCollapseUnchanged(_ sender: Any?) { Prefs.shared.collapseUnchanged.toggle() }
     @objc func toggleInvisibles(_ sender: Any?) { Prefs.shared.showInvisibles.toggle() }
-    @objc func minimapRight(_ sender: Any?) { Prefs.shared.minimapPosition = .right }
-    @objc func minimapLeft(_ sender: Any?) { Prefs.shared.minimapPosition = .left }
-    @objc func minimapHidden(_ sender: Any?) { Prefs.shared.minimapPosition = .hidden }
     @objc func biggerText(_ sender: Any?) { Prefs.shared.biggerText() }
     @objc func smallerText(_ sender: Any?) { Prefs.shared.smallerText() }
     @objc func toggleWrapAround(_ sender: Any?) { Prefs.shared.wrapAround.toggle() }
@@ -623,9 +620,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         case #selector(toggleWrapLines(_:)): menuItem.state = p.wrapLines ? .on : .off
         case #selector(toggleCollapseUnchanged(_:)): menuItem.state = p.collapseUnchanged ? .on : .off
         case #selector(toggleInvisibles(_:)): menuItem.state = p.showInvisibles ? .on : .off
-        case #selector(minimapRight(_:)): menuItem.state = p.minimapPosition == .right ? .on : .off
-        case #selector(minimapLeft(_:)): menuItem.state = p.minimapPosition == .left ? .on : .off
-        case #selector(minimapHidden(_:)): menuItem.state = p.minimapPosition == .hidden ? .on : .off
         case #selector(toggleWrapAround(_:)): menuItem.state = p.wrapAround ? .on : .off
         default: break
         }

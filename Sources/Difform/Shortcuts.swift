@@ -96,7 +96,7 @@ enum CommandID: String, CaseIterable, Identifiable {
     case newComparison, openFiles, nextChange, previousChange, nextNote, previousNote, swapSides, jumpToLine, addNoteLeft, addNote
     case find, findNext, findPrevious
     case sideBySide, unified, ignoreWhitespace, lineByLine, wrapLines, collapseUnchanged, showInvisibles
-    case minimapRight, minimapLeft, minimapHidden, biggerText, smallerText, wrapAround
+    case biggerText, smallerText, wrapAround
     case cycleTheme, switchLanguage
     case toggleLock, copyToLeft, copyToRight, keepBothAThenB, keepBothBThenA, editLeft, editRight, editSelected, editWholeFiles, sortLines, save, saveLeft, saveRight, saveComparison, saveComparisonAs, exportPackage, revert
 
@@ -124,9 +124,6 @@ enum CommandID: String, CaseIterable, Identifiable {
         case .wrapLines: return L("Wrap lines")
         case .collapseUnchanged: return L("Collapse unchanged lines")
         case .showInvisibles: return L("Show invisible characters")
-        case .minimapRight: return L("Minimap on the right")
-        case .minimapLeft: return L("Minimap on the left")
-        case .minimapHidden: return L("Hide minimap")
         case .biggerText: return L("Bigger text")
         case .smallerText: return L("Smaller text")
         case .wrapAround: return L("Wrap around")
@@ -174,9 +171,6 @@ enum CommandID: String, CaseIterable, Identifiable {
         case .wrapLines: return #selector(AppController.toggleWrapLines(_:))
         case .collapseUnchanged: return #selector(AppController.toggleCollapseUnchanged(_:))
         case .showInvisibles: return #selector(AppController.toggleInvisibles(_:))
-        case .minimapRight: return #selector(AppController.minimapRight(_:))
-        case .minimapLeft: return #selector(AppController.minimapLeft(_:))
-        case .minimapHidden: return #selector(AppController.minimapHidden(_:))
         case .biggerText: return #selector(AppController.biggerText(_:))
         case .smallerText: return #selector(AppController.smallerText(_:))
         case .wrapAround: return #selector(AppController.toggleWrapAround(_:))

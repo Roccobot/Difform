@@ -9,7 +9,7 @@ struct InlineEditor: View {
     let lineCount: Int
     let metrics: TextMetrics
     var language: SyntaxLanguage? = nil
-    /// The edited block's own edge color, for the frame and the Apply button.
+    /// The edited block's own edge color, for the frame and the round Apply button.
     var tint: Color = Theme.accent
     /// The caret starts at the beginning instead of the end.
     var caretAtStart = false
@@ -21,12 +21,29 @@ struct InlineEditor: View {
     @State private var text: String = ""
 
     var body: some View {
-        // Cancel and Apply, with the keys that do the same, are in the window's status bar.
+        // Cancel and Apply, with the keys that do the same, are in the window's status bar; Apply
+        // is also the round button in the editor's corner.
         PlainTextEditor(text: $text, font: metrics.font, language: Prefs.shared.syntaxColors ? language : nil,
                         caretAtEnd: !caretAtStart, onCommit: { commit(text) }, onCancel: cancel)
             .frame(height: CGFloat(min(max(lineCount + 1, 3), 18)) * metrics.lineHeight + 10)
             .background(RoundedRectangle(cornerRadius: 5).fill(Theme.surface))
             .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(tint, lineWidth: 1.5))
+            // A round Apply in the bottom right corner, there only while the block is edited, so
+            // the edit can be confirmed where the pointer already is (the owner's 1.7.0 screen test).
+            .overlay(alignment: .bottomTrailing) {
+                Button { commit(text) } label: {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(tint)
+                        .frame(width: 20, height: 20)
+                        .background(Circle().fill(tint.opacity(0.16)))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help(L("Apply"))
+                .accessibilityLabel(L("Apply"))
+                .padding(5)
+            }
             .padding(6)
             .onAppear { text = initialText }
             .onChange(of: text) { _, new in onTextChange(new) }

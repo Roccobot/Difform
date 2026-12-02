@@ -314,11 +314,12 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
             menuItem.title = LF("Editing mode: %@", model.editMode.title)
             return model.textComparison != nil
         // While a block editor is open, ⌘↩ belongs to it (it applies the block).
+        // Neither while the agent chat's field has the keyboard (the owner's 1.7.0 screen test).
         case #selector(editWholeFiles(_:)):
-            return model.textComparison != nil && model.editing == nil
+            return model.textComparison != nil && model.editing == nil && !model.agentChat.typing
         case #selector(editSelectedFromKeyboard(_:)):
             // Not while a note is written: its keys are the note's (the owner's 1.6.2 round).
-            return (model.textComparison?.changeCount ?? 0) > 0 && model.editing == nil && model.fullDraft == nil && !model.writingNote
+            return (model.textComparison?.changeCount ?? 0) > 0 && model.editing == nil && model.fullDraft == nil && !model.writingNote && !model.agentChat.typing
         case #selector(saveComparison(_:)):
             return model.left?.url != nil && model.right?.url != nil && !(model.left?.isDirectory ?? false)
         case #selector(exportPackage(_:)):
@@ -335,7 +336,8 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
     }
 }
 
-/// The window toolbar: saving, editing mode, view mode and the minimap position.
+/// The window toolbar: saving, editing mode and view mode. The minimap's place is a setting
+/// only, in Settings (the owner's 1.7.0 screen test).
 @MainActor
 final class ToolbarDelegate: NSObject, NSToolbarDelegate {
     weak var controller: ComparisonWindowController?
@@ -343,7 +345,6 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
 
     static let modeID = NSToolbarItem.Identifier("viewMode")
     static let swapID = NSToolbarItem.Identifier("swap")
-    static let minimapID = NSToolbarItem.Identifier("minimap")
     static let lockID = NSToolbarItem.Identifier("lock")
     /// Export, shown only for a comparison opened from a .difform package.
     static let exportID = NSToolbarItem.Identifier("export")
@@ -356,7 +357,6 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
 
     private weak var lockGroup: NSToolbarItemGroup?
     private weak var modeGroup: NSToolbarItemGroup?
-    private weak var minimapGroup: NSToolbarItemGroup?
     private var cancellables: Set<AnyCancellable> = []
     private weak var saveItem: NSToolbarItem?
 
@@ -451,19 +451,15 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
         Prefs.shared.viewMode = sender.selectedIndex == 1 ? .unified : .blocks
     }
 
-    @objc func minimapChosen(_ sender: NSToolbarItemGroup) {
-        Prefs.shared.minimapPosition = [MinimapPosition.left, .hidden, .right][max(0, min(2, sender.selectedIndex))]
-    }
-
     /// Each item sits in its own glass capsule; three standard spaces between groups give the
     /// same gap (about 23 pt) everywhere.
     /// Swapping A and B is in the path bar, so the toolbar doesn't repeat it.
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, Self.agentID, Self.saveID, .space, .space, .space, Self.lockID, .space, .space, .space, Self.modeID, .space, .space, .space, Self.minimapID]
+        [.flexibleSpace, Self.agentID, Self.saveID, .space, .space, .space, Self.lockID, .space, .space, .space, Self.modeID]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, .space, Self.agentID, Self.saveID, Self.lockID, Self.swapID, Self.modeID, Self.minimapID, Self.exportID]
+        [.flexibleSpace, .space, Self.agentID, Self.saveID, Self.lockID, Self.swapID, Self.modeID, Self.exportID]
     }
 
     /// A native group of toggle buttons: macOS draws its hover outline and selection itself.
@@ -499,16 +495,6 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
             g.label = L("View")
             modeGroup = g
             Prefs.shared.$viewMode.sink { [weak g] mode in g?.selectedIndex = mode == .unified ? 1 : 0 }.store(in: &cancellables)
-            return g
-        case Self.minimapID:
-            let g = group(id, symbols: ["sidebar.left", "rectangle", "sidebar.right"],
-                          titles: [CommandID.minimapLeft.tooltip, CommandID.minimapHidden.tooltip, CommandID.minimapRight.tooltip],
-                          action: #selector(minimapChosen(_:)))
-            g.label = L("Minimap")
-            minimapGroup = g
-            Prefs.shared.$minimapPosition.sink { [weak g] p in
-                g?.selectedIndex = p == .left ? 0 : (p == .hidden ? 1 : 2)
-            }.store(in: &cancellables)
             return g
         case Self.exportID:
             // A button with its own view: a titled toolbar item made the bar taller.

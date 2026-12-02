@@ -17,8 +17,11 @@ struct AgentChatMessage: Identifiable, Equatable {
 @MainActor
 final class AgentChat: ObservableObject {
     @Published var isOpen = false
-    /// Where the panel is: at the bottom (default) or at the side, opposite the minimap.
-    @Published var atSide = false
+    /// True while the message field has the keyboard: then ⌘↩ and ⇧⌘↩ don't open the editors,
+    /// and ⇧↩ starts a new line (the owner's 1.7.0 screen test).
+    var typing = false
+    /// The panel is always at the side, opposite the minimap, or on the left when the minimap is
+    /// hidden: the minimap's setting decides (the owner's 1.7.0 screen test).
     static let sideWidth: CGFloat = 300
     @Published var agentName = "Agent"
     @Published private(set) var messages: [AgentChatMessage] = []
@@ -106,21 +109,15 @@ struct AgentChatHeader: View {
     }
 }
 
-/// The chat panel at the bottom of the window: messages, and a field to write to the agent.
+/// The chat panel at the side of the window: messages, and a field to write to the agent. Its
+/// header sits in the path bar above it.
 struct AgentChatPanel: View {
     @ObservedObject var chat: AgentChat
-    /// At the side the panel is a column as tall as the text; at the bottom, a band.
-    var atSide = false
     @State private var draft = ""
     @FocusState private var focused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
-            // At the side, the header sits in the path bar above the panel.
-            if !atSide {
-                AgentChatHeader(chat: chat)
-                Divider()
-            }
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
@@ -159,10 +156,12 @@ struct AgentChatPanel: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
         }
-        .frame(width: atSide ? AgentChat.sideWidth : nil, height: atSide ? nil : 230)
-        .frame(maxHeight: atSide ? .infinity : nil)
+        .frame(width: AgentChat.sideWidth)
+        .frame(maxHeight: .infinity)
         .background(Theme.barBackground)
         .onAppear { focused = true }
+        .onChange(of: focused) { _, now in chat.typing = now }
+        .onDisappear { chat.typing = false }
     }
 
     private func send() {

@@ -375,7 +375,6 @@ enum AgentHandler {
                 NSApp.activate()
                 c.window?.makeKeyAndOrderFront(nil)
                 c.model.agentChat.open(agent: author)
-                if let place = params["position"] as? String { c.model.agentChat.atSide = place == "side" }
                 if let text = params["message"] as? String, !text.isEmpty { c.model.agentChat.agentSays(text) }
             } else {
                 c.model.agentChat.close(byPerson: false)
@@ -392,7 +391,6 @@ enum AgentHandler {
                 NSApp.activate()
                 c.window?.makeKeyAndOrderFront(nil)
                 c.model.agentChat.open(agent: "Claude Code")
-                if let place = params["position"] as? String { c.model.agentChat.atSide = place == "side" }
                 try c.model.agentChat.interactive.start(chat: c.model.agentChat, comparisonID: c.model.id,
                                                         left: c.model.left?.url, right: c.model.right?.url,
                                                         context: params["context"] as? String)

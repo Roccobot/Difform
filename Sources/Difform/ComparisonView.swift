@@ -20,7 +20,7 @@ struct ComparisonView: View {
     /// take their width out first, as in the path bar).
     private func sideAt(_ x: CGFloat) -> Side {
         let minimap = model.textComparison != nil && prefs.minimapPosition != .hidden && model.viewport.content > model.viewport.visible + 1
-        let chat = model.agentChat.isOpen && model.agentChat.atSide ? AgentChat.sideWidth + 1 : 0
+        let chat = model.agentChat.isOpen ? AgentChat.sideWidth + 1 : 0
         let leading = (minimap && prefs.minimapPosition == .left ? 65 : 0) + (chatOnLeft ? chat : 0)
         let trailing = (minimap && prefs.minimapPosition == .right ? 65 : 0) + (chatOnLeft ? 0 : chat)
         let middle = leading + (contentWidth - leading - trailing) / 2
@@ -40,8 +40,8 @@ struct ComparisonView: View {
             }
             if model.findVisible { findBar; Divider() }
             HStack(spacing: 0) {
-                if model.agentChat.isOpen && model.agentChat.atSide && chatOnLeft {
-                    AgentChatPanel(chat: model.agentChat, atSide: true)
+                if model.agentChat.isOpen && chatOnLeft {
+                    AgentChatPanel(chat: model.agentChat)
                     Color.clear.frame(width: 1)
                 }
                 content
@@ -50,25 +50,21 @@ struct ComparisonView: View {
                     // animation appears, but can't be clicked: it is about to be replaced.
                     .allowsHitTesting(!model.isLoading || model.isLoadingVisible)
                     .tourArea(.text)
-                if model.agentChat.isOpen && model.agentChat.atSide && !chatOnLeft {
+                if model.agentChat.isOpen && !chatOnLeft {
                     Color.clear.frame(width: 1)
-                    AgentChatPanel(chat: model.agentChat, atSide: true)
+                    AgentChatPanel(chat: model.agentChat)
                 }
             }
             }
-            // The side chat's edge: one line from the window's top edge, through the title bar
-            // and the path bar, down to the bottom bar (the owner's note on the 1.5.0 test).
+            // The side chat's edge: one line from the path bar down to the bottom bar. Through
+            // the title bar too until 1.6.2 (the owner's note on the 1.5.0 test); his 1.7.0 screen
+            // test wants the bar at the top whole.
             .overlay(alignment: chatOnLeft ? .leading : .trailing) {
-                if model.agentChat.isOpen && model.agentChat.atSide {
+                if model.agentChat.isOpen {
                     Rectangle().fill(Theme.divider).frame(width: 1)
                         .padding(chatOnLeft ? .leading : .trailing, AgentChat.sideWidth)
-                        .ignoresSafeArea(edges: .top)
                         .allowsHitTesting(false)
                 }
-            }
-            if model.agentChat.isOpen && !model.agentChat.atSide {
-                Divider()
-                AgentChatPanel(chat: model.agentChat)
             }
             Divider()
             BottomBarView(model: model)
@@ -232,7 +228,7 @@ struct PathBarSlot: View {
         // The minimap and its divider take 65 points on their side, but only while shown.
         let shown = model.textComparison != nil && prefs.minimapPosition != .hidden && viewport.content > viewport.visible + 1
         // A side chat takes its width (and its divider) on the side opposite the minimap.
-        let chat = model.agentChat.isOpen && model.agentChat.atSide ? AgentChat.sideWidth + 1 : 0
+        let chat = model.agentChat.isOpen ? AgentChat.sideWidth + 1 : 0
         let chatLeft = prefs.minimapPosition != .left
         PathBarView(model: model,
                     leadingInset: (shown && prefs.minimapPosition == .left ? 65 : 0) + (chatLeft ? chat : 0),
@@ -490,14 +486,6 @@ struct BottomBarView: View {
                 }
                 .tourArea(.toggles)
             }
-            if model.agentChat.isOpen {
-                // The agent chat's place, set a little apart from the view toggles.
-                Divider().frame(height: 16).padding(.horizontal, 8)
-                chatPlace(false, "rectangle.bottomthird.inset.filled", L("Chat at the bottom"))
-                // The same filled band as the bottom icon, on the side the chat goes to (unlike the
-                // minimap's sidebar icons).
-                chatPlace(true, prefs.minimapPosition == .left ? "rectangle.trailingthird.inset.filled" : "rectangle.leadingthird.inset.filled", L("Chat at the side"))
-            }
             Spacer()
             if model.agentLive {
                 HStack(spacing: 5) {
@@ -580,20 +568,6 @@ struct BottomBarView: View {
             }
             .buttonStyle(ProminentButtonStyle(tint: tint, compact: true))
         }
-    }
-
-    private func chatPlace(_ side: Bool, _ symbol: String, _ title: String) -> some View {
-        let on = model.agentChat.atSide == side
-        return Button { model.agentChat.atSide = side } label: {
-            Image(systemName: symbol)
-                .frame(width: 22, height: 20)
-                .foregroundStyle(on ? Theme.accentText : Theme.secondaryText)
-                .background(RoundedRectangle(cornerRadius: 4).fill(on ? Theme.accent.opacity(0.2) : .clear))
-        }
-        .buttonStyle(.plain)
-        .hoverHighlight()
-        .tip(title)
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func toggle(_ symbol: String, _ command: CommandID, _ binding: Binding<Bool>) -> some View {
