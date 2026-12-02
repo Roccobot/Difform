@@ -24,7 +24,7 @@ struct InlineEditor: View {
         // Cancel and Apply, with the keys that do the same, are in the window's status bar; Apply
         // is also the round button in the editor's corner.
         PlainTextEditor(text: $text, font: metrics.font, language: Prefs.shared.syntaxColors ? language : nil,
-                        caretAtEnd: !caretAtStart, onCommit: { commit(text) }, onCancel: cancel)
+                        caretAtEnd: !caretAtStart, arrowCorner: 32, onCommit: { commit(text) }, onCancel: cancel)
             .frame(height: CGFloat(min(max(lineCount + 1, 3), 18)) * metrics.lineHeight + 10)
             .background(RoundedRectangle(cornerRadius: 5).fill(Theme.surface))
             .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(tint, lineWidth: 1.5))
@@ -68,6 +68,9 @@ struct PlainTextEditor: NSViewRepresentable {
     /// in the margin (the owner's 1.6.2 round, G). Nil for a block's editor.
     var lineKinds: [ChangeKind]? = nil
     var numberFont: NSFont? = nil
+    /// The side of a square in the bottom right corner where the pointer is an arrow, for a button
+    /// drawn over the text (the round Apply); 0 for none.
+    var arrowCorner: CGFloat = 0
     /// Told the caret's line (0-based) when it moves.
     var onCaretLine: ((Int) -> Void)? = nil
     let onCommit: () -> Void
@@ -76,6 +79,27 @@ struct PlainTextEditor: NSViewRepresentable {
     final class KeyTextView: NSTextView {
         var onCommit: (() -> Void)?
         var onCancel: (() -> Void)?
+
+        /// Over a button drawn on the text the pointer is an arrow, not the text cursor, which
+        /// the text view would set over its whole area (the owner's 1.7.0 screen test).
+        var arrowCorner: CGFloat = 0 { didSet { if arrowCorner != oldValue { window?.invalidateCursorRects(for: self) } } }
+        private var cornerRect: NSRect {
+            let v = visibleRect
+            return NSRect(x: v.maxX - arrowCorner, y: isFlipped ? v.maxY - arrowCorner : v.minY, width: arrowCorner, height: arrowCorner)
+        }
+        private func inCorner(_ event: NSEvent) -> Bool {
+            arrowCorner > 0 && cornerRect.contains(convert(event.locationInWindow, from: nil))
+        }
+        override func resetCursorRects() {
+            super.resetCursorRects()
+            if arrowCorner > 0 { addCursorRect(cornerRect, cursor: .arrow) }
+        }
+        override func mouseMoved(with event: NSEvent) {
+            if inCorner(event) { NSCursor.arrow.set() } else { super.mouseMoved(with: event) }
+        }
+        override func cursorUpdate(with event: NSEvent) {
+            if inCorner(event) { NSCursor.arrow.set() } else { super.cursorUpdate(with: event) }
+        }
 
         /// Each line's kind; a line with no kind is equal. Drawn full width behind the text.
         var lineKinds: [ChangeKind] = [] { didSet { if lineKinds != oldValue { needsDisplay = true; enclosingScrollView?.verticalRulerView?.needsDisplay = true } } }
@@ -297,6 +321,7 @@ struct PlainTextEditor: NSViewRepresentable {
         view.delegate = context.coordinator
         view.onCommit = onCommit
         view.onCancel = onCancel
+        view.arrowCorner = arrowCorner
         view.language = language
         view.measureLines()
         view.highlight()
