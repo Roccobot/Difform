@@ -27,7 +27,7 @@ public enum ToolCatalog {
      "description": "List the comparisons open in Difform with their ids and difference counts. A text comparison with a file that can't be loaded (deleted, moved, unreadable) has kind error and left_error or right_error, and still shows the other file on its half. While a comparison is being computed its kind is loading, even if the window still shows the previous result: the window waits a second before it shows the loading animation.",
      "inputSchema": schema([:])],
     ["name": "get_differences",
-     "description": "Read the differences of a comparison. format 'structured' (default) lists each difference with its index, kind (change, deletion, insertion), line numbers and text of both sides; 'unified' returns a unified diff; 'summary' only the counts. For folders it lists the files that differ.",
+     "description": "Read the differences of a comparison. format 'structured' (default) lists each difference with its index, kind (change, only_in_a, only_in_b), line numbers and text of both sides, and how many of its lines are only in A, only in B and changed: in the standard mode a run of different lines is one difference, line by line each line is one. 'unified' returns a unified diff; 'summary' only the counts, in lines. For folders it lists the files that differ.",
      "inputSchema": schema([
         "comparison_id": idProp,
         "format": ["type": "string", "enum": ["structured", "unified", "summary"]],
@@ -50,7 +50,7 @@ public enum ToolCatalog {
         "side": ["type": "string", "enum": ["left", "right"]],
      ], required: ["line"])],
     ["name": "add_note",
-     "description": "Leave a note in the comparison window, shown right above a difference (or at the top when no difference is given). Use it to explain a change, flag a problem or answer the person inside the viewer.",
+     "description": "Leave a note in the comparison window, shown right above a difference (or at the top when no difference is given). Use it to explain a change, flag a problem or answer the person inside the viewer. A line has one note at most: adding a second one there returns an error.",
      "inputSchema": schema([
         "comparison_id": idProp,
         "text": ["type": "string"],
@@ -80,7 +80,6 @@ public enum ToolCatalog {
         "minimap": ["type": "string", "enum": ["left", "right", "hidden"]],
         "collapse_unchanged": ["type": "boolean"],
         "wrap_lines": ["type": "boolean"],
-        "show_line_numbers": ["type": "boolean"],
         "show_invisibles": ["type": "boolean"],
         "line_by_line": ["type": "boolean", "description": "Line-by-line comparison: every changed line is a difference of its own (three changed lines in a row count as three)."],
         "ab_assignment": ["type": "string", "enum": ["date", "name", "size"], "description": "Which of two files dropped together opens as A (left): the older one, the first by name, or the smaller one."],
@@ -113,7 +112,7 @@ public enum ToolCatalog {
      "description": "Unlock or lock editing in the window: semi_manual lets apply_difference change the texts (the person sees each change and can undo it with ⌘Z); read_only locks them again.",
      "inputSchema": schema(["comparison_id": idProp, "mode": ["type": "string", "enum": ["read_only", "semi_manual"]]], required: ["mode"])],
     ["name": "save",
-     "description": "Save the edited sides to their files: both (default), or only left (A) or right (B).",
+     "description": "Save the edited sides to their files: both (default), or only left (A) or right (B). In a .difform package edits wait for this call like in any document: it writes the copies inside the package and, saving both, its notes; each save is a step of the package's history.",
      "inputSchema": schema(["comparison_id": idProp, "side": ["type": "string", "enum": ["both", "left", "right"]]])],
     ["name": "start_session",
      "description": "Call this first whenever the person asks you to open or use Difform, in any words. Difform shows them a window where they choose which copy of Difform you work in (theirs, or a separate one started with a copy of their settings), the mode (normal, live or out of sight) and the integrated chat (this conversation, or a new Claude Code session that Difform starts). It returns their choice, already applied: with a separate copy every following tool works on that copy. If they cancel, ask them what they want instead. Pass what the person already said they want (for example 'out of sight in a separate copy'): it is selected in the window, the rest as they chose last time, and they confirm or change it.",
@@ -132,13 +131,12 @@ public enum ToolCatalog {
                                     "description": "The Settings tab (theme is Colors)."],
                             "path": ["type": "string", "description": "Absolute path of a PNG file to save as well."]])],
     ["name": "agent_mode",
-     "description": "Open (on true) or close the chat panel at the bottom of the Difform window, so the person can give you instructions and read your answers there. message is shown as your first message. Opens an empty window if no comparison is open.",
-     "inputSchema": schema(["comparison_id": idProp, "on": ["type": "boolean"], "message": ["type": "string"],
-                            "position": ["type": "string", "enum": ["bottom", "side"], "description": "Where the panel goes (the person can move it). Default bottom."]], required: ["on"])],
+     "description": "Open (on true) or close the chat panel at the side of the Difform window (opposite the minimap), so the person can give you instructions and read your answers there. message is shown as your first message. Opens an empty window if no comparison is open.",
+     "inputSchema": schema(["comparison_id": idProp, "on": ["type": "boolean"], "message": ["type": "string"]], required: ["on"])],
     ["name": "interactive_agent_mode",
      "description": "Interactive agent mode: Difform starts its own Claude Code session in the background, connected to a chat panel in its window, so the person talks to an agent right there for as long as the panel is open. It is a NEW session, separate from yours: the person chooses it in start_session's window, which starts it; call this yourself only when they ask for it later. context hands over what you know so far; message is the first line shown in the panel.",
      "inputSchema": schema(["comparison_id": idProp, "on": ["type": "boolean"], "context": ["type": "string"],
-                            "message": ["type": "string"], "position": ["type": "string", "enum": ["bottom", "side"]]], required: ["on"])],
+                            "message": ["type": "string"]], required: ["on"])],
     ["name": "wait_for_message",
      "description": "In agent mode: wait (up to timeout_seconds, at most 45) for the person to write in Difform's chat panel and return their messages. Empty messages means nothing yet: call it again. agent_mode false means they closed the panel: stop.",
      "inputSchema": schema(["comparison_id": idProp, "timeout_seconds": ["type": "number"]])],
@@ -146,7 +144,7 @@ public enum ToolCatalog {
      "description": "In agent mode: show your answer in Difform's chat panel.",
      "inputSchema": schema(["comparison_id": idProp, "text": ["type": "string"]], required: ["text"])],
     ["name": "save_comparison",
-     "description": "Save the comparison to a file: format reference (default) writes a .dre with references to the two files (it finds them after a move or rename); format package writes a .difform package with a copy of both files and a history of every change, edited from then on instead of the originals.",
+     "description": "Save the comparison to a file: format reference (default) writes a .dre with references to the two files (it finds them after a move or rename); format package writes a .difform package with a copy of both files and a history of every save, edited from then on instead of the originals. Notes are kept only in a package.",
      "inputSchema": schema(["comparison_id": idProp, "path": ["type": "string", "description": "Absolute path; the extension is added."],
                             "format": ["type": "string", "enum": ["reference", "package"]]], required: ["path"])],
     ["name": "open_saved_comparison",
@@ -209,10 +207,10 @@ public enum ToolCatalog {
     clear_recent_comparisons.
     - Moving the view: go_to_difference, go_to_line.
     - Talking in the window: add_note, list_notes, remove_note, clear_notes (notes above a \
-    difference; the person writes notes too, and a saved comparison keeps them all), set_status \
+    difference; the person writes notes too, and a .difform package keeps them all), set_status \
     (a short line in the bottom bar).
     - View options: set_options (ignore whitespace, line-by-line comparison, side by side or \
-    unified, minimap, collapsed lines, wrapping, line numbers, invisible characters, which file \
+    unified, minimap, collapsed lines, wrapping, invisible characters, which file \
     opens as A, more than two files dropped, tabs, wrap around), \
     set_appearance (light, dark or system theme), set_language (english, italian or system), \
     show_tour (the five-step tour of the window, for a person new to Difform).

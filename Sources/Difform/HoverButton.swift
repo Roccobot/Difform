@@ -11,8 +11,10 @@ struct AppButtonStyle: ButtonStyle {
     var focused = false
     /// As large as a large prominent button beside it (Cancel next to Close).
     var large = false
+    /// As wide as the space it has (the two answers above the closing question's card).
+    var wide = false
     func makeBody(configuration: Configuration) -> some View {
-        AppButton(configuration: configuration, compact: compact, focused: focused, large: large)
+        AppButton(configuration: configuration, compact: compact, focused: focused, large: large, wide: wide)
     }
 }
 
@@ -21,6 +23,7 @@ private struct AppButton: View {
     var compact = false
     var focused = false
     var large = false
+    var wide = false
     @State private var hovering = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var enabled
@@ -34,7 +37,10 @@ private struct AppButton: View {
         configuration.label
             .font(.system(size: compact ? 12 : large ? 15 : 13, weight: .medium))
             .foregroundStyle(enabled ? Theme.text : Theme.secondaryText)
-            .frame(minWidth: large ? 200 : nil)
+            // A wide button takes the width it is given, so it has no minimum: two of them side by
+            // side at 200 points each (plus padding) overflowed the sheet that closes with notes
+            // (the owner's 1.7.0 screen test).
+            .frame(minWidth: large && !wide ? 200 : nil, maxWidth: wide ? .infinity : nil)
             .padding(.horizontal, compact ? 10 : large ? 20 : 12)
             .padding(.vertical, compact ? 2 : large ? 9 : 5)
             .background {
@@ -121,8 +127,9 @@ struct ProminentButtonStyle: ButtonStyle {
     var compact = false
     /// The one answer a sheet is about, wide and taller (Close in the closing question).
     var large = false
+    var wide = false
     func makeBody(configuration: Configuration) -> some View {
-        ProminentButton(configuration: configuration, tint: tint, compact: compact, large: large)
+        ProminentButton(configuration: configuration, tint: tint, compact: compact, large: large, wide: wide)
     }
 }
 
@@ -131,6 +138,7 @@ private struct ProminentButton: View {
     let tint: Color
     var compact = false
     var large = false
+    var wide = false
     @State private var hovering = false
     @Environment(\.isEnabled) private var enabled
 
@@ -153,7 +161,10 @@ private struct ProminentButton: View {
         configuration.label
             .font(.system(size: compact ? 12 : large ? 15 : 13, weight: .semibold))
             .foregroundStyle(label)
-            .frame(minWidth: large ? 200 : nil)
+            // A wide button takes the width it is given, so it has no minimum: two of them side by
+            // side at 200 points each (plus padding) overflowed the sheet that closes with notes
+            // (the owner's 1.7.0 screen test).
+            .frame(minWidth: large && !wide ? 200 : nil, maxWidth: wide ? .infinity : nil)
             .padding(.horizontal, compact ? 10 : large ? 20 : 12)
             .padding(.vertical, compact ? 2 : large ? 9 : 5)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint))

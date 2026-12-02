@@ -164,11 +164,12 @@ final class Prefs: ObservableObject {
     @Published var appearance: AppearanceChoice { didSet { d.set(appearance.rawValue, forKey: "appearance"); applyAppearance() } }
     @Published var fontName: String { didSet { d.set(fontName, forKey: "fontName") } }
     @Published var fontSize: Double { didSet { d.set(fontSize, forKey: "fontSize") } }
+    /// The agent chat's width, set by dragging its edge (the owner's 1.7.0 screen test).
+    @Published var chatWidth: Double { didSet { d.set(chatWidth, forKey: "chatWidth") } }
     @Published var ignoreWhitespace: Bool { didSet { d.set(ignoreWhitespace, forKey: "ignoreWhitespace") } }
     /// Each changed line is a difference of its own.
     @Published var lineByLine: Bool { didSet { d.set(lineByLine, forKey: "lineByLine") } }
     @Published var wrapLines: Bool { didSet { d.set(wrapLines, forKey: "wrapLines") } }
-    @Published var showLineNumbers: Bool { didSet { d.set(showLineNumbers, forKey: "showLineNumbers") } }
     @Published var collapseUnchanged: Bool { didSet { d.set(collapseUnchanged, forKey: "collapseUnchanged") } }
     @Published var contextLines: Int { didSet { d.set(contextLines, forKey: "contextLines") } }
     @Published var showInvisibles: Bool { didSet { d.set(showInvisibles, forKey: "showInvisibles") } }
@@ -219,10 +220,10 @@ final class Prefs: ObservableObject {
             "appearance": AppearanceChoice.system.rawValue,
             "fontName": "",
             "fontSize": 14.0,
+            "chatWidth": 300.0,
             "ignoreWhitespace": false,
             "lineByLine": false,
             "wrapLines": true,
-            "showLineNumbers": true,
             "collapseUnchanged": false,
             "contextLines": 3,
             "showInvisibles": false,
@@ -245,10 +246,10 @@ final class Prefs: ObservableObject {
         appearance = AppearanceChoice(rawValue: d.string(forKey: "appearance") ?? "") ?? .system
         fontName = d.string(forKey: "fontName") ?? ""
         fontSize = d.double(forKey: "fontSize")
+        chatWidth = min(max(d.double(forKey: "chatWidth"), AgentChat.widthRange.lowerBound), AgentChat.widthRange.upperBound)
         ignoreWhitespace = d.bool(forKey: "ignoreWhitespace")
         lineByLine = d.bool(forKey: "lineByLine")
         wrapLines = d.bool(forKey: "wrapLines")
-        showLineNumbers = d.bool(forKey: "showLineNumbers")
         collapseUnchanged = d.bool(forKey: "collapseUnchanged")
         contextLines = d.integer(forKey: "contextLines")
         showInvisibles = d.bool(forKey: "showInvisibles")

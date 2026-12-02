@@ -25,11 +25,13 @@ enum EditMode: String, CaseIterable {
         }
     }
 
-    /// The official names, used for the toolbar's tooltips, the menu and the toasts.
+    /// The official names, used for the menu and the toasts. The two toolbar buttons are named
+    /// after the mode they turn on, guided and free editing; with both off the files are in
+    /// read-only mode (the owner's 1.7.0 screen test).
     var title: String {
         switch self {
-        case .locked: return L("Read-only")
-        case .limited: return L("Semi-manual editing")
+        case .locked: return L("Read-only mode")
+        case .limited: return L("Guided editing")
         case .free: return L("Free editing")
         }
     }
@@ -71,24 +73,24 @@ extension ComparisonModel {
     @discardableResult
     func apply(_ action: MergeAction, change index: Int? = nil) -> Bool {
         guard requireUnlocked() else { return false }
-        guard let t = textComparison, let ci = index ?? currentChange, let rowIndex = rowIndex(ofChange: ci) else {
+        // The whole difference, all its rows (Blocchi-01).
+        guard let t = textComparison, let ci = index ?? currentChange, let span = t.span(ofDifference: ci) else {
             NSSound.beep()
             return false
         }
-        let row = t.rows[rowIndex]
         var a = t.left, b = t.right
-        let aLines = Array(a.lines[row.left]), bLines = Array(b.lines[row.right])
+        let aLines = Array(a.lines[span.left]), bLines = Array(b.lines[span.right])
         switch action {
         case .copyToLeft:
-            a.lines.replaceSubrange(row.left, with: bLines)
+            a.lines.replaceSubrange(span.left, with: bLines)
         case .copyToRight:
-            b.lines.replaceSubrange(row.right, with: aLines)
+            b.lines.replaceSubrange(span.right, with: aLines)
         case .keepBothAThenB:
-            a.lines.replaceSubrange(row.left, with: aLines + bLines)
-            b.lines.replaceSubrange(row.right, with: aLines + bLines)
+            a.lines.replaceSubrange(span.left, with: aLines + bLines)
+            b.lines.replaceSubrange(span.right, with: aLines + bLines)
         case .keepBothBThenA:
-            a.lines.replaceSubrange(row.left, with: bLines + aLines)
-            b.lines.replaceSubrange(row.right, with: bLines + aLines)
+            a.lines.replaceSubrange(span.left, with: bLines + aLines)
+            b.lines.replaceSubrange(span.right, with: bLines + aLines)
         }
         let changedLeft = a.lines != t.left.lines, changedRight = b.lines != t.right.lines
         commit(left: a, right: b, leftChanged: changedLeft, rightChanged: changedRight, actionName: action.actionName, select: ci)
@@ -105,12 +107,13 @@ extension ComparisonModel {
 
     func setEditMode(_ mode: EditMode) {
         guard mode != editMode else { return }
-        // Leaving whole-file editing keeps what was typed there.
+        // Leaving whole-file editing, or a block's editor, keeps what was typed there.
+        applyOpenEditor()
         if editMode == .free { applyFullDraft() }
         editMode = mode
-        editing = nil
         if mode == .free, let t = textComparison {
             fullDraft = FullDraft(left: t.left.lines.joined(separator: "\n"), right: t.right.lines.joined(separator: "\n"))
+            fullSnapshot = FreeEditing.snapshot(of: t)
             // The editors open with the caret at the start of the selected difference's line.
             let row = currentChange.flatMap { rowIndex(ofChange: $0) }.map { t.rows[$0] }
             fullCaretLines = (row?.left.lowerBound ?? 0, row?.right.lowerBound ?? 0)
@@ -118,10 +121,72 @@ extension ComparisonModel {
         ToastCenter.shared.show(mode.toast, symbol: mode.symbol)
     }
 
-    /// Writes the whole-file editors' texts into the comparison (one undo step) and closes them.
-    func applyFullDraft() {
+    /// Recomputes the comparison of the whole-file editors, a quarter of a second after the last
+    /// key, off the main thread (G).
+    func refreshFullKinds() {
+        fullKindsTask?.cancel()
+        guard let draft = fullDraft else { fullCaret = nil; freeScroll.reset(); return }
+        let options = Prefs.shared.diffOptions
+        fullKindsTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            let snapshot = await Task.detached(priority: .userInitiated) { FreeEditing.snapshot(left: draft.left, right: draft.right, options: options) }.value
+            guard !Task.isCancelled, let self, self.fullDraft == draft else { return }
+            if self.fullSnapshot != snapshot { self.fullSnapshot = snapshot }
+        }
+    }
+
+    func updateFullCurrent() {
+        var now = fullCaret.flatMap { fullSnapshot.difference(atLine: $0.line, side: $0.side == .left ? "left" : "right") }
+        // A difference with no lines on the caret's side has the caret on the line after it: it
+        // stays the current one until the caret moves.
+        if now == nil, let landed = fullLanded, let caret = fullCaret, landed.side == caret.side, landed.line == caret.line,
+           landed.index < fullSnapshot.differenceCount {
+            now = landed.index
+        }
+        if now != fullCurrent { fullCurrent = now }
+    }
+
+    /// ⌘↑ and ⌘↓ in the bottom bar, ⌃⌘↑ and ⌃⌘↓ in the editors: the caret goes to the start of
+    /// the difference before or after the one under it, on its side, and both editors scroll there
+    /// (Scorciatoie-01).
+    func goToFullDifference(forward: Bool) {
+        let caret = fullCaret ?? (.left, fullCaretLines.0)
+        let key = caret.side == .left ? "left" : "right"
+        let count = fullSnapshot.differenceCount
+        var index: Int?
+        if let here = fullCurrent {
+            let next = here + (forward ? 1 : -1)
+            index = (0..<count).contains(next) ? next : (Prefs.shared.wrapAround && count > 0 ? (next + count) % count : nil)
+        } else {
+            index = fullSnapshot.difference(from: caret.line, side: key, forward: forward, wrap: Prefs.shared.wrapAround)
+        }
+        guard let index, let line = fullSnapshot.firstLine(ofDifference: index, side: key) else {
+            NSSound.beep()
+            return
+        }
+        fullLanded = (index, caret.side, line)
+        freeScroll.show(line: line, side: caret.side)
+        updateFullCurrent()
+    }
+
+    /// ⌃⌘← and ⌃⌘→ in the whole-file editors: the difference under the caret goes to A or to B
+    /// (G). Beeps where the caret's line is in no difference.
+    func copyInFullDraft(toLeft: Bool) {
+        guard let draft = fullDraft, let caret = fullCaret,
+              let out = FreeEditing.copy(left: draft.left, right: draft.right, side: caret.side == .left ? "left" : "right",
+                                         line: caret.line, toLeft: toLeft, options: Prefs.shared.diffOptions) else {
+            NSSound.beep()
+            return
+        }
+        fullDraft = FullDraft(left: out.left, right: out.right)
+    }
+
+    /// Writes the whole-file editors' texts into the comparison (one undo step) and closes them;
+    /// keepOpen leaves them open, for saving while editing.
+    func applyFullDraft(keepOpen: Bool = false) {
         guard let draft = fullDraft, let t = textComparison else { fullDraft = nil; return }
-        fullDraft = nil
+        if !keepOpen { fullDraft = nil }
         func lines(_ text: String) -> [String] { text.isEmpty ? [] : text.components(separatedBy: "\n") }
         var a = t.left, b = t.right
         let newLeft = lines(draft.left), newRight = lines(draft.right)
@@ -149,7 +214,7 @@ extension ComparisonModel {
 
     // MARK: From the keyboard
 
-    /// ⌘↩: opens both files whole, the caret at the start of the selected difference's line;
+    /// ⇧⌘↩: opens both files whole, the caret at the start of the selected difference's line;
     /// pressed again, applies them and goes back to the mode it came from.
     func toggleWholeFileEditing() {
         guard textComparison != nil, editing == nil else { return }
@@ -158,7 +223,7 @@ extension ComparisonModel {
         setEditMode(.free)
     }
 
-    /// ⇧⌘↩: edits the selected difference (the first one if none is selected) on side A, or B
+    /// ⌘↩: edits the selected difference (the first one if none is selected) on side A, or B
     /// when A has no lines there, the caret at the start of its first line; ⌘↩ applies it and
     /// goes back to the mode it came from.
     func editSelectedDifferenceFromKeyboard() {
@@ -200,6 +265,47 @@ extension ComparisonModel {
         if let ci = row.changeIndex { currentChange = ci }
     }
 
+    /// A double click on a line (the owner's 1.6.2 round, I): read-only and semi-manual editing are
+    /// two faces of one mode. From read-only the lock opens for this line and closes again when the
+    /// editor does; with another line's editor open, that one is applied and this one opens at once.
+    /// The side asked for, or the other one when the row has no lines there.
+    func editLine(rowIndex: Int, side asked: Side) {
+        guard let t = textComparison, rowIndex < t.rows.count, fullDraft == nil, !writingNote else { return }
+        let row = t.rows[rowIndex]
+        let side: Side = (asked == .left ? row.left : row.right).isEmpty ? (asked == .left ? .right : .left) : asked
+        var line = (side == .left ? row.left : row.right).lowerBound
+        var index = rowIndex
+        if let open = editing {
+            if open.rowIndex == rowIndex && open.side == side { return }
+            let typed = editingText.isEmpty ? 0 : editingText.components(separatedBy: "\n").count
+            // The open editor is applied without leaving the mode: the next line opens in it.
+            let back = returnMode
+            returnMode = nil
+            finishEditing(text: editingText)
+            returnMode = back
+            // Lines added or removed above, on the same side, move this one.
+            if open.side == side && open.range.upperBound <= line { line += typed - open.range.count }
+            guard let now = textComparison else { return }
+            let found = now.rows.firstIndex { (side == .left ? $0.left : $0.right).contains(line) }
+                ?? now.rows.firstIndex { (side == .left ? $0.left : $0.right).lowerBound == line }
+            guard let found else { leaveKeyboardEditing(); return }
+            index = found
+        } else if editMode == .locked {
+            returnMode = .locked
+            setEditMode(.limited)
+        }
+        beginEditing(side: side, rowIndex: index)
+    }
+
+    /// A click outside the open editor applies it and, when the lock opened only for it, closes the
+    /// lock again (the owner's 1.6.2 round, I).
+    /// The side counts when the row is shown side by side: a click on the other file's half of the
+    /// edited row applies it too (the owner's 1.7.0 screen test).
+    func clickedOutsideEditor(row: Int?, side: Side? = nil) {
+        guard let open = editing, open.rowIndex != row || (side != nil && side != open.side) else { return }
+        finishEditing(text: editingText)
+    }
+
     /// Edits the selected difference's lines on one side.
     func beginEditingSelected(side: Side) {
         guard let ci = currentChange, let r = rowIndex(ofChange: ci) else { NSSound.beep(); return }
@@ -207,6 +313,15 @@ extension ComparisonModel {
     }
 
     func cancelEditing() { editing = nil; leaveKeyboardEditing() }
+
+    /// Applies the open editor before an action that closes it: only Esc and Cancel throw the
+    /// typed text away (the owner's 1.7.0 screen test: the lock and swapping lost it). The mode
+    /// is left to the action.
+    func applyOpenEditor() {
+        guard editing != nil else { return }
+        returnMode = nil
+        finishEditing(text: editingText)
+    }
 
     /// Replaces the edited lines with the editor's text.
     func finishEditing(text: String) {
@@ -242,13 +357,8 @@ extension ComparisonModel {
         if leftChanged { leftDirty = true }
         if rightChanged { rightDirty = true }
         recompute(left: a, right: b, select: select)
-        // A saved package keeps its own copies up to date: every change is written at once and
-        // goes into its history.
-        if let package {
-            if leftChanged, write(a, source: left, side: .left, window: nil) { leftDirty = false }
-            if rightChanged, write(b, source: right, side: .right, window: nil) { rightDirty = false }
-            try? PackageComparison.recordHistory(package, action: actionName)
-        }
+        // In a package too a change waits for ⌘S, with the unsaved dot, as in any document (the
+        // owner's choice Pacchetto-01): written at once, it left nothing to save and no mark.
     }
 
     /// The .difform package these files belong to, when the comparison was opened from one.
@@ -261,7 +371,8 @@ extension ComparisonModel {
         guard let a = left?.url, let b = right?.url else {
             throw AgentError(L("Only a comparison of two files on disk can be saved."))
         }
-        // The notes live only in the saved comparison (Bivio-05).
+        // The notes live only in a package (Bivio-05, the owner's choice Dre-01): a .dre is a link
+        // to the two files and nothing more.
         let kept = notes
         if asPackage {
             // The package copies the files as they are on disk; edits not saved yet go into the
@@ -280,20 +391,17 @@ extension ComparisonModel {
             notes = kept
             RecentPairs.shared.record(left: contents.left, right: contents.right, isFolder: false)
         } else {
-            try ReferenceComparison.write(left: a, right: b, notes: kept.map(\.saved), to: url)
+            try ReferenceComparison.write(left: a, right: b, to: url)
             RecentPairs.shared.record(left: a, right: b, isFolder: false)
         }
         savedReference = asPackage ? nil : url
-        markNotesSaved()
+        if asPackage { markNotesSaved() }
         ToastCenter.shared.show(LF("Comparison saved as %@", url.lastPathComponent), symbol: "square.and.arrow.down")
     }
 
-    /// The saved comparison this window shows, a package or a reference, if any.
-    var savedComparison: URL? { package ?? savedReference }
-
     /// Save comparison on a comparison that came from a .dre or a .difform (Bivio-21, the owner's
-    /// choice Salva-01): that file is updated, notes included, with no questions; a package also
-    /// takes the edits not saved yet, into its copies.
+    /// choice Salva-01): that file is updated with no questions. A package takes the notes and the
+    /// edits not saved yet, into its copies; a .dre only the two links (Dre-01).
     func updateSavedComparison() throws {
         if let package {
             if isDirty { _ = save(in: nil) }
@@ -301,8 +409,7 @@ extension ComparisonModel {
             markNotesSaved()
             ToastCenter.shared.show(LF("Comparison saved as %@", package.lastPathComponent), symbol: "square.and.arrow.down")
         } else if let url = savedReference, let a = left?.url, let b = right?.url {
-            try ReferenceComparison.write(left: a, right: b, notes: notes.map(\.saved), to: url)
-            markNotesSaved()
+            try ReferenceComparison.write(left: a, right: b, to: url)
             ToastCenter.shared.show(LF("Comparison saved as %@", url.lastPathComponent), symbol: "square.and.arrow.down")
         }
     }
@@ -376,16 +483,38 @@ extension ComparisonModel {
     /// Returns false when something could not be written (or the person cancelled).
     @discardableResult
     func save(in window: NSWindow?, only side: Side? = nil) -> Bool {
+        // Free editing saves what is typed and stays open.
+        if fullDraft != nil { applyFullDraft(keepOpen: true) }
         guard let t = textComparison else { return true }
         var ok = true
         let savesLeft = leftDirty && side != .right, savesRight = rightDirty && side != .left
         if savesLeft { ok = write(t.left, source: left, side: .left, window: window) && ok }
         if savesRight { ok = write(t.right, source: right, side: .right, window: window) && ok }
+        // Each save of a package's files is a step of its history.
+        if ok, savesLeft || savesRight, let package { try? PackageComparison.recordHistory(package, action: "save") }
+        // A package keeps its notes with its files, so saving updates them too (the owner's 1.7.0
+        // screen test: the dot after the title stayed after ⌘S).
+        var savesNotes = false
+        if ok, side == nil, let package, notesUnsaved {
+            do {
+                try PackageComparison.writeNotes(notes.map(\.saved), to: package)
+                markNotesSaved()
+                savesNotes = true
+            } catch {
+                ok = false
+                let alert = NSAlert(error: error)
+                if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
+            }
+        }
         if ok { agentActivity = nil }
-        if ok && !isDirty {
-            // Both files ("Saved", plural in Italian) or the one that was written.
-            let text = savesLeft && savesRight ? L("Both saved") : (savesRight ? L("B saved") : L("A saved"))
-            ToastCenter.shared.show(text, symbol: "checkmark")
+        if ok {
+            // Every save says what it did, also when there was nothing to write (the owner's
+            // 1.7.0 screen test: 'updated' fits loose files and packages alike).
+            let wrote = savesLeft || savesRight || savesNotes
+            let text = !wrote ? L("No changes to save")
+                : package != nil ? L("Package updated")
+                : savesLeft && savesRight ? L("Both files updated") : (savesRight ? L("File B updated") : L("File A updated"))
+            ToastCenter.shared.show(text, symbol: wrote ? "checkmark" : "info.circle")
         }
         return ok
     }

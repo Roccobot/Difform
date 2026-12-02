@@ -20,6 +20,20 @@ public struct SavedNote: Codable, Equatable, Sendable {
         self.change = change; self.text = text; self.marks = marks
     }
 
+    /// Whether two lists hold the same notes. A note on a line is the same note when an edit
+    /// moves the number of its difference (the owner's 1.7.0 screen test: an edit in a package
+    /// left the notes counted as not saved).
+    public static func same(_ a: [SavedNote], _ b: [SavedNote]) -> Bool {
+        func comparable(_ list: [SavedNote]) -> [SavedNote] {
+            list.map { note in
+                var n = note
+                if n.line != nil { n.change = nil }
+                return n
+            }
+        }
+        return comparable(a) == comparable(b)
+    }
+
     /// The marks, the malformed ones left out.
     public var markList: [NoteMark] {
         marks.compactMap { m in

@@ -72,10 +72,12 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
 
     func updateTitle() {
         guard let window else { return }
-        window.title = model.title
+        // Notes not saved in the comparison get a dot after its title; the close button's dot
+        // stands for anything not saved, text or notes (the owner's 1.7.0 screen test).
+        window.title = model.notesUnsaved ? model.title + " \u{2022}" : model.title
         window.subtitle = model.subtitle
         window.representedURL = model.left?.url
-        window.isDocumentEdited = model.isDirty
+        window.isDocumentEdited = model.unsaved(.left) || model.unsaved(.right) || model.notesUnsaved
         toolbarDelegate.refreshLock()
     }
 
@@ -85,12 +87,13 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
 
     /// Unsaved edits: save them, leave them, or keep the window open.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        // Notes not saved in a .dre or a .difform (Bivio-20): save the comparison, or close and
-        // lose them. The text files are another matter, asked about afterwards.
+        // Notes not saved in a .difform (Bivio-20, Dre-01): save the comparison, or close and lose
+        // them. The text files are another matter, asked about afterwards.
         if model.notesUnsaved && !notesCloseConfirmed && !AppController.shared.isTerminating {
             guard sender.attachedSheet == nil else { return false }
-            // A comparison that has its file already: save the notes there, as the edits are.
-            if let saved = model.savedComparison {
+            // A package already: save the notes there, as the edits are. A .dre keeps no notes, so
+            // it gets the choice below, which offers the package alone.
+            if let saved = model.package {
                 let alert = NSAlert()
                 alert.messageText = LF("Do you want to save the notes in %@?", saved.lastPathComponent)
                 alert.informativeText = L("If you don't save them, the notes added or changed will be lost.")
@@ -110,7 +113,7 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
                 return false
             }
             SaveChoice.present(on: sender, title: L("Do you want to close the files?"),
-                               subtitle: L("The notes won't be saved. Save the comparison as a reference or a package to keep them."),
+                               subtitle: L("The notes won't be saved.\nSave the comparison as a package to keep them."),
                                closeAnyway: { [weak self, weak sender] in
                                    self?.notesCloseConfirmed = true
                                    DispatchQueue.main.async { sender?.performClose(nil) }
@@ -179,18 +182,20 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
 
     @objc func nextChange(_ sender: Any?) { model.nextChange() }
     @objc func previousChange(_ sender: Any?) { model.previousChange() }
+    @objc func nextNote(_ sender: Any?) { model.goToNote(forward: true) }
+    @objc func previousNote(_ sender: Any?) { model.goToNote(forward: false) }
     @objc func swapSides(_ sender: Any?) { model.swap() }
 
-    /// ⌘O and ⌘P (Bivio-05, Bivio-12): a note on the selected difference, on A or on B, or on the
-    /// other side when the asked one has no lines there; written at once.
+    /// ⌘O and ⌘P (Bivio-05, Bivio-12): a note on the selected difference, on A or on B, written at
+    /// once; always on the side asked for (Lato-01). A row that has a note already opens it (Note-01).
     @objc func addNoteLeft(_ sender: Any?) { addNote(on: "left") }
     @objc func addNote(_ sender: Any?) { addNote(on: "right") }
 
     private func addNote(on side: String) {
         guard let t = model.textComparison, let ci = model.currentChange,
-              let row = t.rows.first(where: { $0.changeIndex == ci }),
-              let place = NotePlacement.shortcut(asked: side, in: row) else { NSSound.beep(); return }
-        model.addPersonNote(side: place.side == "left" ? .left : .right, line: place.line)
+              let row = t.rows.first(where: { $0.changeIndex == ci }) else { NSSound.beep(); return }
+        let place = NotePlacement.shortcut(asked: side, in: row)
+        model.addPersonNote(side: place.side == "left" ? .left : .right, line: place.line, change: ci)
     }
     @objc func showFind(_ sender: Any?) { model.findVisible = true }
     @objc func findNextMatch(_ sender: Any?) { model.findVisible = true; model.findNext() }
@@ -207,11 +212,12 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
     @objc func editWholeFiles(_ sender: Any?) { model.toggleWholeFileEditing() }
     @objc func saveDocument(_ sender: Any?) { model.save(in: window) }
 
-    /// ⇧⌘S and the toolbar button: a comparison that came from a .dre or a .difform updates that
-    /// file (Bivio-21); any other asks how and where to save it.
+    /// ⇧⌘S and the toolbar button: a comparison that came from a .difform updates it (Bivio-21),
+    /// and so does one from a .dre while it has no notes, which a .dre can't keep (Dre-01); any
+    /// other asks how and where to save it.
     @objc func saveComparison(_ sender: Any?) {
         guard let window, window.attachedSheet == nil else { return }
-        if model.savedComparison != nil {
+        if model.package != nil || (model.savedReference != nil && model.notes.isEmpty) {
             do { try model.updateSavedComparison() } catch { NSAlert(error: error).beginSheetModal(for: window) }
             return
         }
@@ -298,6 +304,8 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
         case #selector(nextChange(_:)), #selector(previousChange(_:)), #selector(jumpToLine(_:)),
              #selector(showFind(_:)), #selector(findNextMatch(_:)), #selector(findPreviousMatch(_:)):
             return model.textComparison != nil
+        case #selector(nextNote(_:)), #selector(previousNote(_:)):
+            return model.textComparison != nil && !model.notes.isEmpty
         case #selector(swapSides(_:)):
             return model.left != nil && model.right != nil
         // While a block is being edited, these keys belong to the editor (⌘← moves the caret).
@@ -305,14 +313,15 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
              #selector(keepBothBThenA(_:)), #selector(editLeft(_:)), #selector(editRight(_:)):
             return model.textComparison != nil && model.currentChange != nil && model.editing == nil && model.editingUnlocked
         case #selector(toggleEditingLock(_:)):
-            menuItem.title = LF("Editing mode: %@", model.editMode.title)
+            menuItem.title = LF("Change mode (now: %@)", model.editMode.title)
             return model.textComparison != nil
         // While a block editor is open, ⌘↩ belongs to it (it applies the block).
+        // Neither while the agent chat's field has the keyboard (the owner's 1.7.0 screen test).
         case #selector(editWholeFiles(_:)):
-            return model.textComparison != nil && model.editing == nil
+            return model.textComparison != nil && model.editing == nil && !model.agentChat.typing
         case #selector(editSelectedFromKeyboard(_:)):
             // Not while a note is written: its keys are the note's (the owner's 1.6.2 round).
-            return (model.textComparison?.changeCount ?? 0) > 0 && model.editing == nil && model.fullDraft == nil && !model.writingNote
+            return (model.textComparison?.changeCount ?? 0) > 0 && model.editing == nil && model.fullDraft == nil && !model.writingNote && !model.agentChat.typing
         case #selector(saveComparison(_:)):
             return model.left?.url != nil && model.right?.url != nil && !(model.left?.isDirectory ?? false)
         case #selector(exportPackage(_:)):
@@ -321,7 +330,10 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
             return model.leftDirty && model.editing == nil
         case #selector(saveRight(_:)):
             return model.rightDirty && model.editing == nil
-        case #selector(saveDocument(_:)), #selector(revertDocumentToSaved(_:)):
+        // Save answers even with nothing to write, and a package saves its notes too.
+        case #selector(saveDocument(_:)):
+            return model.textComparison != nil && model.editing == nil
+        case #selector(revertDocumentToSaved(_:)):
             return model.isDirty && model.editing == nil
         default:
             return true
@@ -329,7 +341,8 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
     }
 }
 
-/// The window toolbar: saving, editing mode, view mode and the minimap position.
+/// The window toolbar: saving, editing mode and view mode. The minimap's place is a setting
+/// only, in Settings (the owner's 1.7.0 screen test).
 @MainActor
 final class ToolbarDelegate: NSObject, NSToolbarDelegate {
     weak var controller: ComparisonWindowController?
@@ -337,7 +350,6 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
 
     static let modeID = NSToolbarItem.Identifier("viewMode")
     static let swapID = NSToolbarItem.Identifier("swap")
-    static let minimapID = NSToolbarItem.Identifier("minimap")
     static let lockID = NSToolbarItem.Identifier("lock")
     /// Export, shown only for a comparison opened from a .difform package.
     static let exportID = NSToolbarItem.Identifier("export")
@@ -350,7 +362,6 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
 
     private weak var lockGroup: NSToolbarItemGroup?
     private weak var modeGroup: NSToolbarItemGroup?
-    private weak var minimapGroup: NSToolbarItemGroup?
     private var cancellables: Set<AnyCancellable> = []
     private weak var saveItem: NSToolbarItem?
 
@@ -393,10 +404,21 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
         saveItem?.image = ringed
     }
 
-    /// The editing control shows the current mode: read-only, block editing, whole files.
+    /// The editing control (Lucchetto-01, the owner's 1.6.2 round, I): the lock, closed while
+    /// read-only and open, and lit, while lines are edited semi-manually; and free editing, lit
+    /// while it is on.
     func refreshLock() {
         guard let group = lockGroup, let model = controller?.model else { return }
-        group.selectedIndex = EditMode.allCases.firstIndex(of: model.editMode) ?? 0
+        let open = model.editMode == .limited
+        let lock = open ? EditMode.limited : .locked
+        // The button is named after the mode it turns on, closed or open.
+        if group.subitems.count == 2 {
+            group.subitems[0].image = NSImage(systemSymbolName: lock.symbol, accessibilityDescription: EditMode.limited.title)
+            group.subitems[0].toolTip = EditMode.limited.title
+            group.subitems[0].label = EditMode.limited.title
+        }
+        group.setSelected(open, at: 0)
+        group.setSelected(model.editMode == .free, at: 1)
         group.isEnabled = model.textComparison != nil
         refreshExport()
     }
@@ -419,10 +441,15 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
 
     @objc func exportChosen(_ sender: Any?) { controller?.exportPackage(sender) }
 
+    /// The segment clicked is the one whose lit state no longer matches the mode: the lock opens
+    /// or closes, free editing starts or ends (back to read-only).
     @objc func editModeChosen(_ sender: NSToolbarItemGroup) {
         guard let model = controller?.model else { return }
-        let modes = EditMode.allCases
-        if sender.selectedIndex >= 0 && sender.selectedIndex < modes.count { model.setEditMode(modes[sender.selectedIndex]) }
+        if sender.isSelected(at: 1) != (model.editMode == .free) {
+            model.setEditMode(model.editMode == .free ? .locked : .free)
+        } else if sender.isSelected(at: 0) != (model.editMode == .limited) {
+            model.setEditMode(model.editMode == .limited ? .locked : .limited)
+        }
         refreshLock()
     }
 
@@ -430,25 +457,22 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
         Prefs.shared.viewMode = sender.selectedIndex == 1 ? .unified : .blocks
     }
 
-    @objc func minimapChosen(_ sender: NSToolbarItemGroup) {
-        Prefs.shared.minimapPosition = [MinimapPosition.left, .hidden, .right][max(0, min(2, sender.selectedIndex))]
-    }
-
     /// Each item sits in its own glass capsule; three standard spaces between groups give the
     /// same gap (about 23 pt) everywhere.
     /// Swapping A and B is in the path bar, so the toolbar doesn't repeat it.
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, Self.agentID, Self.saveID, .space, .space, .space, Self.lockID, .space, .space, .space, Self.modeID, .space, .space, .space, Self.minimapID]
+        [.flexibleSpace, Self.agentID, Self.saveID, .space, .space, .space, Self.lockID, .space, .space, .space, Self.modeID]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, .space, Self.agentID, Self.saveID, Self.lockID, Self.swapID, Self.modeID, Self.minimapID, Self.exportID]
+        [.flexibleSpace, .space, Self.agentID, Self.saveID, Self.lockID, Self.swapID, Self.modeID, Self.exportID]
     }
 
     /// A native group of toggle buttons: macOS draws its hover outline and selection itself.
-    private func group(_ id: NSToolbarItem.Identifier, symbols: [String], titles: [String], action: Selector) -> NSToolbarItemGroup {
+    private func group(_ id: NSToolbarItem.Identifier, symbols: [String], titles: [String], action: Selector,
+                       selection: NSToolbarItemGroup.SelectionMode = .selectOne) -> NSToolbarItemGroup {
         let images = symbols.enumerated().map { NSImage(systemSymbolName: $0.element, accessibilityDescription: titles[$0.offset])! }
-        let group = NSToolbarItemGroup(itemIdentifier: id, images: images, selectionMode: .selectOne, labels: titles, target: self, action: action)
+        let group = NSToolbarItemGroup(itemIdentifier: id, images: images, selectionMode: selection, labels: titles, target: self, action: action)
         group.controlRepresentation = .expanded
         for (i, item) in group.subitems.enumerated() { item.toolTip = titles[i] }
         return group
@@ -478,16 +502,6 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
             modeGroup = g
             Prefs.shared.$viewMode.sink { [weak g] mode in g?.selectedIndex = mode == .unified ? 1 : 0 }.store(in: &cancellables)
             return g
-        case Self.minimapID:
-            let g = group(id, symbols: ["sidebar.left", "rectangle", "sidebar.right"],
-                          titles: [CommandID.minimapLeft.tooltip, CommandID.minimapHidden.tooltip, CommandID.minimapRight.tooltip],
-                          action: #selector(minimapChosen(_:)))
-            g.label = L("Minimap")
-            minimapGroup = g
-            Prefs.shared.$minimapPosition.sink { [weak g] p in
-                g?.selectedIndex = p == .left ? 0 : (p == .hidden ? 1 : 2)
-            }.store(in: &cancellables)
-            return g
         case Self.exportID:
             // A button with its own view: a titled toolbar item made the bar taller.
             let item = NSToolbarItem(itemIdentifier: id)
@@ -500,7 +514,8 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
             item.view = button
             return item
         case Self.lockID:
-            let g = group(id, symbols: EditMode.allCases.map(\.symbol), titles: EditMode.allCases.map(\.title), action: #selector(editModeChosen(_:)))
+            let g = group(id, symbols: [EditMode.locked.symbol, EditMode.free.symbol], titles: [EditMode.limited.title, EditMode.free.title],
+                          action: #selector(editModeChosen(_:)), selection: .selectAny)
             g.label = L("Editing")
             lockGroup = g
             refreshLock()

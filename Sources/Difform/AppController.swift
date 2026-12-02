@@ -26,6 +26,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         Prefs.shared.applyAppearance()
         MainMenu.install()
         KeyRouter.install()
+        AutoFillItems.install()
         SelectionNoteMenu.shared.install()
         if !screenshotMode && !Edition.isAppStore {
             agentServer = AgentServer()
@@ -207,9 +208,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             guard case .found(let a) = sides.left, case .found(let b) = sides.right else { return nil }
             let c = openComparison(left: .file(a), right: .file(b), label: url.deletingPathExtension().lastPathComponent,
                                    activate: activate, tabbedWith: host, visible: visible, byAgent: byAgent, into: target)
+            // A .dre saved by an older version may have notes: they come back, but as not saved,
+            // because only a package keeps them now (Dre-01), so closing offers one.
             c.model.notes = ReferenceComparison.notes(url).map(AgentNote.init)
             c.model.savedReference = url
-            c.model.markNotesSaved()
             return c
         } catch {
             if interactive {
@@ -503,12 +505,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     @objc func toggleIgnoreWhitespace(_ sender: Any?) { Prefs.shared.ignoreWhitespace.toggle() }
     @objc func toggleLineByLine(_ sender: Any?) { Prefs.shared.lineByLine.toggle() }
     @objc func toggleWrapLines(_ sender: Any?) { Prefs.shared.wrapLines.toggle() }
-    @objc func toggleLineNumbers(_ sender: Any?) { Prefs.shared.showLineNumbers.toggle() }
     @objc func toggleCollapseUnchanged(_ sender: Any?) { Prefs.shared.collapseUnchanged.toggle() }
     @objc func toggleInvisibles(_ sender: Any?) { Prefs.shared.showInvisibles.toggle() }
-    @objc func minimapRight(_ sender: Any?) { Prefs.shared.minimapPosition = .right }
-    @objc func minimapLeft(_ sender: Any?) { Prefs.shared.minimapPosition = .left }
-    @objc func minimapHidden(_ sender: Any?) { Prefs.shared.minimapPosition = .hidden }
     @objc func biggerText(_ sender: Any?) { Prefs.shared.biggerText() }
     @objc func smallerText(_ sender: Any?) { Prefs.shared.smallerText() }
     @objc func toggleWrapAround(_ sender: Any?) { Prefs.shared.wrapAround.toggle() }
@@ -621,12 +619,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         case #selector(toggleIgnoreWhitespace(_:)): menuItem.state = p.ignoreWhitespace ? .on : .off
         case #selector(toggleLineByLine(_:)): menuItem.state = p.lineByLine ? .on : .off
         case #selector(toggleWrapLines(_:)): menuItem.state = p.wrapLines ? .on : .off
-        case #selector(toggleLineNumbers(_:)): menuItem.state = p.showLineNumbers ? .on : .off
         case #selector(toggleCollapseUnchanged(_:)): menuItem.state = p.collapseUnchanged ? .on : .off
         case #selector(toggleInvisibles(_:)): menuItem.state = p.showInvisibles ? .on : .off
-        case #selector(minimapRight(_:)): menuItem.state = p.minimapPosition == .right ? .on : .off
-        case #selector(minimapLeft(_:)): menuItem.state = p.minimapPosition == .left ? .on : .off
-        case #selector(minimapHidden(_:)): menuItem.state = p.minimapPosition == .hidden ? .on : .off
         case #selector(toggleWrapAround(_:)): menuItem.state = p.wrapAround ? .on : .off
         default: break
         }

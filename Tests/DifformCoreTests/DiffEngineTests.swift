@@ -84,8 +84,9 @@ final class DiffEngineTests: XCTestCase {
         let left = TextDocument(title: "a", text: "Keep this line as it is.\nThis sentence disappears entirely from the text.\nThe last line is edited a little.\n")
         let right = TextDocument(title: "b", text: "Keep this line as it is.\nThe last line was edited a little.\n")
         let c = TextComparison(left: left, right: right)
-        let kinds = c.changeRows.map { c.rows[$0].kind }
-        XCTAssertEqual(kinds, [.deletion, .change])
+        // The rows keep their kinds; the run of different lines is one difference (Blocchi-01).
+        XCTAssertEqual(c.rows.filter { $0.kind != .equal }.map(\.kind), [.deletion, .change])
+        XCTAssertEqual(c.changeCount, 1)
     }
 
     func testLineEndings() {

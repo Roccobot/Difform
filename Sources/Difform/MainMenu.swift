@@ -131,6 +131,7 @@ enum MainMenu {
 
     private static func editMenu() -> NSMenu {
         let m = NSMenu(title: L("Edit"))
+        m.delegate = AutoFillItems.shared
         m.addItem(withTitle: L("Undo"), action: Selector(("undo:")), keyEquivalent: "z")
         let redo = m.addItem(withTitle: L("Redo"), action: Selector(("redo:")), keyEquivalent: "z")
         redo.keyEquivalentModifierMask = [.command, .shift]
@@ -156,13 +157,8 @@ enum MainMenu {
         add(.ignoreWhitespace, to: m)
         add(.lineByLine, to: m)
         add(.wrapLines, to: m)
-        add(.lineNumbers, to: m)
         add(.collapseUnchanged, to: m)
         add(.showInvisibles, to: m)
-        m.addItem(.separator())
-        add(.minimapRight, to: m)
-        add(.minimapLeft, to: m)
-        add(.minimapHidden, to: m)
         m.addItem(.separator())
         add(.biggerText, to: m)
         add(.smallerText, to: m)
@@ -182,6 +178,8 @@ enum MainMenu {
         let m = NSMenu(title: L("Navigate"))
         add(.previousChange, to: m)
         add(.nextChange, to: m)
+        add(.previousNote, to: m)
+        add(.nextNote, to: m)
         add(.wrapAround, to: m)
         m.addItem(.separator())
         add(.jumpToLine, to: m)

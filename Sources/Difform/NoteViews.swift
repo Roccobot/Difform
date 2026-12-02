@@ -189,7 +189,7 @@ struct NotesIntroCard: View {
         if intro.visible {
             VStack(alignment: .leading, spacing: 10) {
                 Text(L("Working notes")).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text)
-                Text((try? AttributedString(markdown: L("Notes are temporary jottings and aren't saved in the text files. To keep them from one session to the next, save the comparison as a reference (.dre) or a package (.difform). Click **Save comparison** and choose the format."))) ?? "")
+                Text((try? AttributedString(markdown: L("Notes are temporary jottings and aren't saved in the text files. To keep them from one session to the next, save the comparison as a package (.difform). Click **Save comparison** and choose the package."))) ?? "")
                     .font(.system(size: 12.5)).foregroundStyle(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
@@ -224,12 +224,14 @@ private struct IntroPlacement: ViewModifier {
 
 /// Bivio-13: a right click on selected text opens macOS's own menu for it (Look up, Translate,
 /// Copy...), not the row's. When it opens in a comparison window it keeps only the web search and
-/// Copy, with no separators, and gets the note item at the bottom: 'Highlight in a new note', or 'Add to note' when
-/// the row under the pointer already has a note. The item goes away with the menu.
+/// Copy, with no separators, and gets the note item at the bottom: 'Add a note' on the row under
+/// the pointer, or 'Edit the note' when it has one (the owner's 1.7.0 screen test). The item goes away with the menu.
 @MainActor
 final class SelectionNoteMenu: NSObject {
     static let shared = SelectionNoteMenu()
     private var added: [(NSMenu, NSMenuItem)] = []
+    /// The menu kept trimmed while it is open, and whether its text can be edited.
+    private var watched: (menu: NSMenu, editable: Bool)?
 
     func install() {
         NotificationCenter.default.addObserver(self, selector: #selector(began(_:)), name: NSMenu.didBeginTrackingNotification, object: nil)
@@ -240,29 +242,62 @@ final class SelectionNoteMenu: NSObject {
         guard let menu = note.object as? NSMenu, menu.supermenu == nil, menu !== NSApp.mainMenu,
               menu.items.contains(where: { $0.action == #selector(NSText.copy(_:)) }),
               !menu.items.contains(where: { $0.action == #selector(addNote(_:)) }),
-              let controller = NSApp.keyWindow?.windowController as? ComparisonWindowController,
-              controller.model.textComparison != nil, let row = controller.model.pointerRow,
+              let controller = NSApp.keyWindow?.windowController as? ComparisonWindowController
+        else { return }
+        let editable = (NSApp.keyWindow?.firstResponder as? NSTextView)?.isEditable == true
+        Self.trim(menu, editable: editable)
+        // macOS adds AutoFill to an editable text's menu after it has started to open, so the
+        // menu is trimmed again whenever an item arrives (the owner's 1.7.0 screen test).
+        watched = (menu, editable)
+        NotificationCenter.default.addObserver(self, selector: #selector(itemArrived(_:)), name: NSMenu.didAddItemNotification, object: menu)
+        // And once more right after it opens, in case the item arrives without a notification.
+        itemArrived(Notification(name: NSMenu.didAddItemNotification, object: menu))
+        guard controller.model.textComparison != nil, let row = controller.model.pointerRow,
               // While a difference is edited semi-manually the highlights are off, so a note
               // about the words would make no sense there (Bivio-22).
               controller.model.editing == nil, controller.model.fullDraft == nil
         else { return }
-        // Only what a comparison's text needs (the owner's choice, 2026-12-01): searching the web
-        // for the words and copying them; Look up, Translate, Share, Font, Summarize, Writing
-        // Tools, Spelling, Substitutions and Speech go, and every separator with them.
-        for item in menu.items {
-            let action = item.action.map(NSStringFromSelector)?.lowercased() ?? ""
-            let keep = item.action == #selector(NSText.copy(_:)) || action.contains("searchwith")
-            if !keep { menu.removeItem(item) }
-        }
-        let title = controller.model.noteAbove[row] != nil ? L("Add to note") : L("Highlight in a new note")
-        let item = NSMenuItem(title: title, action: #selector(addNote(_:)), keyEquivalent: "")
+        let item = NSMenuItem(title: controller.model.noteMenuTitle(rowIndex: row), action: #selector(addNote(_:)), keyEquivalent: "")
         item.target = self
         item.representedObject = [row, Self.pointerSide(in: controller.window) == "left" ? 0 : 1]
         menu.addItem(item)
         added = [(menu, item)]
     }
 
+    /// Only what a comparison's text needs, in every case (the owner's choice, 2026-12-01, and his
+    /// 1.6.2 round, L): searching the web for the words, Copy, and Difform's own items; in a box
+    /// being edited also Cut and Paste (Menu-01). Look up, Translate, Share, Font, Summarize,
+    /// Writing Tools, Spelling, Substitutions and Speech go, and the separators with them, except
+    /// one between Difform's items and the rest.
+    static func trim(_ menu: NSMenu, editable: Bool) {
+        let kept = menu.items.filter { kept($0, editable: editable) }
+        menu.removeAllItems()
+        let own = kept.filter { ours.contains($0.action.map(NSStringFromSelector) ?? "") }
+        let rest = kept.filter { !own.contains($0) }
+        own.forEach(menu.addItem)
+        if !own.isEmpty && !rest.isEmpty { menu.addItem(.separator()) }
+        rest.forEach(menu.addItem)
+    }
+
+    /// An item that is not one of the kept ones goes, on the next turn of the run loop, which
+    /// also runs while the menu is open; the note item stays at the bottom.
+    @objc private func itemArrived(_ note: Notification) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let (menu, editable) = self.watched else { return }
+            let note = self.added.first { $0.0 === menu }?.1
+            let stray = menu.items.contains { !$0.isSeparatorItem && $0 !== note && !Self.kept($0, editable: editable) }
+            guard stray else { return }
+            if let note { menu.removeItem(note) }
+            Self.trim(menu, editable: editable)
+            if let note { menu.addItem(note) }
+        }
+    }
+
     @objc private func ended(_ note: Notification) {
+        if let menu = note.object as? NSMenu, menu === watched?.menu {
+            NotificationCenter.default.removeObserver(self, name: NSMenu.didAddItemNotification, object: menu)
+            watched = nil
+        }
         // After the item's action, which runs once the menu has closed.
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -271,12 +306,20 @@ final class SelectionNoteMenu: NSObject {
         }
     }
 
+    /// Difform's own items in an editing box.
+    private static let ours: Set<String> = ["sortSelectedLines:", "duplicateLines:"]
+
+    static func kept(_ item: NSMenuItem, editable: Bool) -> Bool {
+        let name = item.action.map(NSStringFromSelector) ?? ""
+        return item.action == #selector(NSText.copy(_:)) || name.lowercased().contains("searchwith") || ours.contains(name)
+            || (editable && (item.action == #selector(NSText.cut(_:)) || item.action == #selector(NSText.paste(_:))))
+    }
+
     @objc private func addNote(_ sender: NSMenuItem) {
         guard let place = sender.representedObject as? [Int], place.count == 2,
-              let controller = NSApp.keyWindow?.windowController as? ComparisonWindowController,
-              let words = SelectionReader.selectedText(),
-              controller.model.addSelectionNote(rowIndex: place[0], words: words, side: place[1] == 0 ? "left" : "right")
+              let controller = NSApp.keyWindow?.windowController as? ComparisonWindowController
         else { NSSound.beep(); return }
+        controller.model.noteFromMenu(rowIndex: place[0], side: place[1] == 0 ? "left" : "right")
     }
 
     /// The half of the window the pointer is on: in the side-by-side view, A on the left and B on
@@ -285,29 +328,5 @@ final class SelectionNoteMenu: NSObject {
         guard let window, let content = window.contentView, Prefs.shared.viewMode == .blocks else { return nil }
         let x = window.convertPoint(fromScreen: NSEvent.mouseLocation).x
         return x < content.bounds.midX ? "left" : "right"
-    }
-}
-
-/// The words selected in the comparison's text, read by asking the selected text to copy itself
-/// and then putting back what the clipboard held: SwiftUI's selectable text doesn't tell its
-/// selection otherwise. Used by 'Highlight in a new note' and 'Add to note'.
-@MainActor
-enum SelectionReader {
-    static func selectedText() -> String? {
-        let board = NSPasteboard.general
-        let saved: [[NSPasteboard.PasteboardType: Data]] = (board.pasteboardItems ?? []).map { item in
-            Dictionary(uniqueKeysWithValues: item.types.compactMap { type in item.data(forType: type).map { (type, $0) } })
-        }
-        let before = board.changeCount
-        NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil)
-        guard board.changeCount != before else { return nil }
-        let text = board.string(forType: .string)
-        board.clearContents()
-        board.writeObjects(saved.map { entries in
-            let item = NSPasteboardItem()
-            for (type, data) in entries { item.setData(data, forType: type) }
-            return item
-        })
-        return text
     }
 }

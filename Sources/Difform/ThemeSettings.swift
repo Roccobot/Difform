@@ -101,8 +101,8 @@ struct PalettePreview: View {
             row("  ", L("Same line"), bg: .clear, sign: .clear, text: text)
             row("~", L("Changed line"), bg: tint(palette.changeBackground), sign: solid(palette.changeAccent), text: text,
                 word: tint(palette.changeWord))
-            row("−", L("Removed line"), bg: tint(palette.deletionBackground), sign: solid(palette.deletionAccent), text: text)
-            row("+", L("Added line"), bg: tint(palette.insertionBackground), sign: solid(palette.insertionAccent), text: text)
+            row("+", L("Line added in A"), bg: tint(palette.deletionBackground), sign: solid(palette.deletionAccent), text: text)
+            row("+", L("Line added in B"), bg: tint(palette.insertionBackground), sign: solid(palette.insertionAccent), text: text)
         }
         .background(c(fondo))
         .clipShape(RoundedRectangle(cornerRadius: 6))

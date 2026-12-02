@@ -86,6 +86,22 @@ final class ViewportState: ObservableObject {
     var width: CGFloat = 800
     @Published var visible: CGFloat = 1
     @Published var content: CGFloat = 1
+    /// Whether the text is taller than the view, for the views that need only that (the
+    /// minimap, the path bar): observing the whole state rebuilt them at every point scrolled.
+    let scrollable = Scrollable()
+}
+
+final class Scrollable: ObservableObject {
+    @Published private(set) var scrolls = false
+
+    func update(content: CGFloat, visible: CGFloat) {
+        let now = content > visible + 1
+        set(now)
+    }
+
+    func set(_ now: Bool) {
+        if now != scrolls { scrolls = now }
+    }
 }
 
 @MainActor
@@ -105,7 +121,7 @@ final class ComparisonModel: ObservableObject, Identifiable {
     /// The notes as they are in the saved comparison, to tell whether closing would lose any
     /// (Bivio-20, the owner's choice Avviso-01).
     var savedNotes: [SavedNote] = []
-    var notesUnsaved: Bool { notes.map(\.saved) != savedNotes }
+    var notesUnsaved: Bool { !SavedNote.same(notes.map(\.saved), savedNotes) }
     func markNotesSaved() { savedNotes = notes.map(\.saved) }
     /// The note right above each row that has one, by row index: the row is drawn inside its frame.
     @Published private(set) var noteAbove: [Int: AgentNote] = [:]
@@ -204,6 +220,14 @@ final class ComparisonModel: ObservableObject, Identifiable {
     /// Saving writes the files, which the watchers would report as outside changes.
     var ignoreWatchersUntil = Date.distantPast
     var isDirty: Bool { leftDirty || rightDirty }
+    /// A side whose text differs from its file: edits not saved, or free editing not applied yet.
+    /// The path bar marks it after the file's name (the owner's 1.7.0 screen test).
+    func unsaved(_ side: Side) -> Bool {
+        if side == .left ? leftDirty : rightDirty { return true }
+        guard let draft = fullDraft, let t = textComparison else { return false }
+        return side == .left ? draft.left != t.left.lines.joined(separator: "\n")
+                             : draft.right != t.right.lines.joined(separator: "\n")
+    }
     /// Files open read-only; the lock in the toolbar allows editing them.
     @Published var editMode: EditMode = .locked
     /// The mode to go back to after an edit opened from the keyboard.
@@ -213,7 +237,22 @@ final class ComparisonModel: ObservableObject, Identifiable {
     /// The block editor's text as typed, written by Apply in the status bar.
     var editingText = ""
     /// The two whole texts while they are edited in full (the third editing mode).
-    @Published var fullDraft: FullDraft?
+    @Published var fullDraft: FullDraft? { didSet { if fullDraft != oldValue { refreshFullKinds() } } }
+    /// The comparison of the whole-file editors, a moment after the typing stops: each line's
+    /// kind (G), the differences, the counts and the scale the two editors share.
+    @Published var fullSnapshot = FreeEditing.Snapshot() { didSet { freeScroll.snapshot = fullSnapshot; updateFullCurrent() } }
+    /// The side and line (0-based) of the caret in the whole-file editors, for ⌃⌘← and ⌃⌘→.
+    var fullCaret: (side: Side, line: Int)? { didSet { updateFullCurrent() } }
+    /// The difference under that caret, for the bottom bar.
+    @Published var fullCurrent: Int?
+    /// The difference the bottom bar's arrows went to last, and where they left the caret.
+    var fullLanded: (index: Int, side: Side, line: Int)?
+    /// The two editors scrolling together, and the minimap's place.
+    let freeScroll = FreeScrollSync()
+    /// Whether the text scrolls, in the comparison or in free editing, for the views that make
+    /// room for the minimap.
+    var activeScrollable: Scrollable { fullDraft != nil ? freeScroll.viewport.scrollable : viewport.scrollable }
+    var fullKindsTask: Task<Void, Never>?
     var editingUnlocked: Bool { editMode != .locked }
     /// Width of the scrolling list; changes only on resize, so the minimap can depend on it.
     @Published var listWidth: CGFloat = 800
@@ -281,8 +320,15 @@ final class ComparisonModel: ObservableObject, Identifiable {
         // Each half says what happened to its file; the title bar doesn't repeat it.
         case .partial: return ""
         case .text(let t):
+            // In free editing the counts follow the typing (the owner's 1.7.0 screen test).
+            if fullDraft != nil {
+                let s = fullSnapshot
+                if s.isIdentical { return s.bytesDiffer ? L("No differences, apart from ignored ones") : L("The texts are identical") }
+                return Self.countsText(onlyInA: s.onlyInA, onlyInB: s.onlyInB, changed: s.changed, inLines: s.countsChangedLines)
+            }
             if t.isIdentical { return t.bytesDiffer ? L("No differences, apart from ignored ones") : L("The texts are identical") }
-            return Self.countsText(additions: t.additions, deletions: t.deletions, changes: t.changes)
+            return Self.countsText(onlyInA: t.onlyInA, onlyInB: t.onlyInB,
+                                   changed: t.countsChangedLines ? t.changed : t.changedDifferences, inLines: t.countsChangedLines)
         case .folder(let f):
             var parts = [LF("%d different", f.summary.different), LF("%d equal", f.summary.equal), LF("%d unmatched", f.summary.unmatched)]
             if f.summary.ignored > 0 { parts.append(LF("%d ignored", f.summary.ignored)) }
@@ -290,11 +336,16 @@ final class ComparisonModel: ObservableObject, Identifiable {
         }
     }
 
-    static func countsText(additions: Int, deletions: Int, changes: Int) -> String {
+    /// The counts under the title (Segni-01): lines only in A, lines only in B, and the changed
+    /// differences, or the changed lines in the line-by-line mode (the owner's 1.7.0 screen test).
+    static func countsText(onlyInA: Int, onlyInB: Int, changed: Int, inLines: Bool) -> String {
         var parts: [String] = []
-        if additions > 0 { parts.append(additions == 1 ? L("1 addition") : LF("%d additions", additions)) }
-        if deletions > 0 { parts.append(deletions == 1 ? L("1 deletion") : LF("%d deletions", deletions)) }
-        if changes > 0 { parts.append(changes == 1 ? L("1 change") : LF("%d changes", changes)) }
+        if onlyInA > 0 { parts.append(onlyInA == 1 ? L("1 line only in A") : LF("%d lines only in A", onlyInA)) }
+        if onlyInB > 0 { parts.append(onlyInB == 1 ? L("1 line only in B") : LF("%d lines only in B", onlyInB)) }
+        if changed > 0 {
+            if inLines { parts.append(changed == 1 ? L("1 changed line") : LF("%d changed lines", changed)) }
+            else { parts.append(changed == 1 ? L("1 difference") : LF("%d differences", changed)) }
+        }
         return parts.joined(separator: ", ")
     }
 
@@ -391,7 +442,6 @@ final class ComparisonModel: ObservableObject, Identifiable {
             }
             if let t = result.textComparisonValue {
                 if let p = previousChange, p < t.changeCount { self.currentChange = p } else { self.currentChange = nil }
-                self.notes.removeAll { note in note.changeIndex.map { $0 >= t.changeCount } ?? false }
             }
             self.rebuildDisplay()
         }
@@ -471,16 +521,40 @@ final class ComparisonModel: ObservableObject, Identifiable {
 
     // MARK: Display list
 
+    /// One note per row (the owner's 1.6.2 round, B): notes that land on the same row (saved by an
+    /// earlier version, or brought together by an edit) become the first one, the texts one after
+    /// the other and the highlighted words of all.
+    private func mergeNotesSharingRows(_ t: TextComparison) {
+        let groups = NotePlacement.sharedRows(notes.map { NotePlacement.row(change: $0.changeIndex, side: $0.side, line: $0.line, in: t.rows) })
+        guard !groups.isEmpty else { return }
+        var merged = notes
+        var gone = Set<Int>()
+        for group in groups {
+            for i in group.merge {
+                let other = merged[i]
+                merged[group.keep].text = [merged[group.keep].text, other.text].filter { !$0.isEmpty }.joined(separator: "\n")
+                for mark in other.marks where !merged[group.keep].marks.contains(mark) { merged[group.keep].marks.append(mark) }
+                if editingNoteID == other.id { editingNoteID = merged[group.keep].id }
+                gone.insert(i)
+            }
+        }
+        notes = merged.enumerated().filter { !gone.contains($0.offset) }.map(\.element)
+    }
+
     func rebuildDisplay() {
         guard let t = textComparison else { displayItems = []; noteAbove = [:]; findMatches = []; return }
+        mergeNotesSharingRows(t)
         var items: [DisplayItem] = []
         items.reserveCapacity(t.rows.count + notes.count)
         let context = max(0, prefs.contextLines)
         // Each note sits above the row it is about (Bivio-05); one with no row, on top.
         var notesByRow: [Int: [AgentNote]] = [:]
-        for note in notes {
+        for (n, note) in notes.enumerated() {
             if let row = NotePlacement.row(change: note.changeIndex, side: note.side, line: note.line, in: t.rows) {
-                notesByRow[row, default: []].append(note)
+                // The note keeps its line; its difference is the one that holds the line now (the
+                // differences are numbered again when the options or the texts change).
+                if note.line != nil, notes[n].changeIndex != t.rows[row].changeIndex { notes[n].changeIndex = t.rows[row].changeIndex }
+                notesByRow[row, default: []].append(notes[n])
             } else {
                 items.append(DisplayItem(id: Self.noteID(note.id), kind: .note(note.id)))
             }
@@ -533,7 +607,7 @@ final class ComparisonModel: ObservableObject, Identifiable {
     }
 
     func minimapLayout(comparison: TextComparison, metrics: TextMetrics, prefs: Prefs) -> MinimapLayout {
-        let key = "\(changeTick)|\(displayItems.count)|\(notes.count)|\(Int(listWidth))|\(metrics.font.fontName)|\(metrics.font.pointSize)|\(prefs.wrapLines)|\(prefs.viewMode)|\(prefs.showLineNumbers)"
+        let key = "\(changeTick)|\(displayItems.count)|\(notes.count)|\(Int(listWidth))|\(metrics.font.fontName)|\(metrics.font.pointSize)|\(prefs.wrapLines)|\(prefs.viewMode)"
         if let cache = minimapCache, cache.key == key { return cache.layout }
         let layout = MinimapLayout.build(items: displayItems, comparison: comparison, notes: notes, metrics: metrics, width: listWidth, prefs: prefs)
         minimapCache = (key, layout)
@@ -587,12 +661,35 @@ final class ComparisonModel: ObservableObject, Identifiable {
         select(change: prev)
     }
 
+    /// The note last reached with Previous note and Next note (Naviga-01).
+    @Published var currentNoteID: String?
+
+    /// The notes in the order they show, top to bottom.
+    var notesInOrder: [String] {
+        displayItems.compactMap { item in if case .note(let id) = item.kind { return id } else { return nil } }
+    }
+
+    /// Previous note and Next note (the owner's 1.6.2 round, C): like the differences, wrapping
+    /// around when that option is on.
+    func goToNote(forward: Bool) {
+        let order = notesInOrder
+        guard !order.isEmpty else { NSSound.beep(); return }
+        var i: Int
+        if let c = currentNoteID, let k = order.firstIndex(of: c) { i = forward ? k + 1 : k - 1 } else { i = forward ? 0 : order.count - 1 }
+        if i < 0 || i >= order.count {
+            guard prefs.wrapAround else { NSSound.beep(); return }
+            i = (i + order.count) % order.count
+        }
+        currentNoteID = order[i]
+        scrollRequests.send((Self.noteID(order[i]), UnitPoint(x: 0, y: 0.3)))
+    }
+
     func swap() {
+        applyOpenEditor()
         let a = left
         left = right
         right = a
         (leftDirty, rightDirty) = (rightDirty, leftDirty)
-        if editing != nil { editing = nil }
         notes = notes.map { note in
             var n = note
             if n.side == "left" { n.side = "right" } else if n.side == "right" { n.side = "left" }
@@ -627,7 +724,6 @@ final class ComparisonModel: ObservableObject, Identifiable {
             self.state = .text(t)
             self.changeTick += 1
             if let p = previous, t.changeCount > 0 { self.currentChange = min(p, t.changeCount - 1) } else { self.currentChange = nil }
-            self.notes.removeAll { note in note.changeIndex.map { $0 >= t.changeCount } ?? false }
             self.rebuildDisplay()
             if let c = self.currentChange, select != nil { self.select(change: c) }
         }
@@ -692,37 +788,42 @@ final class ComparisonModel: ObservableObject, Identifiable {
     /// on every move of the pointer and nothing is drawn from it.
     var pointerRow: Int?
 
-    /// The words selected in a row: a new note about them, or more words for the note already
-    /// above the row, its text untouched (Bivio-05). False when the selection isn't in the row.
-    @discardableResult
-    func addSelectionNote(rowIndex: Int, words: String, side: String? = nil) -> Bool {
-        guard let t = textComparison, t.rows.indices.contains(rowIndex),
-              let anchor = NotePlacement.anchor(selected: words, in: t.rows[rowIndex], left: t.left.lines, right: t.right.lines, prefer: side)
-        else { return false }
-        let mark = NoteMark(side: anchor.side, line: anchor.line, range: anchor.range)
-        if noteAbove[rowIndex] != nil {
-            addMark(mark, toNoteAboveRow: rowIndex)
-        } else {
-            addPersonNote(side: anchor.side == "right" ? .right : .left, line: anchor.line, marks: [mark])
-        }
-        return true
+    /// The context menu's note item on a row: a note on the side under the pointer (A when the
+    /// view has no sides), as ⌘O and ⌘P make it; a row that has one opens it. It replaced
+    /// 'Highlight in a new note' and 'Add to note', which took the difference's highlighted
+    /// words more often than the ones selected (the owner's 1.7.0 screen test).
+    func noteFromMenu(rowIndex: Int, side: String?) {
+        guard let t = textComparison, t.rows.indices.contains(rowIndex) else { return }
+        let row = t.rows[rowIndex]
+        let place = NotePlacement.shortcut(asked: side ?? "left", in: row)
+        addPersonNote(side: place.side == "right" ? .right : .left, line: place.line, change: row.changeIndex)
     }
 
-    func addPersonNote(side: Side, line: Int, marks: [NoteMark] = []) {
-        let note = AgentNote(id: String(UUID().uuidString.prefix(8)).lowercased(), changeIndex: nil,
+    /// The title of that item: Add a note, or Edit the note when the row has one.
+    func noteMenuTitle(rowIndex: Int) -> String {
+        noteAbove[rowIndex] != nil ? L("Edit the note") : L("Add a note")
+    }
+
+    /// The row a note sits above, nil when it has none (it goes on top).
+    func noteRow(change: Int?, side: String?, line: Int?) -> Int? {
+        textComparison.flatMap { NotePlacement.row(change: change, side: side, line: line, in: $0.rows) }
+    }
+
+    /// A note of the person; on a row that has a note already, that note opens to be written in
+    /// instead, as a row has one note at most (the owner's 1.6.2 round, B, and his choice Note-01).
+    func addPersonNote(side: Side, line: Int, change: Int? = nil) {
+        let sideName = side == .right ? "right" : "left"
+        if let row = noteRow(change: change, side: sideName, line: line), let existing = noteAbove[row] {
+            editingNoteID = existing.id
+            return
+        }
+        let note = AgentNote(id: String(UUID().uuidString.prefix(8)).lowercased(), changeIndex: change,
                              side: side == .right ? "right" : "left", line: line, text: "", author: Prefs.shared.userName,
-                             person: true, marks: marks)
+                             person: true)
         notes.append(note)
         editingNoteID = note.id
         rebuildDisplay()
         NotesIntro.noteAdded()
-    }
-
-    /// Add to note: more words the note above this row is about; its text stays as it is.
-    func addMark(_ mark: NoteMark, toNoteAboveRow row: Int) {
-        guard let id = noteAbove[row]?.id, let i = notes.firstIndex(where: { $0.id == id }) else { return }
-        if !notes[i].marks.contains(mark) { notes[i].marks.append(mark) }
-        rebuildDisplay()
     }
 
     func setNoteText(_ id: String, _ text: String) {

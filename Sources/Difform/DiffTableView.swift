@@ -11,6 +11,9 @@ struct DiffTableView: NSViewRepresentable {
     let renderToken: String
     /// Changes when the list itself changes (new comparison, collapse, notes added).
     let itemsToken: String
+    /// Changes when the rows' own content changes (texts, view mode): while it stays the same, a
+    /// new list keeps the heights measured for the rows it shares with the old one.
+    var contentToken = ""
     let viewport: ViewportState
     let estimatedRowHeight: CGFloat
     /// Estimated height of each item before it is measured.
@@ -21,6 +24,11 @@ struct DiffTableView: NSViewRepresentable {
     /// A double click on a row: its index and where across the list it happened (0...1).
     /// Returns true when it handled the click (an editor opened), so the click goes no further.
     var onDoubleClick: (Int, CGFloat) -> Bool = { _, _ in false }
+    /// A single click anywhere in the list: the row (-1 below the last one) and where across the
+    /// list it happened (0...1). The click still goes on to the row's own views (text selection,
+    /// buttons): selectable text took it before, and a click on a changed line didn't select it
+    /// (the owner's 1.6.2 round, E).
+    var onClick: (Int, CGFloat) -> Void = { _, _ in }
     /// With the minimap shown the scroll bar is left out: the minimap scrolls the same text, at
     /// the same size, beside it.
     var showsScroller = true
@@ -45,6 +53,7 @@ struct DiffTableView: NSViewRepresentable {
         table.addTableColumn(column)
 
         let scroll = NSScrollView()
+        scroll.contentView = RowClipView()
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = false
@@ -64,9 +73,14 @@ struct DiffTableView: NSViewRepresentable {
         // Double clicks are caught before any view sees them: the selectable text inside a row
         // would otherwise take them to select a word, and the editor would never open.
         c.clickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak c] event in
-            guard event.clickCount == 2, let c, let table = c.table, event.window === table.window else { return event }
+            guard let c, let table = c.table, event.window === table.window else { return event }
             let point = table.convert(event.locationInWindow, from: nil)
             guard table.visibleRect.contains(point) else { return event }
+            if event.clickCount == 1 {
+                c.parent?.onClick(table.row(at: point), point.x / max(1, table.bounds.width))
+                return event
+            }
+            guard event.clickCount == 2 else { return event }
             return c.doubleClicked(at: point) ? nil : event
         }
         NotificationCenter.default.addObserver(c, selector: #selector(Coordinator.boundsChanged), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
@@ -83,7 +97,15 @@ struct DiffTableView: NSViewRepresentable {
         let anchor = c.topAnchor()
         c.parent = self
         if old?.itemsToken != itemsToken || old?.items.count != items.count {
-            c.measured.removeAll()
+            if let old, old.contentToken == contentToken, !contentToken.isEmpty {
+                // Only notes or collapsed runs changed: the other rows keep their heights. Measured
+                // again, every row was estimated for a moment, long lines as two, and adding or
+                // saving a note made the rows above it jump (the owner's 1.7.0 screen test).
+                c.forgetChanged(old: old.items, new: items)
+            } else {
+                c.measured.removeAll()
+            }
+            c.sizers.removeAll()
             c.table?.reloadData()
             // The row at the top stays where it was, and the rows that will show are measured now,
             // before they are drawn: measured as they showed, they were drawn once at their
@@ -93,15 +115,21 @@ struct DiffTableView: NSViewRepresentable {
             c.pendingAnchor = anchor
             c.settleVisibleRows()
             c.report()
+            c.schedulePrefetch()
         } else if old?.renderToken != renderToken {
+            // The kept sizers show the rows as they were.
+            c.sizers.removeAll()
             if old?.renderToken.split(separator: "|").dropFirst(4) != renderToken.split(separator: "|").dropFirst(4) {
                 // A layout option changed (font, wrapping...): every height must be measured again.
+                // Without animation: an animated change moved every row for a moment, and switching
+                // the editing mode made the text jump (the owner's 1.6.2 round, J).
                 c.measured.removeAll()
-                c.table?.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<items.count))
+                c.noteHeights(IndexSet(integersIn: 0..<items.count))
                 c.pendingAnchor = anchor
                 c.settleVisibleRows()
             }
             c.reloadVisible()
+            c.schedulePrefetch()
         }
         if old?.model !== model { c.subscribe() }
     }
@@ -116,9 +144,16 @@ struct DiffTableView: NSViewRepresentable {
         /// Measured heights by item id, at the current width.
         var measured: [Int: CGFloat] = [:]
         private let sizer = NSHostingController(rootView: AnyView(EmptyView()))
+        /// One sizer per row measured while the width changes, kept with its view built, so a
+        /// new width costs a layout and not a new view (the owner's 1.7.0 screen test: resizing
+        /// was slow). Emptied whenever the rows' content changes.
+        var sizers: [Int: NSHostingController<AnyView>] = [:]
         private var pendingRows = IndexSet()
         /// For tests: rows on screen whose height was corrected after they were drawn.
         static var lateVisibleFixes = 0
+        /// For tests: every scroll position of the lists, in order, while `recordsScroll` is on.
+        static var scrollLog: [CGFloat] = []
+        static var recordsScroll = false
 
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
             guard let parent, row < parent.items.count else { return 1 }
@@ -126,10 +161,26 @@ struct DiffTableView: NSViewRepresentable {
             return max(1, parent.estimate(row))
         }
 
+        /// Forgets the heights a new list of the same rows may have changed: its notes, its
+        /// collapsed runs, and the row right under a note, which the note's frame encloses.
+        func forgetChanged(old: [DisplayItem], new: [DisplayItem]) {
+            for list in [old, new] {
+                for (i, item) in list.enumerated() {
+                    switch item.kind {
+                    case .row: continue
+                    case .collapsed: measured[item.id] = nil
+                    case .note:
+                        measured[item.id] = nil
+                        if i + 1 < list.count { measured[list[i + 1].id] = nil }
+                    }
+                }
+            }
+        }
+
         /// Measures a row at the table's width and keeps its height; true when it differs from
         /// the height the table had for it.
         @discardableResult
-        private func measureHeight(row: Int) -> Bool {
+        private func measureHeight(row: Int, keepingView: Bool = false) -> Bool {
             guard let parent, let table, row < parent.items.count else { return false }
             let item = parent.items[row]
             // The visible width, the one frameChanged tracks: the table's own frame follows it
@@ -137,8 +188,16 @@ struct DiffTableView: NSViewRepresentable {
             // two-line height after it had become one line.
             let width = scroll?.contentView.bounds.width ?? table.bounds.width
             guard width > 150 else { return false }
-            sizer.rootView = parent.makeRow(item)
-            let size = sizer.sizeThatFits(in: NSSize(width: width, height: 100_000))
+            let size: CGSize
+            if keepingView {
+                if sizers.count > 400 { sizers.removeAll() }
+                let kept = sizers[item.id] ?? NSHostingController(rootView: parent.makeRow(item))
+                sizers[item.id] = kept
+                size = kept.sizeThatFits(in: NSSize(width: width, height: 100_000))
+            } else {
+                sizer.rootView = parent.makeRow(item)
+                size = sizer.sizeThatFits(in: NSSize(width: width, height: 100_000))
+            }
             let h = max(1, ceil(size.height))
             let old = measured[item.id] ?? parent.estimate(row)
             measured[item.id] = h
@@ -148,7 +207,7 @@ struct DiffTableView: NSViewRepresentable {
         /// Measures the rows that the view shows, with the anchored row at the top, and gives the
         /// table their heights before anything is drawn. A height that changes moves the rows
         /// below it, so the rows shown are looked at again, a few times at most.
-        func settleVisibleRows() {
+        func settleVisibleRows(keepingViews: Bool = false) {
             guard let table, let scroll, let parent, !parent.items.isEmpty else { return }
             applyAnchor()
             for _ in 0..<4 {
@@ -157,13 +216,10 @@ struct DiffTableView: NSViewRepresentable {
                 var changed = IndexSet()
                 for row in shown.location..<min(parent.items.count, shown.location + shown.length)
                 where measured[parent.items[row].id] == nil {
-                    if measureHeight(row: row) { changed.insert(row) }
+                    if measureHeight(row: row, keepingView: keepingViews) { changed.insert(row) }
                 }
                 guard !changed.isEmpty else { break }
-                NSAnimationContext.beginGrouping()
-                NSAnimationContext.current.duration = 0
-                table.noteHeightOfRows(withIndexesChanged: changed)
-                NSAnimationContext.endGrouping()
+                noteHeights(changed)
                 applyAnchor()
             }
             restoreAnchor()
@@ -181,15 +237,23 @@ struct DiffTableView: NSViewRepresentable {
                         // Rows on screen corrected after they were drawn: each one is a visible jump.
                         let shown = table.rows(in: table.visibleRect)
                         Self.lateVisibleFixes += rows.filter { $0 >= shown.location && $0 < shown.location + shown.length }.count
-                        NSAnimationContext.beginGrouping()
-                        NSAnimationContext.current.duration = 0
-                        table.noteHeightOfRows(withIndexesChanged: rows)
-                        NSAnimationContext.endGrouping()
+                        self.noteHeights(rows)
                         self.restoreAnchor()
                         self.report()
                     }
                 }
             }
+        }
+
+        /// Gives the table new heights at once: an animated change slides every row below them,
+        /// which on a window being resized made the whole text dance (the owner's 1.6.2 round, A).
+        func noteHeights(_ rows: IndexSet) {
+            guard let table, !rows.isEmpty else { return }
+            NSAnimationContext.beginGrouping()
+            NSAnimationContext.current.duration = 0
+            NSAnimationContext.current.allowsImplicitAnimation = false
+            table.noteHeightOfRows(withIndexesChanged: rows)
+            NSAnimationContext.endGrouping()
         }
 
         func subscribe() {
@@ -217,8 +281,8 @@ struct DiffTableView: NSViewRepresentable {
             guard let parent, row < parent.items.count else { return nil }
             let id = NSUserInterfaceItemIdentifier("HostingCell")
             let cell = (tableView.makeView(withIdentifier: id, owner: nil) as? HostingCell) ?? HostingCell(identifier: id)
-            cell.host.rootView = parent.makeRow(parent.items[row])
-            if measured[parent.items[row].id] == nil { measure(row: row) }
+            cell.host.show(parent.makeRow(parent.items[row]))
+            if measured[parent.items[row].id] == nil { Self.measuredOnScreen += 1; measure(row: row) }
             return cell
         }
 
@@ -230,7 +294,7 @@ struct DiffTableView: NSViewRepresentable {
             guard range.length > 0 else { return }
             for row in range.location..<(range.location + range.length) {
                 if let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? HostingCell, let parent, row < parent.items.count {
-                    cell.host.rootView = parent.makeRow(parent.items[row])
+                    cell.host.show(parent.makeRow(parent.items[row]))
                     if measured[parent.items[row].id] == nil { measure(row: row) }
                 }
             }
@@ -264,7 +328,9 @@ struct DiffTableView: NSViewRepresentable {
             guard let anchor = pendingAnchor, let table, let scroll, let parent,
                   let row = parent.items.firstIndex(where: { $0.id == anchor.id }) else { return }
             table.tile()
-            let y = table.rect(ofRow: row).minY + anchor.offset
+            let rect = table.rect(ofRow: row)
+            // The row may have become shorter (a wider window): its top part stays in view.
+            let y = rect.minY + min(anchor.offset, max(0, rect.height - 1))
             let maxY = max(0, table.bounds.height - scroll.contentView.bounds.height)
             scroll.contentView.setBoundsOrigin(NSPoint(x: 0, y: min(maxY, max(0, y))))
             scroll.reflectScrolledClipView(scroll.contentView)
@@ -273,8 +339,7 @@ struct DiffTableView: NSViewRepresentable {
         func scrollTo(id: Int, anchor: UnitPoint) {
             pendingAnchor = nil
             guard let table, let scroll, let parent, let row = parent.items.firstIndex(where: { $0.id == id }) else { return }
-            measure(row: row)
-            table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: row))
+            if measureHeight(row: row) { noteHeights(IndexSet(integer: row)) }
             table.layoutSubtreeIfNeeded()
             let rect = table.rect(ofRow: row)
             let visible = scroll.contentView.bounds.height
@@ -288,19 +353,112 @@ struct DiffTableView: NSViewRepresentable {
             }
         }
 
-        @objc func boundsChanged() { report() }
+        @objc func boundsChanged() {
+            if Self.recordsScroll, let scroll { Self.scrollLog.append(scroll.contentView.bounds.minY) }
+            if !movingItself { lastScroll = Date() }
+            report()
+            schedulePrefetch()
+        }
+
+        // MARK: Measuring ahead
+
+        /// When the view last moved: rows are measured ahead only once it has been still a moment.
+        private var lastScroll = Date.distantPast
+        private var prefetchWork: DispatchWorkItem?
+        /// True while measuring ahead puts the top row back: that move is not the person's.
+        private var movingItself = false
+        /// How many rows above and below the view are measured ahead.
+        static let prefetchReach = 400
+        /// For tests: rows measured ahead, and rows measured as they came on screen.
+        static var prefetched = 0
+        static var measuredOnScreen = 0
+
+        /// Measures the rows off screen while nothing moves, nearest first, a few milliseconds at a
+        /// time, so a row that scrolls into view has its height already. Measuring a row as it
+        /// showed took nearly all of a scroll step, which made inertial scrolling look like a low
+        /// refresh rate (the owner's 1.7.0 screen test).
+        func schedulePrefetch(after delay: TimeInterval = 0.25) {
+            prefetchWork?.cancel()
+            let work = DispatchWorkItem { [weak self] in self?.prefetch() }
+            prefetchWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        }
+
+        private func prefetch() {
+            guard let table, let scroll, let parent, !parent.items.isEmpty else { return }
+            // Not while the window is resized or the view is still moving: then later.
+            if scroll.inLiveResize || Date().timeIntervalSince(lastScroll) < 0.2 { schedulePrefetch(); return }
+            // The sizers kept for a resize aren't needed once it is over.
+            if !sizers.isEmpty { sizers.removeAll() }
+            let start = Date()
+            let shown = table.rows(in: scroll.contentView.bounds)
+            let count = parent.items.count
+            var below = IndexSet(), above = IndexSet()
+            var down = shown.location + shown.length, up = shown.location - 1
+            let last = min(count, down + Self.prefetchReach), first = max(0, up - Self.prefetchReach + 1)
+            while (down < last || up >= first) && Date().timeIntervalSince(start) < 0.004 {
+                if down < last {
+                    if measured[parent.items[down].id] == nil {
+                        if measureHeight(row: down) { below.insert(down) }
+                        Self.prefetched += 1
+                    }
+                    down += 1
+                }
+                if up >= first {
+                    if measured[parent.items[up].id] == nil {
+                        if measureHeight(row: up) { above.insert(up) }
+                        Self.prefetched += 1
+                    }
+                    up -= 1
+                }
+            }
+            // Rows below change nothing on screen; rows above move it, so the row at the top is
+            // put back where it was.
+            if !below.isEmpty { noteHeights(below) }
+            if !above.isEmpty {
+                let anchor = topAnchor()
+                noteHeights(above)
+                if let anchor {
+                    movingItself = true
+                    pendingAnchor = anchor
+                    restoreAnchor()
+                    movingItself = false
+                }
+            }
+            if !below.isEmpty || !above.isEmpty { report() }
+            if down < last || up >= first { schedulePrefetch(after: 0.01) }
+        }
 
         @objc func frameChanged() {
             guard let scroll, let table else { return }
             let width = scroll.contentView.bounds.width
             if abs(width - lastWidth) > 1 {
+                // The rows wrap again at the new width as it changes, with the row at the top held
+                // in place and the rows on screen measured before they are drawn: the text follows
+                // the window at once, without animation (the owner's 1.6.2 round, A, his first way).
+                let anchor = pendingAnchor ?? topAnchor()
                 lastWidth = width
-                parent?.onWidthChange(width)
+                publishWidth(width)
                 measured.removeAll()
-                table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<(parent?.items.count ?? 0)))
-                reloadVisible()
+                noteHeights(IndexSet(integersIn: 0..<(parent?.items.count ?? 0)))
+                pendingAnchor = anchor
+                // The cells on screen follow the new width by themselves: building their views
+                // again at every step made resizing slow.
+                settleVisibleRows(keepingViews: true)
             }
             report()
+        }
+
+        private var widthWork: DispatchWorkItem?
+
+        /// The new width for the minimap's layout, which goes over every line: while the window is
+        /// being resized it is given once the size has held for a moment, not at every frame.
+        private func publishWidth(_ width: CGFloat) {
+            widthWork?.cancel()
+            guard scroll?.inLiveResize == true else { parent?.onWidthChange(width); return }
+            let work = DispatchWorkItem { [weak self] in self?.parent?.onWidthChange(width) }
+            widthWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
         }
 
         func report() {
@@ -312,6 +470,7 @@ struct DiffTableView: NSViewRepresentable {
             if abs(vp.offset - offset) > 0.5 { vp.offset = offset }
             if abs(vp.visible - visible) > 0.5 { vp.visible = visible }
             if abs(vp.content - content) > 0.5 { vp.content = content }
+            vp.scrollable.update(content: vp.content, visible: vp.visible)
         }
 
         /// Scrolls so the estimated position `y` (in list coordinates) is at the top.
@@ -324,14 +483,75 @@ struct DiffTableView: NSViewRepresentable {
     }
 }
 
+/// The list's clip view, which says when the text is being scrolled.
+final class RowClipView: NSClipView {
+    /// When the visible part last moved.
+    private(set) static var lastMove: CFTimeInterval = 0
+    /// How long after the last move scrolling counts as over.
+    static let settle: CFTimeInterval = 0.12
+    static var scrolling: Bool { CACurrentMediaTime() - lastMove < settle }
+    private var catchUp: DispatchWorkItem?
+
+    override func setBoundsOrigin(_ newOrigin: NSPoint) {
+        Self.lastMove = CACurrentMediaTime()
+        super.setBoundsOrigin(newOrigin)
+        // Once scrolling stops, the rows that let a layout go do it once.
+        catchUp?.cancel()
+        let work = DispatchWorkItem { RowHost.catchUp() }
+        catchUp = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.settle + 0.02, execute: work)
+    }
+}
+
+/// A row's hosting view. SwiftUI lays a hosting view out again whenever its place in the window
+/// changes, so every row on screen was laid out at each scroll step, even of one point: about
+/// 10 ms a step with 34 rows (measured on 1.6.2 and 1.7.0 alike), which made inertial scrolling
+/// look like a low refresh rate on the owner's screen (1.7.0 screen test). While the text
+/// scrolls, a row whose content and size are the same lets that layout go, since moving it
+/// changes nothing drawn in it; when scrolling stops, the rows that let it go do it once.
+final class RowHost: NSHostingView<AnyView> {
+    /// For tests: how many times the rows were laid out, and how many layouts were let go.
+    static var layouts = 0
+    static var skipped = 0
+    private static var waiting = NSHashTable<RowHost>.weakObjects()
+    private var contentChanged = true
+    private var laidOutSize = NSSize.zero
+
+    /// Shows a row: the next layout is always done.
+    func show(_ view: AnyView) {
+        contentChanged = true
+        rootView = view
+    }
+
+    override func layout() {
+        if !contentChanged && bounds.size == laidOutSize && RowClipView.scrolling {
+            Self.skipped += 1
+            Self.waiting.add(self)
+            return
+        }
+        contentChanged = false
+        laidOutSize = bounds.size
+        Self.layouts += 1
+        super.layout()
+    }
+
+    static func catchUp() {
+        let rows = waiting.allObjects
+        waiting.removeAllObjects()
+        for row in rows where row.window != nil { row.contentChanged = true; row.needsLayout = true }
+    }
+}
+
 final class HostingCell: NSTableCellView {
-    let host = NSHostingView(rootView: AnyView(EmptyView()))
+    let host = RowHost(rootView: AnyView(EmptyView()))
 
     init(identifier: NSUserInterfaceItemIdentifier) {
         super.init(frame: .zero)
         self.identifier = identifier
         host.translatesAutoresizingMaskIntoConstraints = false
         host.sizingOptions = []
+        // A row has no safe area of its own: the title bar is above the list, not over a row.
+        host.safeAreaRegions = []
         addSubview(host)
         NSLayoutConstraint.activate([
             host.leadingAnchor.constraint(equalTo: leadingAnchor),

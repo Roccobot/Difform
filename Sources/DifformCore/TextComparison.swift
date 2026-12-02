@@ -1,7 +1,20 @@
 import Foundation
 
+/// What a row is. `deletion` is a line only in A and `insertion` a line only in B: since 1.7.0 the
+/// window calls both 'added', in A or in B, with the + on the side that has the line (Segni-01, the
+/// owner's choice); the case names stay, as the tests and the saved files know them.
 public enum ChangeKind: String, Codable, Sendable {
     case equal, change, deletion, insertion
+
+    /// The name the agent tools give it.
+    public var agentName: String {
+        switch self {
+        case .equal: return "equal"
+        case .change: return "change"
+        case .deletion: return "only_in_a"
+        case .insertion: return "only_in_b"
+        }
+    }
 }
 
 /// One aligned row of a side-by-side comparison. Equal rows hold one line per side;
@@ -11,7 +24,8 @@ public struct DiffRow: Identifiable, Sendable {
     public var kind: ChangeKind
     public var left: Range<Int>
     public var right: Range<Int>
-    /// Index among the change rows (nil for equal rows).
+    /// The difference the row belongs to (nil for equal rows). In the standard mode every row of a
+    /// run of different lines shares one (Blocchi-01); line by line, each row has its own.
     public var changeIndex: Int?
     /// Character ranges (in Characters of each line) that differ, per line of the block.
     public var leftHighlights: [[Range<Int>]] = []
@@ -23,7 +37,7 @@ public struct DiffOptions: Sendable, Equatable {
     public var ignoreCase: Bool
     public var wordDiff: Bool
     /// Every changed line is a difference of its own (three changed lines in a row count as
-    /// three), instead of one difference per block.
+    /// three), instead of one difference per run of different lines.
     public var lineByLine: Bool
     public init(ignoreWhitespace: Bool = false, ignoreCase: Bool = false, wordDiff: Bool = true, lineByLine: Bool = false) {
         self.ignoreWhitespace = ignoreWhitespace
@@ -37,14 +51,24 @@ public struct TextComparison: Sendable {
     public var left: TextDocument
     public var right: TextDocument
     public var rows: [DiffRow]
-    /// Row index of each change, in order.
-    public var changeRows: [Int]
-    public var additions: Int
-    public var deletions: Int
-    public var changes: Int
+    /// The rows of each difference, in order: one row line by line, the run of different rows
+    /// between two equal ones in the standard mode.
+    public var differenceRows: [Range<Int>]
+    /// Lines only in A, lines only in B, and changed lines (of a changed block, its longer side).
+    public var onlyInA: Int
+    public var onlyInB: Int
+    public var changed: Int
     public var options: DiffOptions
 
-    public var changeCount: Int { changeRows.count }
+    /// The first row of each difference.
+    public var changeRows: [Int] { differenceRows.map(\.lowerBound) }
+    public var changeCount: Int { differenceRows.count }
+    /// The differences of kind change: a block with changed lines, also when it has lines only on
+    /// one side too.
+    public var changedDifferences: Int { differenceRows.indices.filter { kind(ofDifference: $0) == .change }.count }
+    /// What the third count says (the owner's 1.7.0 screen test): differences in the standard mode,
+    /// where a block can hold many lines, changed lines when every line is a difference of its own.
+    public var countsChangedLines: Bool { options.lineByLine }
     public var isIdentical: Bool { changeRows.isEmpty }
     /// The texts differ only in what the options ignore (whitespace, line endings).
     public var bytesDiffer: Bool
@@ -55,11 +79,54 @@ public struct TextComparison: Sendable {
         self.options = options
         let built = TextComparison.build(left: left.lines, right: right.lines, options: options)
         self.rows = built.rows
-        self.changeRows = built.rows.indices.filter { built.rows[$0].kind != .equal }
-        self.additions = built.rows.filter { $0.kind == .insertion }.count
-        self.deletions = built.rows.filter { $0.kind == .deletion }.count
-        self.changes = built.rows.filter { $0.kind == .change }.count
+        self.differenceRows = TextComparison.differences(built.rows)
+        let counts = TextComparison.lineCounts(built.rows[...])
+        self.onlyInA = counts.onlyInA
+        self.onlyInB = counts.onlyInB
+        self.changed = counts.changed
         self.bytesDiffer = left.lines != right.lines || left.lineEnding != right.lineEnding || left.endsWithNewline != right.endsWithNewline
+    }
+
+    /// The rows of each difference: consecutive rows with the same `changeIndex`.
+    static func differences(_ rows: [DiffRow]) -> [Range<Int>] {
+        var out: [Range<Int>] = []
+        var i = 0
+        while i < rows.count {
+            guard let ci = rows[i].changeIndex else { i += 1; continue }
+            var j = i + 1
+            while j < rows.count && rows[j].changeIndex == ci { j += 1 }
+            out.append(i..<j)
+            i = j
+        }
+        return out
+    }
+
+    /// Lines only in A, only in B, and changed (the longer side of a changed block), in some rows.
+    public static func lineCounts(_ rows: ArraySlice<DiffRow>) -> (onlyInA: Int, onlyInB: Int, changed: Int) {
+        var a = 0, b = 0, c = 0
+        for row in rows {
+            switch row.kind {
+            case .deletion: a += row.left.count
+            case .insertion: b += row.right.count
+            case .change: c += max(row.left.count, row.right.count)
+            case .equal: break
+            }
+        }
+        return (a, b, c)
+    }
+
+    /// The lines a difference covers on each side, all its rows together.
+    public func span(ofDifference index: Int) -> (left: Range<Int>, right: Range<Int>)? {
+        guard differenceRows.indices.contains(index) else { return nil }
+        let r = differenceRows[index]
+        let first = rows[r.lowerBound], last = rows[r.upperBound - 1]
+        return (first.left.lowerBound..<last.left.upperBound, first.right.lowerBound..<last.right.upperBound)
+    }
+
+    /// A difference's kind: that of its rows when they agree, else `change`.
+    public func kind(ofDifference index: Int) -> ChangeKind {
+        let kinds = Set(rows[differenceRows[index]].map(\.kind))
+        return kinds.count == 1 ? kinds.first! : .change
     }
 
     static func key(_ line: String, _ options: DiffOptions) -> String {
@@ -84,7 +151,10 @@ public struct TextComparison: Sendable {
         func emitGap(_ aEnd: Int, _ bEnd: Int) {
             guard ia < aEnd || ib < bEnd else { return }
             let blocks = LinePairing.split(left: left, right: right, a: ia..<aEnd, b: ib..<bEnd, options: options)
-            for block in options.lineByLine ? blocks.flatMap(LinePairing.perLine) : blocks {
+            // Line by line every row is a difference; otherwise the whole run is one (Blocchi-01).
+            let perRow = options.lineByLine
+            defer { if !perRow { changeIndex += 1 } }
+            for block in perRow ? blocks.flatMap(LinePairing.perLine) : blocks {
                 var row = DiffRow(id: rows.count, kind: block.kind, left: block.a, right: block.b, changeIndex: changeIndex)
                 if block.kind == .change && options.wordDiff {
                     let hl = WordDiff.highlights(left: Array(left[block.a]), right: Array(right[block.b]), ignoreWhitespace: options.ignoreWhitespace)
@@ -92,7 +162,7 @@ public struct TextComparison: Sendable {
                     row.rightHighlights = hl.right
                 }
                 rows.append(row)
-                changeIndex += 1
+                if perRow { changeIndex += 1 }
             }
         }
 

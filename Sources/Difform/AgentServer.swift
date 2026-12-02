@@ -237,10 +237,11 @@ enum AgentHandler {
             default:
                 let max = params["max_lines_per_side"] as? Int ?? 200
                 let list = t.summaries(maxLinesPerSide: max).map { s -> [String: Any] in
-                    ["index": s.index, "kind": s.kind.rawValue,
+                    ["index": s.index, "kind": s.kind.agentName,
                      "left_start": s.leftStart, "left_count": s.leftCount,
                      "right_start": s.rightStart, "right_count": s.rightCount,
-                     "left_text": s.leftText, "right_text": s.rightText]
+                     "left_text": s.leftText, "right_text": s.rightText,
+                     "lines_only_in_a": s.onlyInA, "lines_only_in_b": s.onlyInB, "changed_lines": s.changed]
                 }
                 var out = describe(c.model)
                 out["differences"] = list
@@ -272,8 +273,8 @@ enum AgentHandler {
             try await waitForResult(c.model)
             guard let text = params["text"] as? String, !text.isEmpty else { throw AgentError("text is required.") }
             var changeIndex = params["difference_index"] as? Int
-            let side = params["side"] as? String
-            let line = params["line"] as? Int
+            var side = params["side"] as? String
+            var line = params["line"] as? Int
             if changeIndex == nil, let line, let t = c.model.textComparison {
                 // Attach to the difference that holds this line, when there is one.
                 let target = line - 1
@@ -282,6 +283,16 @@ enum AgentHandler {
                 }
             }
             if let ci = changeIndex, ci < 0 || ci >= c.model.changeCount { throw AgentError("difference_index is out of range.") }
+            // A note given only a difference gets its first line, so it keeps its place when the
+            // differences are numbered again.
+            if let ci = changeIndex, line == nil, let t = c.model.textComparison,
+               let anchor = NotePlacement.line(ofDifference: t.differenceRows[ci], in: t.rows) {
+                side = anchor.side; line = anchor.line
+            }
+            // A row has one note at most (the owner's 1.6.2 round, B).
+            if let row = c.model.noteRow(change: changeIndex, side: side, line: line), let existing = c.model.noteAbove[row] {
+                throw AgentError("That line already has a note (note_id \(existing.id)): a line has one note at most. Remove it with remove_note first, or note another line.")
+            }
             let note = AgentNote(id: String(UUID().uuidString.prefix(8)).lowercased(), changeIndex: changeIndex, side: side, line: line, text: text, author: author)
             c.model.addNote(note)
             if let ci = changeIndex { c.model.select(change: ci); c.model.agentFocus = ci }
@@ -350,7 +361,7 @@ enum AgentHandler {
                 || (side != .left && c.model.rightDirty && c.model.right?.url == nil)
             if needsFile { throw AgentError("A side to save is a text with no file: the person has to choose where to save it.") }
             guard c.model.save(in: c.window, only: side) else { throw AgentError("Saving failed.") }
-            activity(c, side == nil ? L("Both saved") : (side == .left ? L("A saved") : L("B saved")))
+            activity(c, side == nil ? L("Both files updated") : (side == .left ? L("File A updated") : L("File B updated")))
             var out = describe(c.model)
             out["unsaved"] = c.model.isDirty
             return out
@@ -364,7 +375,6 @@ enum AgentHandler {
                 NSApp.activate()
                 c.window?.makeKeyAndOrderFront(nil)
                 c.model.agentChat.open(agent: author)
-                if let place = params["position"] as? String { c.model.agentChat.atSide = place == "side" }
                 if let text = params["message"] as? String, !text.isEmpty { c.model.agentChat.agentSays(text) }
             } else {
                 c.model.agentChat.close(byPerson: false)
@@ -381,7 +391,6 @@ enum AgentHandler {
                 NSApp.activate()
                 c.window?.makeKeyAndOrderFront(nil)
                 c.model.agentChat.open(agent: "Claude Code")
-                if let place = params["position"] as? String { c.model.agentChat.atSide = place == "side" }
                 try c.model.agentChat.interactive.start(chat: c.model.agentChat, comparisonID: c.model.id,
                                                         left: c.model.left?.url, right: c.model.right?.url,
                                                         context: params["context"] as? String)
@@ -582,7 +591,6 @@ enum AgentHandler {
             if let v = params["minimap"] as? String, let m = MinimapPosition(rawValue: v) { p.minimapPosition = m }
             if let v = params["collapse_unchanged"] as? Bool { p.collapseUnchanged = v }
             if let v = params["wrap_lines"] as? Bool { p.wrapLines = v }
-            if let v = params["show_line_numbers"] as? Bool { p.showLineNumbers = v }
             if let v = params["show_invisibles"] as? Bool { p.showInvisibles = v }
             if let v = params["line_by_line"] as? Bool { p.lineByLine = v }
             let ab: [String: ABAssignment] = ["date": .olderLeft, "name": .alphabeticalLeft, "size": .smallerLeft]
@@ -614,7 +622,9 @@ enum AgentHandler {
 
         case "list_recent_comparisons":
             return ["recent": RecentPairs.shared.available(limit: RecentPairs.inMenu).enumerated().map { i, p in
-                ["index": i, "left": p.left, "right": p.right, "folders": p.isFolder] as [String: Any]
+                var e: [String: Any] = ["index": i, "left": p.left, "right": p.right, "folders": p.isFolder]
+                if let pkg = p.package { e["package"] = pkg }
+                return e
             }]
 
         case "remove_recent_comparison":
@@ -693,7 +703,23 @@ enum AgentHandler {
             // For tests only: what is being edited, a block or a note.
             let c = try target()
             return ["editing": c.model.editing.map { "\($0.side) row \($0.rowIndex)" } ?? "none",
-                    "editing_note": c.model.editingNoteID ?? "none", "unlocked": c.model.editingUnlocked]
+                    "editing_note": c.model.editingNoteID ?? "none", "unlocked": c.model.editingUnlocked,
+                    "free_caret": c.model.fullCaret.map { "\($0.side) \($0.line)" } ?? "none",
+                    "free_current": c.model.fullCurrent ?? -1,
+                    "mode": c.model.editMode.rawValue,
+                    "unsaved_a": c.model.unsaved(.left), "unsaved_b": c.model.unsaved(.right),
+                    "notes_unsaved": c.model.notesUnsaved, "free_draft": c.model.fullDraft != nil,
+                    "window_edited": c.window?.isDocumentEdited ?? false, "window_title": c.window?.title ?? "",
+                    "free_viewport": [c.model.freeScroll.viewport.offset, c.model.freeScroll.viewport.visible, c.model.freeScroll.viewport.content]]
+
+        case "debug_free_scroll" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            // For tests only: a drag in the free editing minimap (point), or one editor scrolled
+            // by the person (side and y, in points).
+            let c = try target()
+            if let point = params["point"] as? Double { c.model.freeScroll.scroll(toScale: point) }
+            if let y = params["y"] as? Double { c.model.freeScroll.debugScroll((params["side"] as? String) == "right" ? .right : .left, y: y) }
+            try await Task.sleep(for: .milliseconds(300))
+            return ["tops": c.model.freeScroll.debugTops(), "viewport": [c.model.freeScroll.viewport.offset, c.model.freeScroll.viewport.visible]]
 
         case "debug_lock" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             let c = try target()
@@ -768,6 +794,81 @@ enum AgentHandler {
                     "modal": NSApp.modalWindow.map { String(describing: type(of: $0)) } ?? "none",
                     "windows": NSApp.windows.map { "\(type(of: $0)) visible=\($0.isVisible) title=\($0.title)" }]
 
+        case "debug_resize" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            // For tests only: resizes the comparison's window through the given widths, a step per
+            // turn of the run loop as a live resize does, and says for each step how long it took,
+            // which row was at the top and how many rows on screen were corrected after drawing.
+            let c = try target()
+            guard let window = c.window, let widths = params["widths"] as? [Double] else { throw AgentError("widths is required.") }
+            func table(in view: NSView) -> NSTableView? {
+                if let t = view as? NSTableView { return t }
+                for sub in view.subviews { if let t = table(in: sub) { return t } }
+                return nil
+            }
+            var steps: [[String: Any]] = []
+            for w in widths {
+                let before = DiffTableView.Coordinator.lateVisibleFixes
+                let start = Date()
+                var frame = window.frame
+                frame.size.width = w
+                window.setFrame(frame, display: true)
+                window.displayIfNeeded()
+                let ms = Date().timeIntervalSince(start) * 1000
+                try await Task.sleep(for: .milliseconds(30))
+                var top = -1
+                if let t = table(in: window.contentView ?? NSView()), let clip = t.enclosingScrollView?.contentView {
+                    top = t.row(at: NSPoint(x: 1, y: clip.bounds.minY + 0.5))
+                }
+                steps.append(["width": w, "ms": Int(ms), "top_row": top, "late_fixes": DiffTableView.Coordinator.lateVisibleFixes - before])
+            }
+            return ["steps": steps]
+
+        case "debug_scroll" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            // For tests only: scrolls the text by `step` points `count` times, a step per turn of
+            // the run loop as the wheel does, and says how long each step took to draw.
+            let c = try target()
+            guard let window = c.window else { throw AgentError("no window") }
+            func table(in view: NSView) -> NSTableView? {
+                if let t = view as? NSTableView { return t }
+                for sub in view.subviews { if let t = table(in: sub) { return t } }
+                return nil
+            }
+            guard let t = table(in: window.contentView ?? NSView()), let scroll = t.enclosingScrollView else { throw AgentError("no text") }
+            let step = params["step"] as? Double ?? 40
+            var times: [Int] = []
+            let ahead = DiffTableView.Coordinator.prefetched, onScreen = DiffTableView.Coordinator.measuredOnScreen
+            let rowLayouts = RowHost.layouts, skipped = RowHost.skipped
+            // A copy out of sight is slowed down by App Nap: the steps would come far apart.
+            let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "Scroll test")
+            defer { ProcessInfo.processInfo.endActivity(activity) }
+            for _ in 0..<(params["count"] as? Int ?? 30) {
+                let start = Date()
+                let y = scroll.contentView.bounds.minY + step
+                scroll.contentView.setBoundsOrigin(NSPoint(x: 0, y: max(0, y)))
+                scroll.reflectScrolledClipView(scroll.contentView)
+                window.displayIfNeeded()
+                times.append(Int(Date().timeIntervalSince(start) * 1000))
+                try await Task.sleep(for: .milliseconds(16))
+            }
+            return ["ms": times,
+                    "measured_ahead_before": ahead,
+                    "measured_on_screen": DiffTableView.Coordinator.measuredOnScreen - onScreen,
+                    "row_layouts": RowHost.layouts - rowLayouts,
+                    "row_layouts_skipped": RowHost.skipped - skipped,
+                    "rows_shown": t.rows(in: t.visibleRect).length]
+
+        case "debug_scroll_log" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            // For tests only: start (on: true) or stop and read the scroll positions the lists went
+            // through, to catch a jump that lasts one frame.
+            if params["on"] as? Bool == true {
+                DiffTableView.Coordinator.scrollLog = []
+                DiffTableView.Coordinator.recordsScroll = true
+                return ["ok": true]
+            }
+            DiffTableView.Coordinator.recordsScroll = false
+            return ["positions": DiffTableView.Coordinator.scrollLog.map { Int($0.rounded()) },
+                    "late_visible_fixes": DiffTableView.Coordinator.lateVisibleFixes]
+
         case "debug_about" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             // For tests only: opens the information panel and saves a picture of it.
             AboutWindow.show()
@@ -804,7 +905,11 @@ enum AgentHandler {
             let title = params["menu"] as? String ?? L("File")
             guard let file = NSApp.mainMenu?.items.first(where: { $0.submenu?.title == title })?.submenu else { return ["items": []] }
             file.update()
-            return ["items": file.items.map { $0.isSeparatorItem ? "---" : "\($0.title) [\($0.action.map(NSStringFromSelector) ?? "-")] \($0.keyEquivalentModifierMask.contains(.shift) ? "⇧" : "")\($0.keyEquivalent)" }]
+            var out: [String: Any] = ["items": file.items.map { $0.isSeparatorItem ? "---" : "\($0.title) [\($0.action.map(NSStringFromSelector) ?? "-")] \($0.keyEquivalentModifierMask.contains(.shift) ? "⇧" : "")\($0.keyEquivalent)" }]
+            if params["identifiers"] as? Bool == true {
+                out["ids"] = file.items.map { "\($0.identifier?.rawValue ?? "-") <\($0.submenu?.items.map { $0.action.map(NSStringFromSelector) ?? "-" }.joined(separator: ",") ?? "")>" }
+            }
+            return out
 
         case "debug_close" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             // For tests only: closes as the window's close button does (with its questions).
@@ -860,9 +965,10 @@ enum AgentHandler {
         case .text(let t):
             out["kind"] = "text"
             out["difference_count"] = t.changeCount
-            out["additions"] = t.additions
-            out["deletions"] = t.deletions
-            out["changes"] = t.changes
+            out["lines_only_in_a"] = t.onlyInA
+            out["lines_only_in_b"] = t.onlyInB
+            out["changed_lines"] = t.changed
+            out["changed_differences"] = t.changedDifferences
             out["current_difference"] = m.currentChange as Any
         case .folder(let f):
             out["kind"] = "folder"

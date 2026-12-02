@@ -195,7 +195,6 @@ struct TextSettings: View {
                                   + L("Spaces inside a line always count."),
                               isOn: $prefs.ignoreWhitespace)
                 SettingToggle(title: L("Wrap lines"), isOn: $prefs.wrapLines)
-                SettingToggle(title: L("Show line numbers"), isOn: $prefs.showLineNumbers)
                 SettingToggle(title: L("Show invisible characters in differences"), isOn: $prefs.showInvisibles)
             }
             Section {

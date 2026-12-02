@@ -44,6 +44,19 @@ enum KeyRouter {
                 return true
             }
         }
+        // In the agent chat's field ⇧↩ starts a new line where the caret is (↩ sends), and ⌘↩
+        // and ⇧⌘↩ do nothing: the editors they open would take the keyboard away mid-sentence.
+        if let c = (event.window ?? NSApp.keyWindow)?.windowController as? ComparisonWindowController,
+           c.model.agentChat.isOpen, c.model.agentChat.typing,
+           let field = (event.window ?? NSApp.keyWindow)?.firstResponder as? NSTextView,
+           [36, 76].contains(event.keyCode) {
+            let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            if mods == .shift {
+                field.insertNewlineIgnoringFieldEditor(nil)
+                return true
+            }
+            if mods.contains(.command) { return true }
+        }
         let store = ShortcutStore.shared
         let editingText = NSApp.keyWindow?.firstResponder is NSTextView
         // An open editor answers Esc (cancel) and ⌘↩ (apply) even when the keyboard is elsewhere
@@ -61,6 +74,23 @@ enum KeyRouter {
             if event.keyCode == 36, mods == .command, c.model.editing != nil, !inOtherText {
                 c.model.finishEditing(text: c.model.editingText)
                 return true
+            }
+            // In the whole-file editors the shortcuts with ⌃ copy the difference under the caret
+            // and move between differences (G, Scorciatoie-01); with ⌘ alone the arrows keep
+            // moving the caret.
+            if c.model.fullDraft != nil, responder is PlainTextEditor.KeyTextView, mods.contains(.control) {
+                let actions: [(CommandID, () -> Void)] = [
+                    (.copyToLeft, { c.model.copyInFullDraft(toLeft: true) }),
+                    (.copyToRight, { c.model.copyInFullDraft(toLeft: false) }),
+                    (.previousChange, { c.model.goToFullDifference(forward: false) }),
+                    (.nextChange, { c.model.goToFullDifference(forward: true) }),
+                ]
+                for (command, action) in actions {
+                    for slot in 0...1 where store.shortcut(for: command, slot: slot)?.matches(event) == true {
+                        action()
+                        return true
+                    }
+                }
             }
         }
         // ↑ and ↓ alone move between differences, like ⌘↑ and ⌘↓, while no text has the keyboard.

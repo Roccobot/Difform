@@ -233,21 +233,22 @@ enum Theme {
     }
 
     /// What a sign in the gutter means, for its tooltip.
-    static func markerMeaning(_ marker: String) -> String {
-        switch marker {
-        case "~": return L("~ changed line: the highlighted parts differ between A and B")
-        case "−": return L("− line only in A (removed in B)")
-        case "+": return L("+ line only in B (added)")
-        default: return ""
+    static func markerMeaning(_ kind: ChangeKind, sign: String) -> String {
+        switch kind {
+        case .change: return L("~ changed line: the highlighted parts differ between A and B")
+        case .deletion: return LF("%@ line added in A: B doesn't have it", sign)
+        case .insertion: return LF("%@ line added in B: A doesn't have it", sign)
+        case .equal: return ""
         }
     }
 
+    /// The sign in the gutter: a line only on one side is added there, in A as in B, and has the
+    /// + on its side (Segni-01). The unified view keeps − and +, as a unified diff does.
     static func marker(_ kind: ChangeKind) -> String {
         switch kind {
         case .equal: return " "
         case .change: return "~"
-        case .deletion: return "−"
-        case .insertion: return "+"
+        case .deletion, .insertion: return "+"
         }
     }
 }

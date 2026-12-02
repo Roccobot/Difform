@@ -19,8 +19,8 @@ struct ComparisonView: View {
     /// The side under a point, split at the text's middle line (the minimap and a side chat
     /// take their width out first, as in the path bar).
     private func sideAt(_ x: CGFloat) -> Side {
-        let minimap = model.textComparison != nil && prefs.minimapPosition != .hidden && model.viewport.content > model.viewport.visible + 1
-        let chat = model.agentChat.isOpen && model.agentChat.atSide ? AgentChat.sideWidth + 1 : 0
+        let minimap = model.textComparison != nil && prefs.minimapPosition != .hidden && model.activeScrollable.scrolls
+        let chat = model.agentChat.isOpen ? AgentChat.sideWidth + 1 : 0
         let leading = (minimap && prefs.minimapPosition == .left ? 65 : 0) + (chatOnLeft ? chat : 0)
         let trailing = (minimap && prefs.minimapPosition == .right ? 65 : 0) + (chatOnLeft ? 0 : chat)
         let middle = leading + (contentWidth - leading - trailing) / 2
@@ -32,7 +32,7 @@ struct ComparisonView: View {
             VStack(spacing: 0) {
             // A rounded bar that floats under the toolbar, shown once a file is known.
             if model.left != nil || model.right != nil {
-                PathBarSlot(model: model, viewport: model.viewport)
+                PathBarSlot(model: model, scrollable: model.activeScrollable)
                     .tourArea(.paths)
                     .padding(.horizontal, 10)
                     .padding(.top, 8)
@@ -40,8 +40,8 @@ struct ComparisonView: View {
             }
             if model.findVisible { findBar; Divider() }
             HStack(spacing: 0) {
-                if model.agentChat.isOpen && model.agentChat.atSide && chatOnLeft {
-                    AgentChatPanel(chat: model.agentChat, atSide: true)
+                if model.agentChat.isOpen && chatOnLeft {
+                    AgentChatPanel(chat: model.agentChat)
                     Color.clear.frame(width: 1)
                 }
                 content
@@ -50,25 +50,22 @@ struct ComparisonView: View {
                     // animation appears, but can't be clicked: it is about to be replaced.
                     .allowsHitTesting(!model.isLoading || model.isLoadingVisible)
                     .tourArea(.text)
-                if model.agentChat.isOpen && model.agentChat.atSide && !chatOnLeft {
+                if model.agentChat.isOpen && !chatOnLeft {
                     Color.clear.frame(width: 1)
-                    AgentChatPanel(chat: model.agentChat, atSide: true)
+                    AgentChatPanel(chat: model.agentChat)
                 }
             }
             }
-            // The side chat's edge: one line from the window's top edge, through the title bar
-            // and the path bar, down to the bottom bar (the owner's note on the 1.5.0 test).
+            // The side chat's edge: one line from the path bar's top down to the bottom bar.
+            // Through the title bar too until 1.6.2 (the owner's note on the 1.5.0 test); his
+            // 1.7.0 screen test wants the bar at the top whole and the line inside the path bar's
+            // height. Dragging it sets the chat's width.
             .overlay(alignment: chatOnLeft ? .leading : .trailing) {
-                if model.agentChat.isOpen && model.agentChat.atSide {
-                    Rectangle().fill(Theme.divider).frame(width: 1)
-                        .padding(chatOnLeft ? .leading : .trailing, AgentChat.sideWidth)
-                        .ignoresSafeArea(edges: .top)
-                        .allowsHitTesting(false)
+                if model.agentChat.isOpen {
+                    ChatEdge(onLeft: chatOnLeft, maxWidth: contentWidth - 360)
+                        .padding(chatOnLeft ? .leading : .trailing, AgentChat.sideWidth - ChatEdge.grip / 2 + 0.5)
+                        .padding(.top, model.left != nil || model.right != nil ? 8 : 0)
                 }
-            }
-            if model.agentChat.isOpen && !model.agentChat.atSide {
-                Divider()
-                AgentChatPanel(chat: model.agentChat)
             }
             Divider()
             BottomBarView(model: model)
@@ -221,18 +218,47 @@ func loadURLs(_ providers: [NSItemProvider], completion: @escaping @MainActor ([
     }
 }
 
+/// The agent chat's edge: a one-point line in a wider grip that resizes the chat when dragged,
+/// with the column-resize pointer (the owner's 1.7.0 screen test).
+struct ChatEdge: View {
+    let onLeft: Bool
+    /// The widest the chat may get, so the text keeps room.
+    let maxWidth: CGFloat
+    static let grip: CGFloat = 9
+    @ObservedObject private var prefs = Prefs.shared
+    @State private var startWidth: Double?
+
+    var body: some View {
+        Rectangle().fill(Theme.divider).frame(width: 1)
+            .frame(width: Self.grip)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .pointerStyle(.columnResize)
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { drag in
+                    let start = startWidth ?? prefs.chatWidth
+                    startWidth = start
+                    let wanted = start + Double(drag.translation.width) * (onLeft ? 1 : -1)
+                    let top = min(AgentChat.widthRange.upperBound, max(AgentChat.widthRange.lowerBound, Double(maxWidth)))
+                    prefs.chatWidth = min(max(wanted, AgentChat.widthRange.lowerBound), top).rounded()
+                }
+                .onEnded { _ in startWidth = nil })
+            .accessibilityLabel(L("Chat width"))
+    }
+}
+
 /// The two sides' names under the toolbar, with the swap button between them.
 /// The path bar, told where the minimap is, so its swap button sits on the text's middle line.
 struct PathBarSlot: View {
     @ObservedObject var model: ComparisonModel
-    @ObservedObject var viewport: ViewportState
+    @ObservedObject var scrollable: Scrollable
     @ObservedObject var prefs = Prefs.shared
 
     var body: some View {
         // The minimap and its divider take 65 points on their side, but only while shown.
-        let shown = model.textComparison != nil && prefs.minimapPosition != .hidden && viewport.content > viewport.visible + 1
+        let shown = model.textComparison != nil && prefs.minimapPosition != .hidden && scrollable.scrolls
         // A side chat takes its width (and its divider) on the side opposite the minimap.
-        let chat = model.agentChat.isOpen && model.agentChat.atSide ? AgentChat.sideWidth + 1 : 0
+        let chat = model.agentChat.isOpen ? AgentChat.sideWidth + 1 : 0
         let chatLeft = prefs.minimapPosition != .left
         PathBarView(model: model,
                     leadingInset: (shown && prefs.minimapPosition == .left ? 65 : 0) + (chatLeft ? chat : 0),
@@ -340,10 +366,12 @@ struct PathBarView: View {
                         Button(L("Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                     }
                     .tip(url.path)
+                    if model.unsaved(sideID) { UnsavedDot() }
                     if dirty { SaveSideButton(side: sideID) { model.save(in: NSApp.keyWindow, only: sideID) } }
                 } else {
                     Image(systemName: "doc.plaintext").foregroundStyle(Theme.secondaryText).font(.system(size: 11))
                     Text(source.title).lineLimit(1)
+                    if model.unsaved(sideID) { UnsavedDot() }
                     if dirty { SaveSideButton(side: sideID) { model.save(in: NSApp.keyWindow, only: sideID) } }
                 }
             }
@@ -357,6 +385,19 @@ struct PathBarView: View {
     }
 }
 
+/// The dot after a file's name while its text is not saved, as macOS marks an edited document
+/// (the owner's 1.7.0 screen test).
+struct UnsavedDot: View {
+    var body: some View {
+        Circle()
+            .fill(Theme.accent)
+            .frame(width: 7, height: 7)
+            .padding(.horizontal, 2)
+            .tip(L("Unsaved changes"))
+            .accessibilityLabel(L("Unsaved changes"))
+    }
+}
+
 /// Two drop areas shown until both sides are known.
 struct EmptyComparisonView: View {
     @ObservedObject var model: ComparisonModel
@@ -366,15 +407,7 @@ struct EmptyComparisonView: View {
     var body: some View {
         VStack(spacing: 20) {
             if model.left == nil && model.right == nil {
-                RecentPairsView { pair in
-                    // A pair already open elsewhere is brought forward instead of opened twice.
-                    if let other = AppController.shared.controllers.first(where: { $0.model !== model && pair.matches($0.model.left?.url, $0.model.right?.url) }) {
-                        other.window?.makeKeyAndOrderFront(nil)
-                        ToastCenter.shared.show(L("This pair of files or folders is already open"), symbol: "macwindow.on.rectangle")
-                    } else {
-                        model.setSides(left: .file(pair.leftURL), right: .file(pair.rightURL))
-                    }
-                }
+                RecentPairsView { pair in RecentPairs.open(pair, into: model) }
             }
             dropZones
         }
@@ -493,19 +526,10 @@ struct BottomBarView: View {
                     toggle("list.bullet.indent", .lineByLine, $prefs.lineByLine)
                         .tourArea(.lineByLine)
                     toggle("text.word.spacing", .wrapLines, $prefs.wrapLines)
-                    toggle("list.number", .lineNumbers, $prefs.showLineNumbers)
                     toggle("rectangle.compress.vertical", .collapseUnchanged, $prefs.collapseUnchanged)
                     toggle("paragraphsign", .showInvisibles, $prefs.showInvisibles)
                 }
                 .tourArea(.toggles)
-            }
-            if model.agentChat.isOpen {
-                // The agent chat's place, set a little apart from the view toggles.
-                Divider().frame(height: 16).padding(.horizontal, 8)
-                chatPlace(false, "rectangle.bottomthird.inset.filled", L("Chat at the bottom"))
-                // The same filled band as the bottom icon, on the side the chat goes to (unlike the
-                // minimap's sidebar icons).
-                chatPlace(true, prefs.minimapPosition == .left ? "rectangle.trailingthird.inset.filled" : "rectangle.leadingthird.inset.filled", L("Chat at the side"))
             }
             Spacer()
             if model.agentLive {
@@ -529,9 +553,42 @@ struct BottomBarView: View {
                 .tip(activity.message)
             }
             Spacer()
-            if model.editing != nil || model.fullDraft != nil {
+            if model.fullDraft != nil {
+                // Free editing has its own differences, as typed (the owner's 1.7.0 screen test).
+                let s = model.fullSnapshot
+                Text(s.differenceCount == 0 ? L("No differences") : (model.fullCurrent.map { LF("Difference %d of %d", $0 + 1, s.differenceCount) } ?? (s.differenceCount == 1 ? L("1 difference") : LF("%d differences", s.differenceCount))))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.secondaryText)
+                    .monospacedDigit()
+                Button { model.goToFullDifference(forward: false) } label: { Image(systemName: "chevron.up") }
+                    .buttonStyle(.hoverIcon)
+                    .tip(.previousChange)
+                    .disabled(s.differenceCount == 0)
+                Button { model.goToFullDifference(forward: true) } label: { Image(systemName: "chevron.down") }
+                    .buttonStyle(.hoverIcon)
+                    .tip(.nextChange)
+                    .disabled(s.differenceCount == 0)
+                Divider().frame(height: 14).padding(.horizontal, 4)
+                editorControls
+            } else if model.editing != nil {
                 editorControls
             } else if let t = model.textComparison {
+                // From one note to the next, only when there are notes (Naviga-01).
+                if !model.notes.isEmpty {
+                    let order = model.notesInOrder
+                    Text(model.currentNoteID.flatMap { order.firstIndex(of: $0) }.map { LF("Note %d of %d", $0 + 1, order.count) }
+                         ?? (order.count == 1 ? L("1 note") : LF("%d notes", order.count)))
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.secondaryText)
+                        .monospacedDigit()
+                    Button { model.goToNote(forward: false) } label: { Image(systemName: "chevron.up") }
+                        .buttonStyle(.hoverIcon)
+                        .tip(.previousNote)
+                    Button { model.goToNote(forward: true) } label: { Image(systemName: "chevron.down") }
+                        .buttonStyle(.hoverIcon)
+                        .tip(.nextNote)
+                    Divider().frame(height: 14).padding(.horizontal, 4)
+                }
                 Text(t.changeCount == 0 ? L("No differences") : (model.currentChange.map { LF("Difference %d of %d", $0 + 1, t.changeCount) } ?? (t.changeCount == 1 ? L("1 difference") : LF("%d differences", t.changeCount))))
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.secondaryText)
@@ -573,20 +630,6 @@ struct BottomBarView: View {
             }
             .buttonStyle(ProminentButtonStyle(tint: tint, compact: true))
         }
-    }
-
-    private func chatPlace(_ side: Bool, _ symbol: String, _ title: String) -> some View {
-        let on = model.agentChat.atSide == side
-        return Button { model.agentChat.atSide = side } label: {
-            Image(systemName: symbol)
-                .frame(width: 22, height: 20)
-                .foregroundStyle(on ? Theme.accentText : Theme.secondaryText)
-                .background(RoundedRectangle(cornerRadius: 4).fill(on ? Theme.accent.opacity(0.2) : .clear))
-        }
-        .buttonStyle(.plain)
-        .hoverHighlight()
-        .tip(title)
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func toggle(_ symbol: String, _ command: CommandID, _ binding: Binding<Bool>) -> some View {

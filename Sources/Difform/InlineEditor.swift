@@ -9,7 +9,7 @@ struct InlineEditor: View {
     let lineCount: Int
     let metrics: TextMetrics
     var language: SyntaxLanguage? = nil
-    /// The edited block's own edge color, for the frame and the Apply button.
+    /// The edited block's own edge color, for the frame and the round Apply button.
     var tint: Color = Theme.accent
     /// The caret starts at the beginning instead of the end.
     var caretAtStart = false
@@ -21,12 +21,29 @@ struct InlineEditor: View {
     @State private var text: String = ""
 
     var body: some View {
-        // Cancel and Apply, with the keys that do the same, are in the window's status bar.
+        // Cancel and Apply, with the keys that do the same, are in the window's status bar; Apply
+        // is also the round button in the editor's corner.
         PlainTextEditor(text: $text, font: metrics.font, language: Prefs.shared.syntaxColors ? language : nil,
-                        caretAtEnd: !caretAtStart, onCommit: { commit(text) }, onCancel: cancel)
+                        caretAtEnd: !caretAtStart, arrowCorner: 32, onCommit: { commit(text) }, onCancel: cancel)
             .frame(height: CGFloat(min(max(lineCount + 1, 3), 18)) * metrics.lineHeight + 10)
             .background(RoundedRectangle(cornerRadius: 5).fill(Theme.surface))
             .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(tint, lineWidth: 1.5))
+            // A round Apply in the bottom right corner, there only while the block is edited, so
+            // the edit can be confirmed where the pointer already is (the owner's 1.7.0 screen test).
+            .overlay(alignment: .bottomTrailing) {
+                Button { commit(text) } label: {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(tint)
+                        .frame(width: 20, height: 20)
+                        .background(Circle().fill(tint.opacity(0.16)))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help(L("Apply"))
+                .accessibilityLabel(L("Apply"))
+                .padding(5)
+            }
             .padding(6)
             .onAppear { text = initialText }
             .onChange(of: text) { _, new in onTextChange(new) }
@@ -47,12 +64,168 @@ struct PlainTextEditor: NSViewRepresentable {
     var caretLine: Int? = nil
     /// False shows a file that can only be read (the half of a comparison whose other file is gone).
     var editable = true
+    /// In whole-file editing: every line's kind, for the full-width line colors, and line numbers
+    /// in the margin (the owner's 1.6.2 round, G). Nil for a block's editor.
+    var lineKinds: [ChangeKind]? = nil
+    var numberFont: NSFont? = nil
+    /// Where the other file has lines this one lacks: a thin line above that line (by line,
+    /// 0-based; the line count for the end), as in the comparison.
+    var lineGaps: [Int: ChangeKind] = [:]
+    /// The side of a square in the bottom right corner where the pointer is an arrow, for a button
+    /// drawn over the text (the round Apply); 0 for none.
+    var arrowCorner: CGFloat = 0
+    /// Told the caret's line (0-based) when it moves.
+    var onCaretLine: ((Int) -> Void)? = nil
+    /// Given the text view once it is made (free editing scrolls the two editors together).
+    var onMade: ((KeyTextView) -> Void)? = nil
     let onCommit: () -> Void
     let onCancel: () -> Void
 
     final class KeyTextView: NSTextView {
         var onCommit: (() -> Void)?
         var onCancel: (() -> Void)?
+
+        /// Over a button drawn on the text the pointer is an arrow, not the text cursor, which
+        /// the text view would set over its whole area (the owner's 1.7.0 screen test).
+        var arrowCorner: CGFloat = 0 { didSet { if arrowCorner != oldValue { window?.invalidateCursorRects(for: self) } } }
+        private var cornerRect: NSRect {
+            let v = visibleRect
+            return NSRect(x: v.maxX - arrowCorner, y: isFlipped ? v.maxY - arrowCorner : v.minY, width: arrowCorner, height: arrowCorner)
+        }
+        private func inCorner(_ event: NSEvent) -> Bool {
+            arrowCorner > 0 && cornerRect.contains(convert(event.locationInWindow, from: nil))
+        }
+        override func resetCursorRects() {
+            super.resetCursorRects()
+            if arrowCorner > 0 { addCursorRect(cornerRect, cursor: .arrow) }
+        }
+        override func mouseMoved(with event: NSEvent) {
+            if inCorner(event) { NSCursor.arrow.set() } else { super.mouseMoved(with: event) }
+        }
+        override func cursorUpdate(with event: NSEvent) {
+            if inCorner(event) { NSCursor.arrow.set() } else { super.cursorUpdate(with: event) }
+        }
+
+        /// Each line's kind; a line with no kind is equal. Drawn full width behind the text.
+        var lineKinds: [ChangeKind] = [] { didSet { if lineKinds != oldValue { needsDisplay = true; enclosingScrollView?.verticalRulerView?.needsDisplay = true } } }
+        var lineGaps: [Int: ChangeKind] = [:] { didSet { if lineGaps != oldValue { needsDisplay = true } } }
+
+        /// Where each line starts, in UTF-16 offsets, for finding a character's line.
+        private(set) var lineStarts: [Int] = [0]
+        func measureLines() {
+            defer { updateMargin() }
+            let ns = string as NSString
+            var starts = [0]
+            var i = 0
+            while i < ns.length {
+                let r = ns.range(of: "\n", options: .literal, range: NSRange(location: i, length: ns.length - i))
+                if r.location == NSNotFound { break }
+                starts.append(r.location + 1)
+                i = r.location + 1
+            }
+            lineStarts = starts
+        }
+
+        /// The line (0-based) that holds a character offset.
+        func line(at offset: Int) -> Int {
+            var lo = 0, hi = lineStarts.count - 1
+            while lo < hi {
+                let mid = (lo + hi + 1) / 2
+                if lineStarts[mid] <= offset { lo = mid } else { hi = mid - 1 }
+            }
+            return lo
+        }
+
+        /// Line numbers in a margin of the text view itself, left of the text (whole-file editing).
+        var numberFont: NSFont? { didSet { updateMargin() } }
+        private var marginWidth: CGFloat = 0
+
+        func updateMargin() {
+            guard let numberFont else { return }
+            let digits = max(String(lineStarts.count).count, 2)
+            let width = ceil(CGFloat(digits) * ("0" as NSString).size(withAttributes: [.font: numberFont]).width) + 12
+            if abs(width - marginWidth) > 0.5 {
+                marginWidth = width
+                textContainerInset = NSSize(width: width + 6, height: 4)
+            }
+        }
+
+        override func drawBackground(in rect: NSRect) {
+            super.drawBackground(in: rect)
+            guard !lineKinds.isEmpty || numberFont != nil, let layout = layoutManager, let container = textContainer else { return }
+            let glyphs = layout.glyphRange(forBoundingRect: rect, in: container)
+            let origin = textContainerOrigin
+            let attributes: [NSAttributedString.Key: Any] = numberFont.map { [.font: $0, .foregroundColor: NSColor(Theme.gutterText)] } ?? [:]
+            // A difference's numbers stand out (the owner's 1.7.0 screen test): semibold, in the
+            // difference's color, on the darker tint of the comparison's number column.
+            let strongFont = numberFont.map { font in
+                NSFont(descriptor: font.fontDescriptor.addingAttributes([.traits: [NSFontDescriptor.TraitKey.weight: NSFont.Weight.semibold]]),
+                       size: font.pointSize) ?? font
+            }
+            // The caret's line in the editor with the keyboard (whole-file editing): a light band
+            // over its colors and its number in the text color, so the caret is easy to find (the
+            // owner's 1.7.0 screen test).
+            let caretLine = numberFont != nil && window?.firstResponder === self && selectedRange().length == 0
+                ? line(at: selectedRange().location) : nil
+            var lastLine = -1
+            layout.enumerateLineFragments(forGlyphRange: glyphs) { fragment, used, _, range, _ in
+                let line = self.line(at: layout.characterIndexForGlyph(at: range.location))
+                let y = fragment.minY + origin.y
+                let kind = line < self.lineKinds.count ? self.lineKinds[line] : .equal
+                if kind != .equal {
+                    NSColor(Theme.background(kind, selected: false)).setFill()
+                    NSRect(x: rect.minX, y: y, width: rect.width, height: fragment.height).fill()
+                    if self.numberFont != nil {
+                        NSColor(Theme.gutter(kind)).setFill()
+                        NSRect(x: 0, y: y, width: self.marginWidth + 3, height: fragment.height).fill()
+                    }
+                }
+                if line == caretLine {
+                    NSColor(Theme.text.opacity(0.12)).setFill()
+                    NSRect(x: rect.minX, y: y, width: rect.width, height: fragment.height).fill()
+                }
+                // The number on the line's first fragment, centered on the text's line box.
+                guard self.numberFont != nil, line != lastLine else { return }
+                lastLine = line
+                var attributes = attributes
+                if kind != .equal, let strongFont {
+                    attributes[.font] = strongFont
+                    attributes[.foregroundColor] = NSColor(Theme.accent(kind))
+                }
+                if line == caretLine, let strongFont {
+                    attributes[.font] = strongFont
+                    attributes[.foregroundColor] = Theme.nsText
+                }
+                let label = String(line + 1) as NSString
+                let size = label.size(withAttributes: attributes)
+                label.draw(at: NSPoint(x: self.marginWidth - size.width, y: y + (used.height - size.height) / 2), withAttributes: attributes)
+            }
+            // The extra line after a final line feed has no glyphs, no color and no number.
+            for (line, kind) in lineGaps {
+                let y: CGFloat
+                if line < lineStarts.count, lineStarts[line] < (string as NSString).length {
+                    let glyph = layout.glyphIndexForCharacter(at: lineStarts[line])
+                    y = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY + origin.y
+                } else {
+                    y = layout.usedRect(for: container).maxY + origin.y
+                }
+                guard y >= rect.minY - 2, y <= rect.maxY + 2 else { continue }
+                NSColor(Theme.line(kind)).setFill()
+                NSRect(x: rect.minX, y: max(0, y - 1), width: rect.width, height: 2).fill()
+            }
+        }
+
+        override func becomeFirstResponder() -> Bool {
+            let ok = super.becomeFirstResponder()
+            if ok { (delegate as? Coordinator)?.reportCaret(self); needsDisplay = true }
+            return ok
+        }
+
+        override func resignFirstResponder() -> Bool {
+            let ok = super.resignFirstResponder()
+            if ok, numberFont != nil { needsDisplay = true }
+            return ok
+        }
 
         override func keyDown(with event: NSEvent) {
             let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
@@ -67,7 +240,7 @@ struct PlainTextEditor: NSViewRepresentable {
             if window?.firstResponder === self, event.charactersIgnoringModifiers?.lowercased() == "d", flags == .command {
                 duplicateLines(nil); return true
             }
-            // ⌘↩ applies here, before the menu sees it (the menu's ⌘↩ opens whole files).
+            // ⌘↩ applies here, before the menu sees it (the menu's ⌘↩ edits the selected difference).
             if window?.firstResponder === self, event.keyCode == 36, flags == .command {
                 onCommit?(); return true
             }
@@ -131,6 +304,11 @@ struct PlainTextEditor: NSViewRepresentable {
             return menu
         }
 
+        override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+            super.willOpenMenu(menu, with: event)
+            AutoFillItems.strip(menu)
+        }
+
         /// Colors the code, line by line, with the same rules as the comparison.
         var language: SyntaxLanguage?
         func highlight() {
@@ -167,8 +345,21 @@ struct PlainTextEditor: NSViewRepresentable {
         init(_ parent: PlainTextEditor) { self.parent = parent }
         func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? KeyTextView else { return }
+            view.measureLines()
             parent.text = view.string
             view.highlight()
+        }
+
+        /// Only the editor with the keyboard tells where its caret is: in free editing the other
+        /// one sets its own caret when it appears.
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard let view = notification.object as? KeyTextView, view.window?.firstResponder === view else { return }
+            if view.numberFont != nil { view.needsDisplay = true }
+            reportCaret(view)
+        }
+
+        func reportCaret(_ view: KeyTextView) {
+            parent.onCaretLine?(view.line(at: view.selectedRange().location))
         }
     }
 
@@ -201,9 +392,17 @@ struct PlainTextEditor: NSViewRepresentable {
         view.delegate = context.coordinator
         view.onCommit = onCommit
         view.onCancel = onCancel
+        view.arrowCorner = arrowCorner
         view.language = language
+        view.measureLines()
         view.highlight()
         scroll.documentView = view
+        if let lineKinds, let numberFont {
+            view.lineKinds = lineKinds
+            view.numberFont = numberFont
+        }
+        view.lineGaps = lineGaps
+        onMade?(view)
         let atEnd = caretAtEnd, focus = takesFocus, line = caretLine
         DispatchQueue.main.async {
             if focus { view.window?.makeFirstResponder(view) }
@@ -232,14 +431,25 @@ struct PlainTextEditor: NSViewRepresentable {
         guard let view = scroll.documentView as? KeyTextView else { return }
         view.onCommit = onCommit
         view.onCancel = onCancel
-        if view.string != text { view.string = text; view.highlight() }
+        if view.string != text {
+            // A copy with ⌃⌘← or ⌃⌘→ changes the text from outside: the caret stays where it was.
+            let caret = view.selectedRange()
+            view.string = text
+            view.measureLines()
+            view.highlight()
+            view.setSelectedRange(NSRange(location: min(caret.location, (text as NSString).length), length: 0))
+        }
         if view.font != font { view.font = font }
+        if let lineKinds { view.lineKinds = lineKinds }
+        view.lineGaps = lineGaps
     }
 }
 
 /// The third editing mode: both files whole, side by side, in Difform's editor (syntax colors,
 /// ⌘D duplicates a line, ⌃⌘↩ sorts the selected lines). ⌘↩ applies and goes back to the
-/// comparison; Esc forgets the changes; the status bar has the same two buttons.
+/// comparison; Esc forgets the changes; the status bar has the same two buttons. The two files
+/// scroll together by corresponding lines, with the minimap of the comparison where the person
+/// keeps it (the owner's 1.7.0 screen test).
 struct FullFileEditorView: View {
     @ObservedObject var model: ComparisonModel
     @ObservedObject var prefs = Prefs.shared
@@ -254,13 +464,35 @@ struct FullFileEditorView: View {
 
     var body: some View {
         let metrics = TextMetrics(prefs: prefs, maxLineNumber: max(comparison.left.lines.count, comparison.right.lines.count))
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                editor(.left, metrics: metrics)
-                Divider()
-                editor(.right, metrics: metrics)
+        let scrollable = model.freeScroll.viewport.scrollable
+        HStack(spacing: 0) {
+            if prefs.minimapPosition == .left {
+                OnlyWhenScrolling(scrollable: scrollable) { minimap; Divider() }
+            }
+            editor(.left, metrics: metrics)
+            Divider()
+            editor(.right, metrics: metrics)
+            if prefs.minimapPosition == .right {
+                OnlyWhenScrolling(scrollable: scrollable) { Divider(); minimap }
             }
         }
+    }
+
+    private var minimap: some View {
+        FreeMinimapView(snapshot: model.fullSnapshot, current: model.fullCurrent, viewport: model.freeScroll.viewport) { point in
+            model.freeScroll.scroll(toScale: Double(point))
+        }
+        .frame(width: 64)
+    }
+
+    /// The differences with no lines on this side, where the comparison draws a thin line.
+    private func gaps(_ side: Side) -> [Int: ChangeKind] {
+        var out: [Int: ChangeKind] = [:]
+        for d in model.fullSnapshot.differences {
+            let lines = side == .left ? d.left : d.right
+            if lines.isEmpty { out[lines.lowerBound] = d.kind }
+        }
+        return out
     }
 
     private func editor(_ side: Side, metrics: TextMetrics) -> some View {
@@ -268,7 +500,54 @@ struct FullFileEditorView: View {
                         language: prefs.syntaxColors ? SyntaxLanguage.forFile(side == .left ? comparison.left.title : comparison.right.title) : nil,
                         caretAtEnd: false, takesFocus: side == .left,
                         caretLine: side == .left ? model.fullCaretLines.0 : model.fullCaretLines.1,
+                        lineKinds: side == .left ? model.fullSnapshot.kinds.left : model.fullSnapshot.kinds.right,
+                        numberFont: metrics.numberFont,
+                        lineGaps: gaps(side),
+                        onCaretLine: { line in model.fullCaret = (side, line) },
+                        onMade: { view in model.freeScroll.attach(view, side: side) },
                         onCommit: { model.finishFullEditing() }, onCancel: { model.cancelFullEditing() })
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// The minimap of free editing: the differences on the scale the two editors share, the visible
+/// part, and a click or a drag that moves both editors.
+struct FreeMinimapView: View {
+    let snapshot: FreeEditing.Snapshot
+    let current: Int?
+    let viewport: ViewportState
+    let scrollTo: (CGFloat) -> Void
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .topLeading) {
+                MinimapScaledMarkers(viewport: viewport, layout: Self.layout(snapshot), current: current, focus: nil)
+                MinimapViewportView(viewport: viewport)
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let total = max(viewport.content, viewport.visible, 1)
+                        let fraction = min(1, max(0, value.location.y / max(1, geo.size.height)))
+                        let target = fraction * total - viewport.visible / 2
+                        scrollTo(max(0, min(target, viewport.content - viewport.visible)))
+                    }
+            )
+        }
+        .background(Theme.barBackground)
+        .tip(L("Minimap: click or drag to move through the text"))
+    }
+
+    static func layout(_ s: FreeEditing.Snapshot) -> MinimapLayout {
+        var layout = MinimapLayout()
+        let total = max(s.total, 1)
+        layout.total = CGFloat(total)
+        for segment in s.segments {
+            guard let index = segment.difference else { continue }
+            layout.markers.append(MinimapMarker(start: CGFloat(segment.start / total), end: CGFloat((segment.start + segment.length) / total),
+                                                kind: segment.kind, changeIndex: index))
+        }
+        return layout
     }
 }

@@ -8,6 +8,10 @@ struct TextMetrics: Equatable {
     var lineHeight: CGFloat
     var charWidth: CGFloat
     var digitsWidth: CGFloat
+    /// Line numbers: a monospaced face a little smaller than the text, and how far to raise their
+    /// baseline so the digits sit centered on the text's first line (the owner's 1.6.2 round, H).
+    var numberFont: NSFont
+    var numberRaise: CGFloat
     var tabWidth: Int
 
     @MainActor
@@ -18,8 +22,11 @@ struct TextMetrics: Equatable {
         let sample = "the quick brown fox jumps over the lazy dog, THE QUICK BROWN FOX 0123456789"
         charWidth = (sample as NSString).size(withAttributes: [.font: font]).width / CGFloat(sample.count)
         let digits = max(3, String(maxLineNumber).count)
-        let smallFont = NSFont.monospacedDigitSystemFont(ofSize: max(9, font.pointSize - 2), weight: .regular)
-        digitsWidth = (String(repeating: "8", count: digits) as NSString).size(withAttributes: [.font: smallFont]).width + 12
+        numberFont = NSFont.monospacedSystemFont(ofSize: max(8.5, (font.pointSize * 0.8).rounded()), weight: .regular)
+        // The middle of the text's line box, measured from its baseline, minus half the height of
+        // the digits: the number's baseline goes that far above the text's.
+        numberRaise = (font.ascender + font.descender) / 2 - numberFont.capHeight / 2
+        digitsWidth = (String(repeating: "8", count: digits) as NSString).size(withAttributes: [.font: numberFont]).width + 12
         tabWidth = max(1, prefs.tabWidth)
     }
 }
@@ -91,11 +98,11 @@ enum LineRenderer {
 /// something to scroll. Stable: with the minimap gone the text gets wider and, if anything,
 /// shorter, so it doesn't come back by itself.
 struct OnlyWhenScrolling<Content: View>: View {
-    @ObservedObject var viewport: ViewportState
+    @ObservedObject var scrollable: Scrollable
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        if viewport.content > viewport.visible + 1 {
+        if scrollable.scrolls {
             content()
         }
     }
@@ -110,11 +117,11 @@ struct TextDiffView: View {
         let metrics = TextMetrics(prefs: prefs, maxLineNumber: max(comparison.left.lines.count, comparison.right.lines.count))
         HStack(spacing: 0) {
             if prefs.minimapPosition == .left {
-                OnlyWhenScrolling(viewport: model.viewport) { minimap(metrics); Divider() }
+                OnlyWhenScrolling(scrollable: model.viewport.scrollable) { minimap(metrics); Divider() }
             }
             scrollArea(metrics)
             if prefs.minimapPosition == .right {
-                OnlyWhenScrolling(viewport: model.viewport) { Divider(); minimap(metrics) }
+                OnlyWhenScrolling(scrollable: model.viewport.scrollable) { Divider(); minimap(metrics) }
             }
         }
     }
@@ -127,12 +134,13 @@ struct TextDiffView: View {
     }
 
     private func scrollArea(_ metrics: TextMetrics) -> some View {
-        let renderToken = "\(Theme.paletteKey)|\(model.currentChange ?? -1)|\(model.agentFocus ?? -1)|\(model.findCurrent ?? -1)|\(prefs.viewMode)|\(prefs.showLineNumbers)|\(prefs.wrapLines)|\(prefs.showInvisibles)|\(metrics.font.fontName)|\(metrics.font.pointSize)|\(prefs.tabWidth)|\(model.editing.map { "\($0.rowIndex)\($0.side)" } ?? "-")|\(model.editMode.rawValue)|\(prefs.syntaxColors)"
+        let renderToken = "\(Theme.paletteKey)|\(model.currentChange ?? -1)|\(model.agentFocus ?? -1)|\(model.findCurrent ?? -1)|\(prefs.viewMode)|\(prefs.wrapLines)|\(prefs.showInvisibles)|\(metrics.font.fontName)|\(metrics.font.pointSize)|\(prefs.tabWidth)|\(model.editing.map { "\($0.rowIndex)\($0.side)" } ?? "-")|\(model.editMode.rawValue)|\(prefs.syntaxColors)"
         let itemsToken = "\(model.changeTick)|\(model.displayItems.count)|\(model.notes.map { "\($0.id)\($0.text.hashValue)\($0.marks.count)" }.joined())|\(model.editingNoteID ?? "-")|\(prefs.noteName)|\(model.displayItems.first?.id ?? 0)|\(model.displayItems.last?.id ?? 0)|\(prefs.viewMode)"
         return DiffTableView(
             items: model.displayItems,
             renderToken: renderToken,
             itemsToken: itemsToken,
+            contentToken: "\(model.changeTick)|\(prefs.viewMode)",
             viewport: model.viewport,
             estimatedRowHeight: metrics.lineHeight,
             estimate: { [layout = model.minimapLayout(comparison: comparison, metrics: metrics, prefs: prefs)] row in
@@ -147,25 +155,30 @@ struct TextDiffView: View {
                 guard model.fullDraft == nil, row < model.displayItems.count,
                       case .row(let index) = model.displayItems[row].kind else { return false }
                 let r = comparison.rows[index]
-                // A double click on a changed row edits it whatever the mode: read-only switches to
-                // semi-manual editing (with its toast). Unchanged rows keep the double click for
-                // selecting a word. With an editor open on another row, the double click applies
-                // it (the comparison is computed again, so rows move): the next one opens this row.
-                if r.kind == .equal && !model.editingUnlocked { return false }
-                if let open = model.editing {
-                    if open.rowIndex == index { return false }
-                    model.finishEditing(text: model.editingText)
-                    return true
-                }
-                if !model.editingUnlocked { model.setEditMode(.limited) }
-                let side: Side
-                if prefs.viewMode == .blocks {
-                    side = fraction < 0.5 ? .left : .right
-                } else {
-                    side = r.left.isEmpty ? .right : .left
-                }
-                perform(.edit(side), rowIndex: index)
+                let blocks = prefs.viewMode == .blocks
+                let side: Side = blocks ? (fraction < 0.5 ? .left : .right) : (r.left.isEmpty ? .right : .left)
+                // Where across its half the click is: the line numbers come first.
+                let width = model.listWidth
+                let x = blocks && fraction >= 0.5 ? fraction * width - width / 2 : fraction * width
+                let onNumber = x < metrics.digitsWidth * (blocks ? 1 : 2)
+                // A double click edits the line (the owner's 1.6.2 round, I): any line while editing,
+                // a changed line or any line number while read-only. On the text of an unchanged
+                // line, read-only, it still selects a word.
+                if r.kind == .equal && !model.editingUnlocked && !onNumber && model.editing == nil { return false }
+                if let open = model.editing, open.rowIndex == index, open.side == side { return false }
+                model.editLine(rowIndex: index, side: side)
                 return model.editing != nil
+            },
+            onClick: { row, fraction in
+                guard row >= 0, row < model.displayItems.count, case .row(let index) = model.displayItems[row].kind else {
+                    model.clickedOutsideEditor(row: nil)
+                    return
+                }
+                // Side by side, the other half of the edited row is outside the editor too; the
+                // band in the middle holds the copy arrows, which act on their own.
+                let half: Side? = prefs.viewMode != .blocks ? nil : fraction < 0.47 ? .left : fraction > 0.53 ? .right : nil
+                model.clickedOutsideEditor(row: index, side: half)
+                if let ci = comparison.rows[index].changeIndex, model.currentChange != ci { model.select(change: ci, scroll: false) }
             },
             showsScroller: prefs.minimapPosition == .hidden
         )
@@ -193,27 +206,17 @@ struct TextDiffView: View {
         }
         Button(L("Edit A")) { model.beginEditing(side: .left, rowIndex: rowIndex) }
         Button(L("Edit B")) { model.beginEditing(side: .right, rowIndex: rowIndex) }
-        // The words selected in this row: a new note about them, or, when the row already has
-        // one, only more words for that note, its text untouched (the owner's rule, Bivio-05).
-        // Not while a difference is edited semi-manually: the highlights are off (Bivio-22).
+        // A note on this row, on the side under the pointer, or the row's note to edit (the
+        // owner's 1.7.0 screen test). Not while a difference is edited semi-manually (Bivio-22).
         if model.editing == nil && model.fullDraft == nil {
             Divider()
-            if model.noteAbove[rowIndex] != nil {
-                Button(L("Add to note")) { addSelection(rowIndex: rowIndex) }
-            } else {
-                Button(L("Highlight in a new note")) { addSelection(rowIndex: rowIndex) }
+            Button(model.noteMenuTitle(rowIndex: rowIndex)) {
+                model.noteFromMenu(rowIndex: rowIndex, side: SelectionNoteMenu.pointerSide(in: NSApp.keyWindow))
             }
         }
     }
 
     private func menuTitle(_ command: CommandID) -> String { command.tooltip }
-
-    private func addSelection(rowIndex: Int) {
-        guard let words = SelectionReader.selectedText(),
-              model.addSelectionNote(rowIndex: rowIndex, words: words, side: SelectionNoteMenu.pointerSide(in: NSApp.keyWindow)) else {
-            NSSound.beep(); return
-        }
-    }
 
     @ViewBuilder
     private func itemView(_ item: DisplayItem, _ metrics: TextMetrics) -> some View {
@@ -413,7 +416,6 @@ extension BlocksRowView {
 /// object, so SwiftUI redraws them when an option changes.
 struct RowStyle: Equatable {
     var viewMode: ViewMode
-    var showLineNumbers: Bool
     var wrapLines: Bool
     var showInvisibles: Bool
     var syntaxColors: Bool
@@ -423,7 +425,6 @@ struct RowStyle: Equatable {
     @MainActor init(_ prefs: Prefs) {
         paletteKey = "\(prefs.diffPalette)@\(prefs.intensity(for: prefs.diffPalette))"
         viewMode = prefs.viewMode
-        showLineNumbers = prefs.showLineNumbers
         wrapLines = prefs.wrapLines
         showInvisibles = prefs.showInvisibles
         syntaxColors = prefs.syntaxColors
@@ -514,7 +515,7 @@ struct SideBlockView: View {
             // the selected difference.
             if !range.isEmpty && kind != .equal {
                 Rectangle().fill(selected ? Theme.accent(kind) : Theme.gutter(kind))
-                    .frame(width: (prefs.showLineNumbers ? metrics.digitsWidth : 0) + max(14, metrics.charWidth * 1.6))
+                    .frame(width: metrics.digitsWidth + max(14, metrics.charWidth * 1.6))
             }
         }
         .background(range.isEmpty ? Theme.background(kind, selected: selected).opacity(0.45) : Theme.background(kind, selected: selected))
@@ -541,23 +542,24 @@ struct LineView: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
-            if prefs.showLineNumbers {
-                Text(number.map(String.init) ?? "")
-                    .font(.system(size: max(9, metrics.font.pointSize - 2)).monospacedDigit())
-                    .foregroundStyle(selected && kind != .equal ? Color.white : Theme.gutterText)
+            // Line numbers always show (the owner's 1.6.2 round, H).
+            Text(number.map(String.init) ?? "")
+                .font(Font(metrics.numberFont))
+                .foregroundStyle(selected && kind != .equal ? Color.white : Theme.gutterText)
+                .frame(width: metrics.digitsWidth, alignment: .trailing)
+                .alignmentGuide(.firstTextBaseline) { d in d[.firstTextBaseline] + metrics.numberRaise }
+                .contentShape(Rectangle())
+                .contextMenu { if let onAddNote { Button(L("Add a note")) { onAddNote() } } }
+            if secondNumber != nil || markerOverride != nil {
+                Text(secondNumber.map(String.init) ?? "")
+                    .font(Font(metrics.numberFont))
+                    .foregroundStyle(Theme.gutterText)
                     .frame(width: metrics.digitsWidth, alignment: .trailing)
-                    .contentShape(Rectangle())
-                    .contextMenu { if let onAddNote { Button(L("Add a note")) { onAddNote() } } }
-                if secondNumber != nil || markerOverride != nil {
-                    Text(secondNumber.map(String.init) ?? "")
-                        .font(.system(size: max(9, metrics.font.pointSize - 2)).monospacedDigit())
-                        .foregroundStyle(Theme.gutterText)
-                        .frame(width: metrics.digitsWidth, alignment: .trailing)
-                }
+                    .alignmentGuide(.firstTextBaseline) { d in d[.firstTextBaseline] + metrics.numberRaise }
             }
             Text(markerOverride ?? Theme.marker(kind))
                 .font(Font(metrics.font))
-                .tip(Theme.markerMeaning(markerOverride ?? Theme.marker(kind)))
+                .tip(Theme.markerMeaning(kind, sign: markerOverride ?? Theme.marker(kind)))
                 .foregroundStyle(selected && kind != .equal ? Color.white : Theme.accent(kind))
                 .frame(width: max(14, metrics.charWidth * 1.6))
             content

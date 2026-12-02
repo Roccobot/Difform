@@ -27,7 +27,7 @@ struct MinimapLayout: Equatable {
     @MainActor
     static func build(items: [DisplayItem], comparison: TextComparison, notes: [AgentNote], metrics: TextMetrics, width: CGFloat, prefs: Prefs) -> MinimapLayout {
         let unified = prefs.viewMode == .unified
-        let gutter = (prefs.showLineNumbers ? metrics.digitsWidth * (unified ? 2 : 1) : 0) + max(14, metrics.charWidth * 1.6) + 8
+        let gutter = metrics.digitsWidth * (unified ? 2 : 1) + max(14, metrics.charWidth * 1.6) + 8
         let columnWidth = max(40, (unified ? width : (width - CenterGutter.width) / 2) - gutter)
         let charsPerLine = max(1, Int(columnWidth / max(1, metrics.charWidth)))
         let wrap = prefs.wrapLines
@@ -146,7 +146,7 @@ struct MinimapMarkersView: View, Equatable {
             let size = CGSize(width: full.width, height: full.height * scale)
             let inset: CGFloat = 6
             let column = (size.width - inset * 2 - 4) / 2
-            let leftX = inset, rightX = inset + column + 4
+            let leftX = inset, rightX = leftX + column + 4
             // Faint guides for the two sides.
             ctx.fill(Path(CGRect(x: leftX, y: 0, width: column, height: full.height)), with: .color(Theme.divider.opacity(0.6)))
             ctx.fill(Path(CGRect(x: rightX, y: 0, width: column, height: full.height)), with: .color(Theme.divider.opacity(0.6)))
@@ -175,8 +175,11 @@ struct MinimapMarkersView: View, Equatable {
                     ctx.fill(Path(ellipseIn: CGRect(x: size.width - 6, y: y, width: 5, height: 5)), with: .color(Theme.accent))
                 }
             }
+            // Each note is a plain amber dot in the gap between the two columns, over the
+            // difference lines (the owner's mockup in the 1.7.0 screen test).
+            let gap = leftX + column + 2, dot: CGFloat = 10
             for f in layout.noteFractions {
-                ctx.fill(Path(ellipseIn: CGRect(x: 1, y: f * size.height, width: 5, height: 5)), with: .color(Theme.accent))
+                ctx.fill(Path(ellipseIn: CGRect(x: gap - dot / 2, y: f * size.height, width: dot, height: dot)), with: .color(Theme.noteEdge))
             }
         }
     }
