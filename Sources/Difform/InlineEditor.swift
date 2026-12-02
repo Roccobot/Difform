@@ -47,12 +47,85 @@ struct PlainTextEditor: NSViewRepresentable {
     var caretLine: Int? = nil
     /// False shows a file that can only be read (the half of a comparison whose other file is gone).
     var editable = true
+    /// In whole-file editing: every line's kind, for the full-width line colors, and line numbers
+    /// in the margin (the owner's 1.6.2 round, G). Nil for a block's editor.
+    var lineKinds: [ChangeKind]? = nil
+    var numberFont: NSFont? = nil
+    /// Told the caret's line (0-based) when it moves.
+    var onCaretLine: ((Int) -> Void)? = nil
     let onCommit: () -> Void
     let onCancel: () -> Void
 
     final class KeyTextView: NSTextView {
         var onCommit: (() -> Void)?
         var onCancel: (() -> Void)?
+
+        /// Each line's kind; a line with no kind is equal. Drawn full width behind the text.
+        var lineKinds: [ChangeKind] = [] { didSet { if lineKinds != oldValue { needsDisplay = true; enclosingScrollView?.verticalRulerView?.needsDisplay = true } } }
+
+        /// Where each line starts, in UTF-16 offsets, for finding a character's line.
+        private(set) var lineStarts: [Int] = [0]
+        func measureLines() {
+            defer { updateMargin() }
+            let ns = string as NSString
+            var starts = [0]
+            var i = 0
+            while i < ns.length {
+                let r = ns.range(of: "\n", options: .literal, range: NSRange(location: i, length: ns.length - i))
+                if r.location == NSNotFound { break }
+                starts.append(r.location + 1)
+                i = r.location + 1
+            }
+            lineStarts = starts
+        }
+
+        /// The line (0-based) that holds a character offset.
+        func line(at offset: Int) -> Int {
+            var lo = 0, hi = lineStarts.count - 1
+            while lo < hi {
+                let mid = (lo + hi + 1) / 2
+                if lineStarts[mid] <= offset { lo = mid } else { hi = mid - 1 }
+            }
+            return lo
+        }
+
+        /// Line numbers in a margin of the text view itself, left of the text (whole-file editing).
+        var numberFont: NSFont? { didSet { updateMargin() } }
+        private var marginWidth: CGFloat = 0
+
+        func updateMargin() {
+            guard let numberFont else { return }
+            let digits = max(String(lineStarts.count).count, 2)
+            let width = ceil(CGFloat(digits) * ("0" as NSString).size(withAttributes: [.font: numberFont]).width) + 12
+            if abs(width - marginWidth) > 0.5 {
+                marginWidth = width
+                textContainerInset = NSSize(width: width + 6, height: 4)
+            }
+        }
+
+        override func drawBackground(in rect: NSRect) {
+            super.drawBackground(in: rect)
+            guard !lineKinds.isEmpty || numberFont != nil, let layout = layoutManager, let container = textContainer else { return }
+            let glyphs = layout.glyphRange(forBoundingRect: rect, in: container)
+            let origin = textContainerOrigin
+            let attributes: [NSAttributedString.Key: Any] = numberFont.map { [.font: $0, .foregroundColor: NSColor(Theme.gutterText)] } ?? [:]
+            var lastLine = -1
+            layout.enumerateLineFragments(forGlyphRange: glyphs) { fragment, used, _, range, _ in
+                let line = self.line(at: layout.characterIndexForGlyph(at: range.location))
+                let y = fragment.minY + origin.y
+                if line < self.lineKinds.count, self.lineKinds[line] != .equal {
+                    NSColor(Theme.background(self.lineKinds[line], selected: false)).setFill()
+                    NSRect(x: rect.minX, y: y, width: rect.width, height: fragment.height).fill()
+                }
+                // The number on the line's first fragment, centered on the text's line box.
+                guard self.numberFont != nil, line != lastLine else { return }
+                lastLine = line
+                let label = String(line + 1) as NSString
+                let size = label.size(withAttributes: attributes)
+                label.draw(at: NSPoint(x: self.marginWidth - size.width, y: y + (used.height - size.height) / 2), withAttributes: attributes)
+            }
+            // The extra line after a final line feed has no glyphs, no color and no number.
+        }
 
         override func keyDown(with event: NSEvent) {
             let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
@@ -167,8 +240,14 @@ struct PlainTextEditor: NSViewRepresentable {
         init(_ parent: PlainTextEditor) { self.parent = parent }
         func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? KeyTextView else { return }
+            view.measureLines()
             parent.text = view.string
             view.highlight()
+        }
+
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard let view = notification.object as? KeyTextView, let report = parent.onCaretLine else { return }
+            report(view.line(at: view.selectedRange().location))
         }
     }
 
@@ -202,8 +281,13 @@ struct PlainTextEditor: NSViewRepresentable {
         view.onCommit = onCommit
         view.onCancel = onCancel
         view.language = language
+        view.measureLines()
         view.highlight()
         scroll.documentView = view
+        if let lineKinds, let numberFont {
+            view.lineKinds = lineKinds
+            view.numberFont = numberFont
+        }
         let atEnd = caretAtEnd, focus = takesFocus, line = caretLine
         DispatchQueue.main.async {
             if focus { view.window?.makeFirstResponder(view) }
@@ -232,8 +316,16 @@ struct PlainTextEditor: NSViewRepresentable {
         guard let view = scroll.documentView as? KeyTextView else { return }
         view.onCommit = onCommit
         view.onCancel = onCancel
-        if view.string != text { view.string = text; view.highlight() }
+        if view.string != text {
+            // A copy with ⌃← or ⌃→ changes the text from outside: the caret stays where it was.
+            let caret = view.selectedRange()
+            view.string = text
+            view.measureLines()
+            view.highlight()
+            view.setSelectedRange(NSRange(location: min(caret.location, (text as NSString).length), length: 0))
+        }
         if view.font != font { view.font = font }
+        if let lineKinds { view.lineKinds = lineKinds }
     }
 }
 
@@ -254,6 +346,7 @@ struct FullFileEditorView: View {
 
     var body: some View {
         let metrics = TextMetrics(prefs: prefs, maxLineNumber: max(comparison.left.lines.count, comparison.right.lines.count))
+        // Not observed through the model's draft alone: the kinds arrive a moment after typing.
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 editor(.left, metrics: metrics)
@@ -268,6 +361,9 @@ struct FullFileEditorView: View {
                         language: prefs.syntaxColors ? SyntaxLanguage.forFile(side == .left ? comparison.left.title : comparison.right.title) : nil,
                         caretAtEnd: false, takesFocus: side == .left,
                         caretLine: side == .left ? model.fullCaretLines.0 : model.fullCaretLines.1,
+                        lineKinds: side == .left ? model.fullKinds.left : model.fullKinds.right,
+                        numberFont: metrics.numberFont,
+                        onCaretLine: { line in model.fullCaret = (side, line) },
                         onCommit: { model.finishFullEditing() }, onCancel: { model.cancelFullEditing() })
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

@@ -62,6 +62,16 @@ enum KeyRouter {
                 c.model.finishEditing(text: c.model.editingText)
                 return true
             }
+            // In the whole-file editors the copy shortcuts with ⌃ copy the difference under the
+            // caret (G); with ⌘ the arrows keep moving the caret.
+            if c.model.fullDraft != nil, responder is PlainTextEditor.KeyTextView, mods.contains(.control) {
+                for (command, toLeft) in [(CommandID.copyToLeft, true), (.copyToRight, false)] {
+                    for slot in 0...1 where store.shortcut(for: command, slot: slot)?.matches(event) == true {
+                        c.model.copyInFullDraft(toLeft: toLeft)
+                        return true
+                    }
+                }
+            }
         }
         // ↑ and ↓ alone move between differences, like ⌘↑ and ⌘↓, while no text has the keyboard.
         if !editingText, event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,

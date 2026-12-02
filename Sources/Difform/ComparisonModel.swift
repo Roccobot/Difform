@@ -213,7 +213,12 @@ final class ComparisonModel: ObservableObject, Identifiable {
     /// The block editor's text as typed, written by Apply in the status bar.
     var editingText = ""
     /// The two whole texts while they are edited in full (the third editing mode).
-    @Published var fullDraft: FullDraft?
+    @Published var fullDraft: FullDraft? { didSet { if fullDraft != oldValue { refreshFullKinds() } } }
+    /// Each line's kind in the whole-file editors, a moment after the typing stops (G).
+    @Published var fullKinds = FreeEditing.Kinds()
+    /// The side and line (0-based) of the caret in the whole-file editors, for ⌃← and ⌃→.
+    var fullCaret: (side: Side, line: Int)?
+    var fullKindsTask: Task<Void, Never>?
     var editingUnlocked: Bool { editMode != .locked }
     /// Width of the scrolling list; changes only on resize, so the minimap can depend on it.
     @Published var listWidth: CGFloat = 800

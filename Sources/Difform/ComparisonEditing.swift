@@ -111,11 +111,39 @@ extension ComparisonModel {
         editing = nil
         if mode == .free, let t = textComparison {
             fullDraft = FullDraft(left: t.left.lines.joined(separator: "\n"), right: t.right.lines.joined(separator: "\n"))
+            fullKinds = FreeEditing.kinds(of: t)
             // The editors open with the caret at the start of the selected difference's line.
             let row = currentChange.flatMap { rowIndex(ofChange: $0) }.map { t.rows[$0] }
             fullCaretLines = (row?.left.lowerBound ?? 0, row?.right.lowerBound ?? 0)
         }
         ToastCenter.shared.show(mode.toast, symbol: mode.symbol)
+    }
+
+    /// Recomputes the line kinds of the whole-file editors, a quarter of a second after the last
+    /// key, off the main thread (G).
+    func refreshFullKinds() {
+        fullKindsTask?.cancel()
+        guard let draft = fullDraft else { fullCaret = nil; return }
+        let options = Prefs.shared.diffOptions
+        fullKindsTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            let kinds = await Task.detached(priority: .userInitiated) { FreeEditing.kinds(left: draft.left, right: draft.right, options: options) }.value
+            guard !Task.isCancelled, let self, self.fullDraft == draft else { return }
+            self.fullKinds = kinds
+        }
+    }
+
+    /// ⌃← and ⌃→ in the whole-file editors: the difference under the caret goes to A or to B
+    /// (G). Beeps where the caret's line is in no difference.
+    func copyInFullDraft(toLeft: Bool) {
+        guard let draft = fullDraft, let caret = fullCaret,
+              let out = FreeEditing.copy(left: draft.left, right: draft.right, side: caret.side == .left ? "left" : "right",
+                                         line: caret.line, toLeft: toLeft, options: Prefs.shared.diffOptions) else {
+            NSSound.beep()
+            return
+        }
+        fullDraft = FullDraft(left: out.left, right: out.right)
     }
 
     /// Writes the whole-file editors' texts into the comparison (one undo step) and closes them.
