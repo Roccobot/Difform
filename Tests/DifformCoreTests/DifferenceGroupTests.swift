@@ -43,7 +43,19 @@ struct DifferenceGroupTests {
         #expect(c.onlyInA == 1)
         #expect(c.onlyInB == 2)
         #expect(c.changed == 2)
-        #expect(c.countsDescription == "1 line only in A, 2 lines only in B, 2 changed lines")
+        #expect(c.countsDescription == "1 line only in A, 2 lines only in B, 2 differences")
+    }
+
+    @Test func theThirdCountIsDifferencesOrChangedLines() {
+        // A run of three changed lines is one difference, and three changed lines line by line.
+        let x = TextDocument(title: "x", text: "keep\none\ntwo\nthree\n")
+        let y = TextDocument(title: "y", text: "keep\nOne\nTwo\nThree\n")
+        let grouped = TextComparison(left: x, right: y)
+        #expect(grouped.changedDifferences == 1 && grouped.changed == 3)
+        #expect(grouped.countsDescription == "1 difference")
+        let lines = TextComparison(left: x, right: y, options: DiffOptions(lineByLine: true))
+        #expect(lines.changedDifferences == 3)
+        #expect(lines.countsDescription == "3 changed lines")
     }
 
     @Test func aNoteWithALineFollowsItsLine() {

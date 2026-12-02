@@ -22,7 +22,9 @@ final class AgentChat: ObservableObject {
     var typing = false
     /// The panel is always at the side, opposite the minimap, or on the left when the minimap is
     /// hidden: the minimap's setting decides (the owner's 1.7.0 screen test).
-    static let sideWidth: CGFloat = 300
+    /// Its width is the person's, dragged on its edge, within these limits.
+    static var sideWidth: CGFloat { CGFloat(Prefs.shared.chatWidth) }
+    static let widthRange: ClosedRange<Double> = 240...640
     @Published var agentName = "Agent"
     @Published private(set) var messages: [AgentChatMessage] = []
     /// The agent is working on the last message (shown as a small "thinking" line).
@@ -113,6 +115,7 @@ struct AgentChatHeader: View {
 /// header sits in the path bar above it.
 struct AgentChatPanel: View {
     @ObservedObject var chat: AgentChat
+    @ObservedObject private var prefs = Prefs.shared
     @State private var draft = ""
     @FocusState private var focused: Bool
 
@@ -156,7 +159,7 @@ struct AgentChatPanel: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
         }
-        .frame(width: AgentChat.sideWidth)
+        .frame(width: CGFloat(prefs.chatWidth))
         .frame(maxHeight: .infinity)
         .background(Theme.barBackground)
         .onAppear { focused = true }

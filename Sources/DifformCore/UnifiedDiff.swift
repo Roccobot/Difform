@@ -111,12 +111,12 @@ extension TextComparison {
         }
     }
 
-    /// "2 lines only in A, 1 line only in B, 3 changed lines" style counts, in English (the app
-    /// localizes its own).
+    /// "2 lines only in A, 1 line only in B, 3 differences" style counts (changed lines in the
+    /// line-by-line mode), in English (the app localizes its own).
     public var countsDescription: String {
         if isIdentical { return bytesDiffer ? "No differences (only ignored ones)" : "Identical" }
         func n(_ v: Int, _ one: String, _ many: String) -> String? { v == 0 ? nil : (v == 1 ? one : "\(v) \(many)") }
-        return [n(onlyInA, "1 line only in A", "lines only in A"), n(onlyInB, "1 line only in B", "lines only in B"), n(changed, "1 changed line", "changed lines")]
+        return [n(onlyInA, "1 line only in A", "lines only in A"), n(onlyInB, "1 line only in B", "lines only in B"), countsChangedLines ? n(changed, "1 changed line", "changed lines") : n(changedDifferences, "1 difference", "differences")]
             .compactMap { $0 }.joined(separator: ", ")
     }
 }

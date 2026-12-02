@@ -63,6 +63,12 @@ public struct TextComparison: Sendable {
     /// The first row of each difference.
     public var changeRows: [Int] { differenceRows.map(\.lowerBound) }
     public var changeCount: Int { differenceRows.count }
+    /// The differences of kind change: a block with changed lines, also when it has lines only on
+    /// one side too.
+    public var changedDifferences: Int { differenceRows.indices.filter { kind(ofDifference: $0) == .change }.count }
+    /// What the third count says (the owner's 1.7.0 screen test): differences in the standard mode,
+    /// where a block can hold many lines, changed lines when every line is a difference of its own.
+    public var countsChangedLines: Bool { options.lineByLine }
     public var isIdentical: Bool { changeRows.isEmpty }
     /// The texts differ only in what the options ignore (whitespace, line endings).
     public var bytesDiffer: Bool

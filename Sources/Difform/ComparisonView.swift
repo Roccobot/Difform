@@ -56,14 +56,15 @@ struct ComparisonView: View {
                 }
             }
             }
-            // The side chat's edge: one line from the path bar down to the bottom bar. Through
-            // the title bar too until 1.6.2 (the owner's note on the 1.5.0 test); his 1.7.0 screen
-            // test wants the bar at the top whole.
+            // The side chat's edge: one line from the path bar's top down to the bottom bar.
+            // Through the title bar too until 1.6.2 (the owner's note on the 1.5.0 test); his
+            // 1.7.0 screen test wants the bar at the top whole and the line inside the path bar's
+            // height. Dragging it sets the chat's width.
             .overlay(alignment: chatOnLeft ? .leading : .trailing) {
                 if model.agentChat.isOpen {
-                    Rectangle().fill(Theme.divider).frame(width: 1)
-                        .padding(chatOnLeft ? .leading : .trailing, AgentChat.sideWidth)
-                        .allowsHitTesting(false)
+                    ChatEdge(onLeft: chatOnLeft, maxWidth: contentWidth - 360)
+                        .padding(chatOnLeft ? .leading : .trailing, AgentChat.sideWidth - ChatEdge.grip / 2 + 0.5)
+                        .padding(.top, model.left != nil || model.right != nil ? 8 : 0)
                 }
             }
             Divider()
@@ -214,6 +215,35 @@ func loadURLs(_ providers: [NSItemProvider], completion: @escaping @MainActor ([
     group.notify(queue: .main) {
         let urls = box.value.keys.sorted().compactMap { box.value[$0] }
         MainActor.assumeIsolated { completion(urls) }
+    }
+}
+
+/// The agent chat's edge: a one-point line in a wider grip that resizes the chat when dragged,
+/// with the column-resize pointer (the owner's 1.7.0 screen test).
+struct ChatEdge: View {
+    let onLeft: Bool
+    /// The widest the chat may get, so the text keeps room.
+    let maxWidth: CGFloat
+    static let grip: CGFloat = 9
+    @ObservedObject private var prefs = Prefs.shared
+    @State private var startWidth: Double?
+
+    var body: some View {
+        Rectangle().fill(Theme.divider).frame(width: 1)
+            .frame(width: Self.grip)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .pointerStyle(.columnResize)
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { drag in
+                    let start = startWidth ?? prefs.chatWidth
+                    startWidth = start
+                    let wanted = start + Double(drag.translation.width) * (onLeft ? 1 : -1)
+                    let top = min(AgentChat.widthRange.upperBound, max(AgentChat.widthRange.lowerBound, Double(maxWidth)))
+                    prefs.chatWidth = min(max(wanted, AgentChat.widthRange.lowerBound), top).rounded()
+                }
+                .onEnded { _ in startWidth = nil })
+            .accessibilityLabel(L("Chat width"))
     }
 }
 

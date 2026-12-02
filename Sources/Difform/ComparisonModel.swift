@@ -287,7 +287,8 @@ final class ComparisonModel: ObservableObject, Identifiable {
         case .partial: return ""
         case .text(let t):
             if t.isIdentical { return t.bytesDiffer ? L("No differences, apart from ignored ones") : L("The texts are identical") }
-            return Self.countsText(onlyInA: t.onlyInA, onlyInB: t.onlyInB, changed: t.changed)
+            return Self.countsText(onlyInA: t.onlyInA, onlyInB: t.onlyInB,
+                                   changed: t.countsChangedLines ? t.changed : t.changedDifferences, inLines: t.countsChangedLines)
         case .folder(let f):
             var parts = [LF("%d different", f.summary.different), LF("%d equal", f.summary.equal), LF("%d unmatched", f.summary.unmatched)]
             if f.summary.ignored > 0 { parts.append(LF("%d ignored", f.summary.ignored)) }
@@ -295,12 +296,16 @@ final class ComparisonModel: ObservableObject, Identifiable {
         }
     }
 
-    /// The counts under the title, in lines (Segni-01): only in A, only in B, changed.
-    static func countsText(onlyInA: Int, onlyInB: Int, changed: Int) -> String {
+    /// The counts under the title (Segni-01): lines only in A, lines only in B, and the changed
+    /// differences, or the changed lines in the line-by-line mode (the owner's 1.7.0 screen test).
+    static func countsText(onlyInA: Int, onlyInB: Int, changed: Int, inLines: Bool) -> String {
         var parts: [String] = []
         if onlyInA > 0 { parts.append(onlyInA == 1 ? L("1 line only in A") : LF("%d lines only in A", onlyInA)) }
         if onlyInB > 0 { parts.append(onlyInB == 1 ? L("1 line only in B") : LF("%d lines only in B", onlyInB)) }
-        if changed > 0 { parts.append(changed == 1 ? L("1 changed line") : LF("%d changed lines", changed)) }
+        if changed > 0 {
+            if inLines { parts.append(changed == 1 ? L("1 changed line") : LF("%d changed lines", changed)) }
+            else { parts.append(changed == 1 ? L("1 difference") : LF("%d differences", changed)) }
+        }
         return parts.joined(separator: ", ")
     }
 

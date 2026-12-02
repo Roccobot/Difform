@@ -914,6 +914,7 @@ enum AgentHandler {
             out["lines_only_in_a"] = t.onlyInA
             out["lines_only_in_b"] = t.onlyInB
             out["changed_lines"] = t.changed
+            out["changed_differences"] = t.changedDifferences
             out["current_difference"] = m.currentChange as Any
         case .folder(let f):
             out["kind"] = "folder"
