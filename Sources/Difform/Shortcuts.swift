@@ -249,6 +249,9 @@ enum CommandID: String, CaseIterable, Identifiable {
         case .swapSides: return Shortcut("\t", .control)
         // ⌘T, the new tab of every Mac app: a new panel with the panels on, else a new window.
         case .newComparison: return Shortcut("t", .command)
+        // Save A and save B by their letters too (the owner's 1.7.0 screen test).
+        case .saveLeft: return Shortcut("a", [.command, .option])
+        case .saveRight: return Shortcut("b", [.command, .option])
         // In free editing ⌘, ⌥ and ⇧ with the arrows move the caret and the selection, so ⌃⌘ is
         // the modifier of the free editing commands: copying a difference to A or B, and moving
         // to the previous or next one (the owner's 1.7.0 screen test, Scorciatoie-01). ⌃ alone
