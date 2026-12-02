@@ -162,6 +162,19 @@ struct AgentChatPanel: View {
         .frame(width: CGFloat(prefs.chatWidth))
         .frame(maxHeight: .infinity)
         .background(Theme.barBackground)
+        // With no path bar above it (a window with no files yet) the messages scroll up under the
+        // title bar: there they go behind frosted glass, as clear text under the window's title
+        // was unreadable (the owner's 1.7.0 screen test).
+        .overlay(alignment: .top) {
+            GeometryReader { g in
+                Rectangle()
+                    .fill(.regularMaterial)
+                    .frame(height: g.safeAreaInsets.top)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .ignoresSafeArea(edges: .top)
+            }
+            .allowsHitTesting(false)
+        }
         .onAppear { focused = true }
         .onChange(of: focused) { _, now in chat.typing = now }
         .onDisappear { chat.typing = false }

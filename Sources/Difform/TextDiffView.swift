@@ -140,6 +140,7 @@ struct TextDiffView: View {
             items: model.displayItems,
             renderToken: renderToken,
             itemsToken: itemsToken,
+            contentToken: "\(model.changeTick)|\(prefs.viewMode)",
             viewport: model.viewport,
             estimatedRowHeight: metrics.lineHeight,
             estimate: { [layout = model.minimapLayout(comparison: comparison, metrics: metrics, prefs: prefs)] row in

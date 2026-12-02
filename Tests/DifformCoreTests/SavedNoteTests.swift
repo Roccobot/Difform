@@ -20,6 +20,22 @@ struct SavedNoteTests {
         #expect(n.markList == [NoteMark(side: "right", line: 3, range: 2..<10)])
     }
 
+    @Test func anEditThatMovesTheDifferenceKeepsTheNotesSaved() {
+        let saved = SavedNote(author: "R", person: true, side: "left", line: 16, change: 4, text: "Aò")
+        var moved = saved
+        moved.change = 6
+        #expect(SavedNote.same([saved], [moved]))
+        // A note on a difference alone is placed by that number, so a new one is a change.
+        let onDifference = SavedNote(author: "Agente", person: false, side: nil, line: nil, change: 4, text: "Qui")
+        var other = onDifference
+        other.change = 6
+        #expect(!SavedNote.same([onDifference], [other]))
+        var edited = saved
+        edited.text = "Aò!"
+        #expect(!SavedNote.same([saved], [edited]))
+        #expect(!SavedNote.same([saved], []))
+    }
+
     @Test func aReferenceKeepsItsNotes() throws {
         let dir = folder()
         let a = dir.appendingPathComponent("a.txt"), b = dir.appendingPathComponent("b.txt")

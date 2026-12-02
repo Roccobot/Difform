@@ -121,7 +121,7 @@ final class ComparisonModel: ObservableObject, Identifiable {
     /// The notes as they are in the saved comparison, to tell whether closing would lose any
     /// (Bivio-20, the owner's choice Avviso-01).
     var savedNotes: [SavedNote] = []
-    var notesUnsaved: Bool { notes.map(\.saved) != savedNotes }
+    var notesUnsaved: Bool { !SavedNote.same(notes.map(\.saved), savedNotes) }
     func markNotesSaved() { savedNotes = notes.map(\.saved) }
     /// The note right above each row that has one, by row index: the row is drawn inside its frame.
     @Published private(set) var noteAbove: [Int: AgentNote] = [:]

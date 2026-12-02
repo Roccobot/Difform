@@ -25,12 +25,13 @@ enum EditMode: String, CaseIterable {
         }
     }
 
-    /// The official names, used for the toolbar's tooltips, the menu and the toasts.
+    /// The official names, used for the menu and the toasts. The two toolbar buttons are named
+    /// after the mode they turn on, guided and free editing; with both off the files are in
+    /// read-only mode (the owner's 1.7.0 screen test).
     var title: String {
         switch self {
-        // The lock closed and the lock open are one mode for the person (Lucchetto-01), with one
-        // name (the owner's 1.7.0 screen test).
-        case .locked, .limited: return L("Guided editing")
+        case .locked: return L("Read-only mode")
+        case .limited: return L("Guided editing")
         case .free: return L("Free editing")
         }
     }
@@ -181,10 +182,11 @@ extension ComparisonModel {
         fullDraft = FullDraft(left: out.left, right: out.right)
     }
 
-    /// Writes the whole-file editors' texts into the comparison (one undo step) and closes them.
-    func applyFullDraft() {
+    /// Writes the whole-file editors' texts into the comparison (one undo step) and closes them;
+    /// keepOpen leaves them open, for saving while editing.
+    func applyFullDraft(keepOpen: Bool = false) {
         guard let draft = fullDraft, let t = textComparison else { fullDraft = nil; return }
-        fullDraft = nil
+        if !keepOpen { fullDraft = nil }
         func lines(_ text: String) -> [String] { text.isEmpty ? [] : text.components(separatedBy: "\n") }
         var a = t.left, b = t.right
         let newLeft = lines(draft.left), newRight = lines(draft.right)
@@ -486,16 +488,36 @@ extension ComparisonModel {
     /// Returns false when something could not be written (or the person cancelled).
     @discardableResult
     func save(in window: NSWindow?, only side: Side? = nil) -> Bool {
+        // Free editing saves what is typed and stays open.
+        if fullDraft != nil { applyFullDraft(keepOpen: true) }
         guard let t = textComparison else { return true }
         var ok = true
         let savesLeft = leftDirty && side != .right, savesRight = rightDirty && side != .left
         if savesLeft { ok = write(t.left, source: left, side: .left, window: window) && ok }
         if savesRight { ok = write(t.right, source: right, side: .right, window: window) && ok }
+        // A package keeps its notes with its files, so saving updates them too (the owner's 1.7.0
+        // screen test: the dot after the title stayed after ⌘S).
+        var savesNotes = false
+        if ok, side == nil, let package, notesUnsaved {
+            do {
+                try PackageComparison.writeNotes(notes.map(\.saved), to: package)
+                markNotesSaved()
+                savesNotes = true
+            } catch {
+                ok = false
+                let alert = NSAlert(error: error)
+                if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
+            }
+        }
         if ok { agentActivity = nil }
-        if ok && !isDirty {
-            // Both files ("Saved", plural in Italian) or the one that was written.
-            let text = savesLeft && savesRight ? L("Both saved") : (savesRight ? L("B saved") : L("A saved"))
-            ToastCenter.shared.show(text, symbol: "checkmark")
+        if ok {
+            // Every save says what it did, also when there was nothing to write (the owner's
+            // 1.7.0 screen test: 'updated' fits loose files and packages alike).
+            let wrote = savesLeft || savesRight || savesNotes
+            let text = !wrote ? L("No changes to save")
+                : package != nil ? L("Package updated")
+                : savesLeft && savesRight ? L("Both files updated") : (savesRight ? L("File B updated") : L("File A updated"))
+            ToastCenter.shared.show(text, symbol: wrote ? "checkmark" : "info.circle")
         }
         return ok
     }

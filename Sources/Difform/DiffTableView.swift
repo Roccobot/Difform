@@ -11,6 +11,9 @@ struct DiffTableView: NSViewRepresentable {
     let renderToken: String
     /// Changes when the list itself changes (new comparison, collapse, notes added).
     let itemsToken: String
+    /// Changes when the rows' own content changes (texts, view mode): while it stays the same, a
+    /// new list keeps the heights measured for the rows it shares with the old one.
+    var contentToken = ""
     let viewport: ViewportState
     let estimatedRowHeight: CGFloat
     /// Estimated height of each item before it is measured.
@@ -94,7 +97,14 @@ struct DiffTableView: NSViewRepresentable {
         let anchor = c.topAnchor()
         c.parent = self
         if old?.itemsToken != itemsToken || old?.items.count != items.count {
-            c.measured.removeAll()
+            if let old, old.contentToken == contentToken, !contentToken.isEmpty {
+                // Only notes or collapsed runs changed: the other rows keep their heights. Measured
+                // again, every row was estimated for a moment, long lines as two, and adding or
+                // saving a note made the rows above it jump (the owner's 1.7.0 screen test).
+                c.forgetChanged(old: old.items, new: items)
+            } else {
+                c.measured.removeAll()
+            }
             c.sizers.removeAll()
             c.table?.reloadData()
             // The row at the top stays where it was, and the rows that will show are measured now,
@@ -149,6 +159,22 @@ struct DiffTableView: NSViewRepresentable {
             guard let parent, row < parent.items.count else { return 1 }
             if let h = measured[parent.items[row].id] { return h }
             return max(1, parent.estimate(row))
+        }
+
+        /// Forgets the heights a new list of the same rows may have changed: its notes, its
+        /// collapsed runs, and the row right under a note, which the note's frame encloses.
+        func forgetChanged(old: [DisplayItem], new: [DisplayItem]) {
+            for list in [old, new] {
+                for (i, item) in list.enumerated() {
+                    switch item.kind {
+                    case .row: continue
+                    case .collapsed: measured[item.id] = nil
+                    case .note:
+                        measured[item.id] = nil
+                        if i + 1 < list.count { measured[list[i + 1].id] = nil }
+                    }
+                }
+            }
         }
 
         /// Measures a row at the table's width and keeps its height; true when it differs from

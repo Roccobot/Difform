@@ -361,7 +361,7 @@ enum AgentHandler {
                 || (side != .left && c.model.rightDirty && c.model.right?.url == nil)
             if needsFile { throw AgentError("A side to save is a text with no file: the person has to choose where to save it.") }
             guard c.model.save(in: c.window, only: side) else { throw AgentError("Saving failed.") }
-            activity(c, side == nil ? L("Both saved") : (side == .left ? L("A saved") : L("B saved")))
+            activity(c, side == nil ? L("Both files updated") : (side == .left ? L("File A updated") : L("File B updated")))
             var out = describe(c.model)
             out["unsaved"] = c.model.isDirty
             return out

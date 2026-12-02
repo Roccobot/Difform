@@ -313,7 +313,7 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
              #selector(keepBothBThenA(_:)), #selector(editLeft(_:)), #selector(editRight(_:)):
             return model.textComparison != nil && model.currentChange != nil && model.editing == nil && model.editingUnlocked
         case #selector(toggleEditingLock(_:)):
-            menuItem.title = LF("Editing mode: %@", model.editMode.title)
+            menuItem.title = LF("Change mode (now: %@)", model.editMode.title)
             return model.textComparison != nil
         // While a block editor is open, ⌘↩ belongs to it (it applies the block).
         // Neither while the agent chat's field has the keyboard (the owner's 1.7.0 screen test).
@@ -330,7 +330,10 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
             return model.leftDirty && model.editing == nil
         case #selector(saveRight(_:)):
             return model.rightDirty && model.editing == nil
-        case #selector(saveDocument(_:)), #selector(revertDocumentToSaved(_:)):
+        // Save answers even with nothing to write, and a package saves its notes too.
+        case #selector(saveDocument(_:)):
+            return model.textComparison != nil && model.editing == nil
+        case #selector(revertDocumentToSaved(_:)):
             return model.isDirty && model.editing == nil
         default:
             return true
@@ -408,10 +411,11 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
         guard let group = lockGroup, let model = controller?.model else { return }
         let open = model.editMode == .limited
         let lock = open ? EditMode.limited : .locked
+        // The button is named after the mode it turns on, closed or open.
         if group.subitems.count == 2 {
-            group.subitems[0].image = NSImage(systemSymbolName: lock.symbol, accessibilityDescription: lock.title)
-            group.subitems[0].toolTip = lock.title
-            group.subitems[0].label = lock.title
+            group.subitems[0].image = NSImage(systemSymbolName: lock.symbol, accessibilityDescription: EditMode.limited.title)
+            group.subitems[0].toolTip = EditMode.limited.title
+            group.subitems[0].label = EditMode.limited.title
         }
         group.setSelected(open, at: 0)
         group.setSelected(model.editMode == .free, at: 1)
@@ -510,7 +514,7 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
             item.view = button
             return item
         case Self.lockID:
-            let g = group(id, symbols: [EditMode.locked.symbol, EditMode.free.symbol], titles: [EditMode.locked.title, EditMode.free.title],
+            let g = group(id, symbols: [EditMode.locked.symbol, EditMode.free.symbol], titles: [EditMode.limited.title, EditMode.free.title],
                           action: #selector(editModeChosen(_:)), selection: .selectAny)
             g.label = L("Editing")
             lockGroup = g
