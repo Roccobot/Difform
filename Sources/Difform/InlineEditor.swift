@@ -162,6 +162,11 @@ struct PlainTextEditor: NSViewRepresentable {
                 NSFont(descriptor: font.fontDescriptor.addingAttributes([.traits: [NSFontDescriptor.TraitKey.weight: NSFont.Weight.semibold]]),
                        size: font.pointSize) ?? font
             }
+            // The caret's line in the editor with the keyboard (whole-file editing): a light band
+            // over its colors and its number in the text color, so the caret is easy to find (the
+            // owner's 1.7.0 screen test).
+            let caretLine = numberFont != nil && window?.firstResponder === self && selectedRange().length == 0
+                ? line(at: selectedRange().location) : nil
             var lastLine = -1
             layout.enumerateLineFragments(forGlyphRange: glyphs) { fragment, used, _, range, _ in
                 let line = self.line(at: layout.characterIndexForGlyph(at: range.location))
@@ -175,6 +180,10 @@ struct PlainTextEditor: NSViewRepresentable {
                         NSRect(x: 0, y: y, width: self.marginWidth + 3, height: fragment.height).fill()
                     }
                 }
+                if line == caretLine {
+                    NSColor(Theme.text.opacity(0.12)).setFill()
+                    NSRect(x: rect.minX, y: y, width: rect.width, height: fragment.height).fill()
+                }
                 // The number on the line's first fragment, centered on the text's line box.
                 guard self.numberFont != nil, line != lastLine else { return }
                 lastLine = line
@@ -182,6 +191,10 @@ struct PlainTextEditor: NSViewRepresentable {
                 if kind != .equal, let strongFont {
                     attributes[.font] = strongFont
                     attributes[.foregroundColor] = NSColor(Theme.accent(kind))
+                }
+                if line == caretLine, let strongFont {
+                    attributes[.font] = strongFont
+                    attributes[.foregroundColor] = Theme.nsText
                 }
                 let label = String(line + 1) as NSString
                 let size = label.size(withAttributes: attributes)
@@ -204,7 +217,13 @@ struct PlainTextEditor: NSViewRepresentable {
 
         override func becomeFirstResponder() -> Bool {
             let ok = super.becomeFirstResponder()
-            if ok { (delegate as? Coordinator)?.reportCaret(self) }
+            if ok { (delegate as? Coordinator)?.reportCaret(self); needsDisplay = true }
+            return ok
+        }
+
+        override func resignFirstResponder() -> Bool {
+            let ok = super.resignFirstResponder()
+            if ok, numberFont != nil { needsDisplay = true }
             return ok
         }
 
@@ -335,6 +354,7 @@ struct PlainTextEditor: NSViewRepresentable {
         /// one sets its own caret when it appears.
         func textViewDidChangeSelection(_ notification: Notification) {
             guard let view = notification.object as? KeyTextView, view.window?.firstResponder === view else { return }
+            if view.numberFont != nil { view.needsDisplay = true }
             reportCaret(view)
         }
 
