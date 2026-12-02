@@ -181,6 +181,8 @@ enum MainMenu {
         let m = NSMenu(title: L("Navigate"))
         add(.previousChange, to: m)
         add(.nextChange, to: m)
+        add(.previousNote, to: m)
+        add(.nextNote, to: m)
         add(.wrapAround, to: m)
         m.addItem(.separator())
         add(.jumpToLine, to: m)

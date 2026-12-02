@@ -499,3 +499,9 @@
 "The notes won't be saved. Save the comparison as a package to keep them." = "Le note non saranno salvate. Salva il confronto come pacchetto per mantenerle.";
 "Do you want to save the notes in %@?" = "Vuoi salvare le note in %@?";
 "If you don't save them, the notes added or changed will be lost." = "Se non le salvi, le note aggiunte o modificate andranno perse.";
+
+"Next note" = "Nota successiva";
+"Previous note" = "Nota precedente";
+"Note %d of %d" = "Nota %d di %d";
+"1 note" = "1 nota";
+"%d notes" = "%d note";

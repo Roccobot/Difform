@@ -531,6 +531,22 @@ struct BottomBarView: View {
             if model.editing != nil || model.fullDraft != nil {
                 editorControls
             } else if let t = model.textComparison {
+                // From one note to the next, only when there are notes (Naviga-01).
+                if !model.notes.isEmpty {
+                    let order = model.notesInOrder
+                    Text(model.currentNoteID.flatMap { order.firstIndex(of: $0) }.map { LF("Note %d of %d", $0 + 1, order.count) }
+                         ?? (order.count == 1 ? L("1 note") : LF("%d notes", order.count)))
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.secondaryText)
+                        .monospacedDigit()
+                    Button { model.goToNote(forward: false) } label: { Image(systemName: "chevron.up") }
+                        .buttonStyle(.hoverIcon)
+                        .tip(.previousNote)
+                    Button { model.goToNote(forward: true) } label: { Image(systemName: "chevron.down") }
+                        .buttonStyle(.hoverIcon)
+                        .tip(.nextNote)
+                    Divider().frame(height: 14).padding(.horizontal, 4)
+                }
                 Text(t.changeCount == 0 ? L("No differences") : (model.currentChange.map { LF("Difference %d of %d", $0 + 1, t.changeCount) } ?? (t.changeCount == 1 ? L("1 difference") : LF("%d differences", t.changeCount))))
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.secondaryText)

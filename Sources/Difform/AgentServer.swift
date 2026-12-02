@@ -282,6 +282,10 @@ enum AgentHandler {
                 }
             }
             if let ci = changeIndex, ci < 0 || ci >= c.model.changeCount { throw AgentError("difference_index is out of range.") }
+            // A row has one note at most (the owner's 1.6.2 round, B).
+            if let row = c.model.noteRow(change: changeIndex, side: side, line: line), let existing = c.model.noteAbove[row] {
+                throw AgentError("That line already has a note (note_id \(existing.id)): a line has one note at most. Remove it with remove_note first, or note another line.")
+            }
             let note = AgentNote(id: String(UUID().uuidString.prefix(8)).lowercased(), changeIndex: changeIndex, side: side, line: line, text: text, author: author)
             c.model.addNote(note)
             if let ci = changeIndex { c.model.select(change: ci); c.model.agentFocus = ci }

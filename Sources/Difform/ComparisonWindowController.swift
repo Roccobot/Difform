@@ -179,18 +179,20 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
 
     @objc func nextChange(_ sender: Any?) { model.nextChange() }
     @objc func previousChange(_ sender: Any?) { model.previousChange() }
+    @objc func nextNote(_ sender: Any?) { model.goToNote(forward: true) }
+    @objc func previousNote(_ sender: Any?) { model.goToNote(forward: false) }
     @objc func swapSides(_ sender: Any?) { model.swap() }
 
-    /// ⌘O and ⌘P (Bivio-05, Bivio-12): a note on the selected difference, on A or on B, or on the
-    /// other side when the asked one has no lines there; written at once.
+    /// ⌘O and ⌘P (Bivio-05, Bivio-12): a note on the selected difference, on A or on B, written at
+    /// once; always on the side asked for (Lato-01). A row that has a note already opens it (Note-01).
     @objc func addNoteLeft(_ sender: Any?) { addNote(on: "left") }
     @objc func addNote(_ sender: Any?) { addNote(on: "right") }
 
     private func addNote(on side: String) {
         guard let t = model.textComparison, let ci = model.currentChange,
-              let row = t.rows.first(where: { $0.changeIndex == ci }),
-              let place = NotePlacement.shortcut(asked: side, in: row) else { NSSound.beep(); return }
-        model.addPersonNote(side: place.side == "left" ? .left : .right, line: place.line)
+              let row = t.rows.first(where: { $0.changeIndex == ci }) else { NSSound.beep(); return }
+        let place = NotePlacement.shortcut(asked: side, in: row)
+        model.addPersonNote(side: place.side == "left" ? .left : .right, line: place.line, change: ci)
     }
     @objc func showFind(_ sender: Any?) { model.findVisible = true }
     @objc func findNextMatch(_ sender: Any?) { model.findVisible = true; model.findNext() }
@@ -298,6 +300,8 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
         case #selector(nextChange(_:)), #selector(previousChange(_:)), #selector(jumpToLine(_:)),
              #selector(showFind(_:)), #selector(findNextMatch(_:)), #selector(findPreviousMatch(_:)):
             return model.textComparison != nil
+        case #selector(nextNote(_:)), #selector(previousNote(_:)):
+            return model.textComparison != nil && !model.notes.isEmpty
         case #selector(swapSides(_:)):
             return model.left != nil && model.right != nil
         // While a block is being edited, these keys belong to the editor (⌘← moves the caret).

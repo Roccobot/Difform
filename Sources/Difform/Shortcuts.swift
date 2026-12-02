@@ -93,7 +93,7 @@ struct Shortcut: Codable, Equatable, Hashable {
 
 /// Commands that can get a custom shortcut, with their default shortcuts.
 enum CommandID: String, CaseIterable, Identifiable {
-    case newComparison, openFiles, nextChange, previousChange, swapSides, jumpToLine, addNoteLeft, addNote
+    case newComparison, openFiles, nextChange, previousChange, nextNote, previousNote, swapSides, jumpToLine, addNoteLeft, addNote
     case find, findNext, findPrevious
     case sideBySide, unified, ignoreWhitespace, lineByLine, wrapLines, collapseUnchanged, showInvisibles
     case minimapRight, minimapLeft, minimapHidden, biggerText, smallerText, wrapAround
@@ -108,6 +108,8 @@ enum CommandID: String, CaseIterable, Identifiable {
         case .openFiles: return L("Open…")
         case .nextChange: return L("Next difference")
         case .previousChange: return L("Previous difference")
+        case .nextNote: return L("Next note")
+        case .previousNote: return L("Previous note")
         case .swapSides: return L("Swap A and B")
         case .jumpToLine: return L("Go to line…")
         case .addNoteLeft: return L("Add a note on A")
@@ -156,6 +158,8 @@ enum CommandID: String, CaseIterable, Identifiable {
         case .openFiles: return #selector(AppController.openDocument(_:))
         case .nextChange: return #selector(ComparisonWindowController.nextChange(_:))
         case .previousChange: return #selector(ComparisonWindowController.previousChange(_:))
+        case .nextNote: return #selector(ComparisonWindowController.nextNote(_:))
+        case .previousNote: return #selector(ComparisonWindowController.previousNote(_:))
         case .swapSides: return #selector(ComparisonWindowController.swapSides(_:))
         case .jumpToLine: return #selector(ComparisonWindowController.jumpToLine(_:))
         case .addNoteLeft: return #selector(ComparisonWindowController.addNoteLeft(_:))
@@ -208,6 +212,9 @@ enum CommandID: String, CaseIterable, Identifiable {
         case .openFiles: return Shortcut("o", [.command, .shift])
         case .nextChange: return Shortcut(down, .command)
         case .previousChange: return Shortcut(up, .command)
+        // From one note to the next, like the differences with ⌥ added (Naviga-01).
+        case .nextNote: return Shortcut(down, [.command, .option])
+        case .previousNote: return Shortcut(up, [.command, .option])
         case .swapSides: return Shortcut("\\", .command)
         case .jumpToLine: return Shortcut("l", .command)
         case .addNoteLeft: return Shortcut("o", .command)

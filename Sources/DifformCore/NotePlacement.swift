@@ -14,12 +14,26 @@ public enum NotePlacement {
     }
 
     /// ⌘O and ⌘P (Bivio-12): the side ("left" or "right") and line (1-based) a note on the current
-    /// difference goes to, on the asked side when it has lines in that row, else on the other one
-    /// (a line only added or only removed); nil when neither has.
-    public static func shortcut(asked: String, in row: DiffRow) -> (side: String, line: Int)? {
-        let order = asked == "left" ? [("left", row.left), ("right", row.right)] : [("right", row.right), ("left", row.left)]
-        guard let (side, range) = order.first(where: { !$0.1.isEmpty }) else { return nil }
-        return (side, range.lowerBound + 1)
+    /// difference goes to: always the side asked for (Lato-01, the owner's 1.6.2 round, D; until
+    /// then a side with no lines in the row gave the note to the other one, and ⌘O put it on B).
+    /// Where the side has no lines, the line is the one that follows the place they are missing
+    /// from; the note keeps its difference, which places it.
+    public static func shortcut(asked: String, in row: DiffRow) -> (side: String, line: Int) {
+        let range = asked == "left" ? row.left : row.right
+        return (asked == "left" ? "left" : "right", range.lowerBound + 1)
+    }
+
+    /// One note per row (the owner's 1.6.2 round, B): the notes, by their index in `rows` (each
+    /// note's row, nil when it has none), that share a row with an earlier one, grouped under the
+    /// first. Notes saved by earlier versions can share one, and become one note.
+    public static func sharedRows(_ rows: [Int?]) -> [(keep: Int, merge: [Int])] {
+        var first: [Int: Int] = [:]
+        var merged: [Int: [Int]] = [:]
+        for (i, row) in rows.enumerated() {
+            guard let row else { continue }
+            if let f = first[row] { merged[f, default: []].append(i) } else { first[row] = i }
+        }
+        return merged.keys.sorted().map { ($0, merged[$0]!) }
     }
 
     /// The words selected in a row: the side and line (1-based) that hold them and where they are

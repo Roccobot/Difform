@@ -145,8 +145,11 @@ struct MinimapMarkersView: View, Equatable {
         Canvas { ctx, full in
             let size = CGSize(width: full.width, height: full.height * scale)
             let inset: CGFloat = 6
-            let column = (size.width - inset * 2 - 4) / 2
-            let leftX = inset, rightX = inset + column + 4
+            // Notes get a lane of their own on the left, apart from the difference lines, so a dot
+            // never reads as part of a change next to it (the owner's 1.6.2 round, C).
+            let lane: CGFloat = layout.noteFractions.isEmpty ? 0 : 8
+            let column = (size.width - inset * 2 - lane - 4) / 2
+            let leftX = inset + lane, rightX = leftX + column + 4
             // Faint guides for the two sides.
             ctx.fill(Path(CGRect(x: leftX, y: 0, width: column, height: full.height)), with: .color(Theme.divider.opacity(0.6)))
             ctx.fill(Path(CGRect(x: rightX, y: 0, width: column, height: full.height)), with: .color(Theme.divider.opacity(0.6)))
@@ -176,7 +179,9 @@ struct MinimapMarkersView: View, Equatable {
                 }
             }
             for f in layout.noteFractions {
-                ctx.fill(Path(ellipseIn: CGRect(x: 1, y: f * size.height, width: 5, height: 5)), with: .color(Theme.accent))
+                let dot = CGRect(x: inset - 3, y: f * size.height, width: 6, height: 6)
+                ctx.fill(Path(ellipseIn: dot), with: .color(Theme.noteEdge))
+                ctx.stroke(Path(ellipseIn: dot.insetBy(dx: -1, dy: -1)), with: .color(Theme.text.opacity(0.45)), lineWidth: 1)
             }
         }
     }

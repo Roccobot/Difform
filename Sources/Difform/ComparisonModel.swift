@@ -471,8 +471,29 @@ final class ComparisonModel: ObservableObject, Identifiable {
 
     // MARK: Display list
 
+    /// One note per row (the owner's 1.6.2 round, B): notes that land on the same row (saved by an
+    /// earlier version, or brought together by an edit) become the first one, the texts one after
+    /// the other and the highlighted words of all.
+    private func mergeNotesSharingRows(_ t: TextComparison) {
+        let groups = NotePlacement.sharedRows(notes.map { NotePlacement.row(change: $0.changeIndex, side: $0.side, line: $0.line, in: t.rows) })
+        guard !groups.isEmpty else { return }
+        var merged = notes
+        var gone = Set<Int>()
+        for group in groups {
+            for i in group.merge {
+                let other = merged[i]
+                merged[group.keep].text = [merged[group.keep].text, other.text].filter { !$0.isEmpty }.joined(separator: "\n")
+                for mark in other.marks where !merged[group.keep].marks.contains(mark) { merged[group.keep].marks.append(mark) }
+                if editingNoteID == other.id { editingNoteID = merged[group.keep].id }
+                gone.insert(i)
+            }
+        }
+        notes = merged.enumerated().filter { !gone.contains($0.offset) }.map(\.element)
+    }
+
     func rebuildDisplay() {
         guard let t = textComparison else { displayItems = []; noteAbove = [:]; findMatches = []; return }
+        mergeNotesSharingRows(t)
         var items: [DisplayItem] = []
         items.reserveCapacity(t.rows.count + notes.count)
         let context = max(0, prefs.contextLines)
@@ -585,6 +606,29 @@ final class ComparisonModel: ObservableObject, Identifiable {
             prev = count - 1
         }
         select(change: prev)
+    }
+
+    /// The note last reached with Previous note and Next note (Naviga-01).
+    @Published var currentNoteID: String?
+
+    /// The notes in the order they show, top to bottom.
+    var notesInOrder: [String] {
+        displayItems.compactMap { item in if case .note(let id) = item.kind { return id } else { return nil } }
+    }
+
+    /// Previous note and Next note (the owner's 1.6.2 round, C): like the differences, wrapping
+    /// around when that option is on.
+    func goToNote(forward: Bool) {
+        let order = notesInOrder
+        guard !order.isEmpty else { NSSound.beep(); return }
+        var i: Int
+        if let c = currentNoteID, let k = order.firstIndex(of: c) { i = forward ? k + 1 : k - 1 } else { i = forward ? 0 : order.count - 1 }
+        if i < 0 || i >= order.count {
+            guard prefs.wrapAround else { NSSound.beep(); return }
+            i = (i + order.count) % order.count
+        }
+        currentNoteID = order[i]
+        scrollRequests.send((Self.noteID(order[i]), UnitPoint(x: 0, y: 0.3)))
     }
 
     func swap() {
@@ -708,8 +752,21 @@ final class ComparisonModel: ObservableObject, Identifiable {
         return true
     }
 
-    func addPersonNote(side: Side, line: Int, marks: [NoteMark] = []) {
-        let note = AgentNote(id: String(UUID().uuidString.prefix(8)).lowercased(), changeIndex: nil,
+    /// The row a note sits above, nil when it has none (it goes on top).
+    func noteRow(change: Int?, side: String?, line: Int?) -> Int? {
+        textComparison.flatMap { NotePlacement.row(change: change, side: side, line: line, in: $0.rows) }
+    }
+
+    /// A note of the person; on a row that has a note already, that note opens to be written in
+    /// instead, as a row has one note at most (the owner's 1.6.2 round, B, and his choice Note-01).
+    func addPersonNote(side: Side, line: Int, change: Int? = nil, marks: [NoteMark] = []) {
+        let sideName = side == .right ? "right" : "left"
+        if let row = noteRow(change: change, side: sideName, line: line), let existing = noteAbove[row] {
+            for mark in marks { addMark(mark, toNoteAboveRow: row) }
+            editingNoteID = existing.id
+            return
+        }
+        let note = AgentNote(id: String(UUID().uuidString.prefix(8)).lowercased(), changeIndex: change,
                              side: side == .right ? "right" : "left", line: line, text: "", author: Prefs.shared.userName,
                              person: true, marks: marks)
         notes.append(note)
