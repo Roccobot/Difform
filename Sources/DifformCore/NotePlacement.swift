@@ -63,22 +63,4 @@ public enum NotePlacement {
         }
         return merged.keys.sorted().map { ($0, merged[$0]!) }
     }
-
-    /// The words selected in a row: the side and line (1-based) that hold them and where they are
-    /// in that line. When both sides hold them, the side the selection was made on (`prefer`, read
-    /// from where the pointer is, Bivio-13), else B (the newer version, the owner's 'decidi tu').
-    public static func anchor(selected: String, in row: DiffRow, left: [String], right: [String], prefer: String? = nil) -> (side: String, line: Int, range: Range<Int>)? {
-        let words = selected.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty, !words.contains("\n") else { return nil }
-        let sides = [("right", row.right, right), ("left", row.left, left)]
-        for (side, range, lines) in prefer == "left" ? sides.reversed() : sides {
-            for index in range where index < lines.count {
-                let text = lines[index]
-                guard let found = text.range(of: words) else { continue }
-                let start = text.distance(from: text.startIndex, to: found.lowerBound)
-                return (side, index + 1, start..<(start + words.count))
-            }
-        }
-        return nil
-    }
 }

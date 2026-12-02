@@ -131,6 +131,7 @@ enum MainMenu {
 
     private static func editMenu() -> NSMenu {
         let m = NSMenu(title: L("Edit"))
+        m.delegate = AutoFillItems.shared
         m.addItem(withTitle: L("Undo"), action: Selector(("undo:")), keyEquivalent: "z")
         let redo = m.addItem(withTitle: L("Redo"), action: Selector(("redo:")), keyEquivalent: "z")
         redo.keyEquivalentModifierMask = [.command, .shift]

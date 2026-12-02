@@ -748,20 +748,20 @@ final class ComparisonModel: ObservableObject, Identifiable {
     /// on every move of the pointer and nothing is drawn from it.
     var pointerRow: Int?
 
-    /// The words selected in a row: a new note about them, or more words for the note already
-    /// above the row, its text untouched (Bivio-05). False when the selection isn't in the row.
-    @discardableResult
-    func addSelectionNote(rowIndex: Int, words: String, side: String? = nil) -> Bool {
-        guard let t = textComparison, t.rows.indices.contains(rowIndex),
-              let anchor = NotePlacement.anchor(selected: words, in: t.rows[rowIndex], left: t.left.lines, right: t.right.lines, prefer: side)
-        else { return false }
-        let mark = NoteMark(side: anchor.side, line: anchor.line, range: anchor.range)
-        if noteAbove[rowIndex] != nil {
-            addMark(mark, toNoteAboveRow: rowIndex)
-        } else {
-            addPersonNote(side: anchor.side == "right" ? .right : .left, line: anchor.line, marks: [mark])
-        }
-        return true
+    /// The context menu's note item on a row: a note on the side under the pointer (A when the
+    /// view has no sides), as ⌘O and ⌘P make it; a row that has one opens it. It replaced
+    /// 'Highlight in a new note' and 'Add to note', which took the difference's highlighted
+    /// words more often than the ones selected (the owner's 1.7.0 screen test).
+    func noteFromMenu(rowIndex: Int, side: String?) {
+        guard let t = textComparison, t.rows.indices.contains(rowIndex) else { return }
+        let row = t.rows[rowIndex]
+        let place = NotePlacement.shortcut(asked: side ?? "left", in: row)
+        addPersonNote(side: place.side == "right" ? .right : .left, line: place.line, change: row.changeIndex)
+    }
+
+    /// The title of that item: Add a note, or Edit the note when the row has one.
+    func noteMenuTitle(rowIndex: Int) -> String {
+        noteAbove[rowIndex] != nil ? L("Edit the note") : L("Add a note")
     }
 
     /// The row a note sits above, nil when it has none (it goes on top).
@@ -771,27 +771,19 @@ final class ComparisonModel: ObservableObject, Identifiable {
 
     /// A note of the person; on a row that has a note already, that note opens to be written in
     /// instead, as a row has one note at most (the owner's 1.6.2 round, B, and his choice Note-01).
-    func addPersonNote(side: Side, line: Int, change: Int? = nil, marks: [NoteMark] = []) {
+    func addPersonNote(side: Side, line: Int, change: Int? = nil) {
         let sideName = side == .right ? "right" : "left"
         if let row = noteRow(change: change, side: sideName, line: line), let existing = noteAbove[row] {
-            for mark in marks { addMark(mark, toNoteAboveRow: row) }
             editingNoteID = existing.id
             return
         }
         let note = AgentNote(id: String(UUID().uuidString.prefix(8)).lowercased(), changeIndex: change,
                              side: side == .right ? "right" : "left", line: line, text: "", author: Prefs.shared.userName,
-                             person: true, marks: marks)
+                             person: true)
         notes.append(note)
         editingNoteID = note.id
         rebuildDisplay()
         NotesIntro.noteAdded()
-    }
-
-    /// Add to note: more words the note above this row is about; its text stays as it is.
-    func addMark(_ mark: NoteMark, toNoteAboveRow row: Int) {
-        guard let id = noteAbove[row]?.id, let i = notes.firstIndex(where: { $0.id == id }) else { return }
-        if !notes[i].marks.contains(mark) { notes[i].marks.append(mark) }
-        rebuildDisplay()
     }
 
     func setNoteText(_ id: String, _ text: String) {

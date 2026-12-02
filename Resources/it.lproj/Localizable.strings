@@ -457,8 +457,7 @@
 
 /* Notes for the person (Bivio-05) */
 "Add a note" = "Aggiungi una nota";
-"Add to note" = "Aggiungi alla nota";
-"Highlight in a new note" = "Evidenzia in una nuova nota";
+"Edit the note" = "Modifica la nota";
 "Note" = "Nota";
 "Double-click to write the note" = "Doppio clic per scrivere la nota";
 "Your name" = "Il tuo nome";

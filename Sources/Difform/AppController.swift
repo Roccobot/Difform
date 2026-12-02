@@ -26,6 +26,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         Prefs.shared.applyAppearance()
         MainMenu.install()
         KeyRouter.install()
+        AutoFillItems.install()
         SelectionNoteMenu.shared.install()
         if !screenshotMode && !Edition.isAppStore {
             agentServer = AgentServer()

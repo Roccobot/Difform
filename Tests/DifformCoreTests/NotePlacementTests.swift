@@ -38,19 +38,4 @@ struct NotePlacementTests {
         #expect(groups[1].keep == 3 && groups[1].merge == [7])
         #expect(NotePlacement.sharedRows([1, 2, nil, nil]).isEmpty)
     }
-
-    @Test func selectedWordsFindTheirSideAndLine() {
-        let left = ["uno", "A watched pot", "never boils", "fine"]
-        let right = ["uno", "A waatched pot", "fine"]
-        let a = NotePlacement.anchor(selected: "waatched", in: rows[1], left: left, right: right)
-        #expect(a?.side == "right" && a?.line == 2 && a?.range == 2..<10)
-        let b = NotePlacement.anchor(selected: " boils ", in: rows[1], left: left, right: right)
-        #expect(b?.side == "left" && b?.line == 3 && b?.range == 6..<11)
-        #expect(NotePlacement.anchor(selected: "pot", in: rows[1], left: left, right: right)?.side == "right")
-        // Bivio-13: words on both sides go to the side the selection was made on.
-        #expect(NotePlacement.anchor(selected: "pot", in: rows[1], left: left, right: right, prefer: "left")?.side == "left")
-        #expect(NotePlacement.anchor(selected: "waatched", in: rows[1], left: left, right: right, prefer: "left")?.side == "right")
-        #expect(NotePlacement.anchor(selected: "", in: rows[1], left: left, right: right) == nil)
-        #expect(NotePlacement.anchor(selected: "uno\ndue", in: rows[1], left: left, right: right) == nil)
-    }
 }

@@ -224,8 +224,8 @@ private struct IntroPlacement: ViewModifier {
 
 /// Bivio-13: a right click on selected text opens macOS's own menu for it (Look up, Translate,
 /// Copy...), not the row's. When it opens in a comparison window it keeps only the web search and
-/// Copy, with no separators, and gets the note item at the bottom: 'Highlight in a new note', or 'Add to note' when
-/// the row under the pointer already has a note. The item goes away with the menu.
+/// Copy, with no separators, and gets the note item at the bottom: 'Add a note' on the row under
+/// the pointer, or 'Edit the note' when it has one (the owner's 1.7.0 screen test). The item goes away with the menu.
 @MainActor
 final class SelectionNoteMenu: NSObject {
     static let shared = SelectionNoteMenu()
@@ -248,8 +248,7 @@ final class SelectionNoteMenu: NSObject {
               // about the words would make no sense there (Bivio-22).
               controller.model.editing == nil, controller.model.fullDraft == nil
         else { return }
-        let title = controller.model.noteAbove[row] != nil ? L("Add to note") : L("Highlight in a new note")
-        let item = NSMenuItem(title: title, action: #selector(addNote(_:)), keyEquivalent: "")
+        let item = NSMenuItem(title: controller.model.noteMenuTitle(rowIndex: row), action: #selector(addNote(_:)), keyEquivalent: "")
         item.target = self
         item.representedObject = [row, Self.pointerSide(in: controller.window) == "left" ? 0 : 1]
         menu.addItem(item)
@@ -289,10 +288,9 @@ final class SelectionNoteMenu: NSObject {
 
     @objc private func addNote(_ sender: NSMenuItem) {
         guard let place = sender.representedObject as? [Int], place.count == 2,
-              let controller = NSApp.keyWindow?.windowController as? ComparisonWindowController,
-              let words = SelectionReader.selectedText(),
-              controller.model.addSelectionNote(rowIndex: place[0], words: words, side: place[1] == 0 ? "left" : "right")
+              let controller = NSApp.keyWindow?.windowController as? ComparisonWindowController
         else { NSSound.beep(); return }
+        controller.model.noteFromMenu(rowIndex: place[0], side: place[1] == 0 ? "left" : "right")
     }
 
     /// The half of the window the pointer is on: in the side-by-side view, A on the left and B on
@@ -301,29 +299,5 @@ final class SelectionNoteMenu: NSObject {
         guard let window, let content = window.contentView, Prefs.shared.viewMode == .blocks else { return nil }
         let x = window.convertPoint(fromScreen: NSEvent.mouseLocation).x
         return x < content.bounds.midX ? "left" : "right"
-    }
-}
-
-/// The words selected in the comparison's text, read by asking the selected text to copy itself
-/// and then putting back what the clipboard held: SwiftUI's selectable text doesn't tell its
-/// selection otherwise. Used by 'Highlight in a new note' and 'Add to note'.
-@MainActor
-enum SelectionReader {
-    static func selectedText() -> String? {
-        let board = NSPasteboard.general
-        let saved: [[NSPasteboard.PasteboardType: Data]] = (board.pasteboardItems ?? []).map { item in
-            Dictionary(uniqueKeysWithValues: item.types.compactMap { type in item.data(forType: type).map { (type, $0) } })
-        }
-        let before = board.changeCount
-        NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil)
-        guard board.changeCount != before else { return nil }
-        let text = board.string(forType: .string)
-        board.clearContents()
-        board.writeObjects(saved.map { entries in
-            let item = NSPasteboardItem()
-            for (type, data) in entries { item.setData(data, forType: type) }
-            return item
-        })
-        return text
     }
 }

@@ -245,6 +245,11 @@ struct PlainTextEditor: NSViewRepresentable {
             return menu
         }
 
+        override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+            super.willOpenMenu(menu, with: event)
+            AutoFillItems.strip(menu)
+        }
+
         /// Colors the code, line by line, with the same rules as the comparison.
         var language: SyntaxLanguage?
         func highlight() {

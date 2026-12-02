@@ -202,27 +202,17 @@ struct TextDiffView: View {
         }
         Button(L("Edit A")) { model.beginEditing(side: .left, rowIndex: rowIndex) }
         Button(L("Edit B")) { model.beginEditing(side: .right, rowIndex: rowIndex) }
-        // The words selected in this row: a new note about them, or, when the row already has
-        // one, only more words for that note, its text untouched (the owner's rule, Bivio-05).
-        // Not while a difference is edited semi-manually: the highlights are off (Bivio-22).
+        // A note on this row, on the side under the pointer, or the row's note to edit (the
+        // owner's 1.7.0 screen test). Not while a difference is edited semi-manually (Bivio-22).
         if model.editing == nil && model.fullDraft == nil {
             Divider()
-            if model.noteAbove[rowIndex] != nil {
-                Button(L("Add to note")) { addSelection(rowIndex: rowIndex) }
-            } else {
-                Button(L("Highlight in a new note")) { addSelection(rowIndex: rowIndex) }
+            Button(model.noteMenuTitle(rowIndex: rowIndex)) {
+                model.noteFromMenu(rowIndex: rowIndex, side: SelectionNoteMenu.pointerSide(in: NSApp.keyWindow))
             }
         }
     }
 
     private func menuTitle(_ command: CommandID) -> String { command.tooltip }
-
-    private func addSelection(rowIndex: Int) {
-        guard let words = SelectionReader.selectedText(),
-              model.addSelectionNote(rowIndex: rowIndex, words: words, side: SelectionNoteMenu.pointerSide(in: NSApp.keyWindow)) else {
-            NSSound.beep(); return
-        }
-    }
 
     @ViewBuilder
     private func itemView(_ item: DisplayItem, _ metrics: TextMetrics) -> some View {

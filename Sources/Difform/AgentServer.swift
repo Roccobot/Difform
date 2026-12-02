@@ -807,6 +807,30 @@ enum AgentHandler {
             }
             return ["steps": steps]
 
+        case "debug_scroll" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            // For tests only: scrolls the text by `step` points `count` times, a step per turn of
+            // the run loop as the wheel does, and says how long each step took to draw.
+            let c = try target()
+            guard let window = c.window else { throw AgentError("no window") }
+            func table(in view: NSView) -> NSTableView? {
+                if let t = view as? NSTableView { return t }
+                for sub in view.subviews { if let t = table(in: sub) { return t } }
+                return nil
+            }
+            guard let t = table(in: window.contentView ?? NSView()), let scroll = t.enclosingScrollView else { throw AgentError("no text") }
+            let step = params["step"] as? Double ?? 40
+            var times: [Int] = []
+            for _ in 0..<(params["count"] as? Int ?? 30) {
+                let start = Date()
+                let y = scroll.contentView.bounds.minY + step
+                scroll.contentView.setBoundsOrigin(NSPoint(x: 0, y: max(0, y)))
+                scroll.reflectScrolledClipView(scroll.contentView)
+                window.displayIfNeeded()
+                times.append(Int(Date().timeIntervalSince(start) * 1000))
+                try await Task.sleep(for: .milliseconds(16))
+            }
+            return ["ms": times]
+
         case "debug_scroll_log" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             // For tests only: start (on: true) or stop and read the scroll positions the lists went
             // through, to catch a jump that lasts one frame.
@@ -855,7 +879,11 @@ enum AgentHandler {
             let title = params["menu"] as? String ?? L("File")
             guard let file = NSApp.mainMenu?.items.first(where: { $0.submenu?.title == title })?.submenu else { return ["items": []] }
             file.update()
-            return ["items": file.items.map { $0.isSeparatorItem ? "---" : "\($0.title) [\($0.action.map(NSStringFromSelector) ?? "-")] \($0.keyEquivalentModifierMask.contains(.shift) ? "⇧" : "")\($0.keyEquivalent)" }]
+            var out: [String: Any] = ["items": file.items.map { $0.isSeparatorItem ? "---" : "\($0.title) [\($0.action.map(NSStringFromSelector) ?? "-")] \($0.keyEquivalentModifierMask.contains(.shift) ? "⇧" : "")\($0.keyEquivalent)" }]
+            if params["identifiers"] as? Bool == true {
+                out["ids"] = file.items.map { "\($0.identifier?.rawValue ?? "-") <\($0.submenu?.items.map { $0.action.map(NSStringFromSelector) ?? "-" }.joined(separator: ",") ?? "")>" }
+            }
+            return out
 
         case "debug_close" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             // For tests only: closes as the window's close button does (with its questions).
