@@ -85,30 +85,38 @@ public struct ChangeSummary: Codable, Sendable {
     public var rightCount: Int
     public var leftText: [String]
     public var rightText: [String]
+    /// The lines of the difference only in A, only in B, and changed (Blocchi-01: a difference can
+    /// hold all three).
+    public var onlyInA: Int
+    public var onlyInB: Int
+    public var changed: Int
 }
 
 extension TextComparison {
     public func summaries(maxLinesPerSide: Int = 200) -> [ChangeSummary] {
-        changeRows.enumerated().map { (index, rowIndex) in
-            let row = rows[rowIndex]
+        differenceRows.indices.compactMap { index in
+            guard let span = span(ofDifference: index) else { return nil }
+            let counts = TextComparison.lineCounts(rows[differenceRows[index]])
             return ChangeSummary(
                 index: index,
-                kind: row.kind,
-                leftStart: row.left.lowerBound + 1,
-                leftCount: row.left.count,
-                rightStart: row.right.lowerBound + 1,
-                rightCount: row.right.count,
-                leftText: Array(left.lines[row.left].prefix(maxLinesPerSide)),
-                rightText: Array(right.lines[row.right].prefix(maxLinesPerSide))
+                kind: kind(ofDifference: index),
+                leftStart: span.left.lowerBound + 1,
+                leftCount: span.left.count,
+                rightStart: span.right.lowerBound + 1,
+                rightCount: span.right.count,
+                leftText: Array(left.lines[span.left].prefix(maxLinesPerSide)),
+                rightText: Array(right.lines[span.right].prefix(maxLinesPerSide)),
+                onlyInA: counts.onlyInA, onlyInB: counts.onlyInB, changed: counts.changed
             )
         }
     }
 
-    /// "1 addition, 1 deletion, 3 changes" style counts, in English (the app localizes its own).
+    /// "2 lines only in A, 1 line only in B, 3 changed lines" style counts, in English (the app
+    /// localizes its own).
     public var countsDescription: String {
         if isIdentical { return bytesDiffer ? "No differences (only ignored ones)" : "Identical" }
-        func n(_ v: Int, _ one: String, _ many: String) -> String? { v == 0 ? nil : "\(v) \(v == 1 ? one : many)" }
-        return [n(additions, "addition", "additions"), n(deletions, "deletion", "deletions"), n(changes, "change", "changes")]
+        func n(_ v: Int, _ one: String, _ many: String) -> String? { v == 0 ? nil : (v == 1 ? one : "\(v) \(many)") }
+        return [n(onlyInA, "1 line only in A", "lines only in A"), n(onlyInB, "1 line only in B", "lines only in B"), n(changed, "1 changed line", "changed lines")]
             .compactMap { $0 }.joined(separator: ", ")
     }
 }

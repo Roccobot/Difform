@@ -4,13 +4,41 @@ import Foundation
 /// in the text, on the side and line that hold them.
 /// Author: Rocco Casadei, a.k.a. Roccobot
 public enum NotePlacement {
-    /// The row a note sits above: its difference's first row, else the row that holds its line
-    /// (1-based) on its side; nil when neither is there (the note goes on top of the list).
+    /// The row a note sits above, nil when there is none (the note goes on top of the list).
+    ///
+    /// A note with a line (1-based) stays with that line, whatever the differences are numbered
+    /// (Blocchi-01 groups them since 1.7.0, and the options renumber them): the row that holds the
+    /// line on the note's side; for a note about a difference, where that side has no lines there,
+    /// the different row whose lines are missing just before it (a ⌘O note on lines only in B).
+    /// A note with no line, saved by an earlier version, keeps its difference as those versions
+    /// numbered them: one per different row.
     public static func row(change: Int?, side: String?, line: Int?, in rows: [DiffRow]) -> Int? {
-        if let change, let i = rows.firstIndex(where: { $0.changeIndex == change }) { return i }
-        guard let line, line > 0 else { return nil }
-        let index = line - 1
-        return rows.firstIndex { (side == "right" ? $0.right : $0.left).contains(index) }
+        if let line, line > 0 {
+            let index = line - 1
+            func lines(_ r: DiffRow) -> Range<Int> { side == "right" ? r.right : r.left }
+            let holding = rows.firstIndex { lines($0).contains(index) }
+            if change != nil, holding.map({ rows[$0].kind == .equal }) ?? true,
+               let gap = rows.firstIndex(where: { $0.kind != .equal && lines($0).isEmpty && lines($0).lowerBound == index }) {
+                return gap
+            }
+            if let holding { return holding }
+        }
+        guard let change, change >= 0 else { return nil }
+        var seen = 0
+        for (i, r) in rows.enumerated() where r.kind != .equal {
+            if seen == change { return i }
+            seen += 1
+        }
+        return nil
+    }
+
+    /// Where a note given only a difference goes: the first line of that difference, on A when A
+    /// has lines there, else on B. Placed by its line, it keeps its place when the differences
+    /// are numbered again.
+    public static func line(ofDifference rows: Range<Int>, in all: [DiffRow]) -> (side: String, line: Int)? {
+        guard let first = rows.first else { return nil }
+        let row = all[first]
+        return row.left.isEmpty ? ("right", row.right.lowerBound + 1) : ("left", row.left.lowerBound + 1)
     }
 
     /// ⌘O and ⌘P (Bivio-12): the side ("left" or "right") and line (1-based) a note on the current

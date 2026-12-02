@@ -27,7 +27,7 @@ public enum ToolCatalog {
      "description": "List the comparisons open in Difform with their ids and difference counts. A text comparison with a file that can't be loaded (deleted, moved, unreadable) has kind error and left_error or right_error, and still shows the other file on its half. While a comparison is being computed its kind is loading, even if the window still shows the previous result: the window waits a second before it shows the loading animation.",
      "inputSchema": schema([:])],
     ["name": "get_differences",
-     "description": "Read the differences of a comparison. format 'structured' (default) lists each difference with its index, kind (change, deletion, insertion), line numbers and text of both sides; 'unified' returns a unified diff; 'summary' only the counts. For folders it lists the files that differ.",
+     "description": "Read the differences of a comparison. format 'structured' (default) lists each difference with its index, kind (change, only_in_a, only_in_b), line numbers and text of both sides, and how many of its lines are only in A, only in B and changed: in the standard mode a run of different lines is one difference, line by line each line is one. 'unified' returns a unified diff; 'summary' only the counts, in lines. For folders it lists the files that differ.",
      "inputSchema": schema([
         "comparison_id": idProp,
         "format": ["type": "string", "enum": ["structured", "unified", "summary"]],

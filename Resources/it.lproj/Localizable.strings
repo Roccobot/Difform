@@ -1,7 +1,4 @@
 /* Difform, Italian interface texts */
-"%d additions" = "%d aggiunte";
-"%d changes" = "%d modifiche";
-"%d deletions" = "%d eliminazioni";
 "%d differences" = "%d differenze";
 "%d different" = "%d diversi";
 "%d equal" = "%d uguali";
@@ -11,9 +8,6 @@
 "%d unmatched" = "%d senza corrispondenza";
 "'%@' no longer has a shortcut." = "'%@' non ha più una scorciatoia.";
 "'git difftool' and 'git difftool -d' now open their comparisons in Difform." = "'git difftool' e 'git difftool -d' aprono i confronti in Difform.";
-"1 addition" = "1 aggiunta";
-"1 change" = "1 modifica";
-"1 deletion" = "1 eliminazione";
 "1 difference" = "1 differenza";
 "1 unchanged line" = "1 riga uguale";
 "A folder can only be compared with another folder." = "Una cartella si confronta solo con un'altra cartella.";
@@ -203,22 +197,16 @@
 "Read-only: click to edit" = "Sola lettura: fai clic per modificare";
 "Allow editing" = "Consenti la modifica";
 "~ changed line: the highlighted parts differ between A and B" = "~ riga modificata: le parti evidenziate sono diverse fra A e B";
-"− line only in A (removed in B)" = "− riga solo in A (eliminata in B)";
-"+ line only in B (added)" = "+ riga solo in B (aggiunta)";
 "Colors" = "Colori";
 "Sea" = "Mare";
 "High legibility" = "Alta leggibilità";
 "Classic" = "Classico";
-"Teal for changes, rose for deletions, lime for additions." = "Verde acqua per le modifiche, rosa per le eliminazioni, verde lime per le aggiunte.";
 "Blue, orange and bluish green: told apart by most people with color blindness." = "Blu, arancione e verde bluastro: si distinguono anche con le forme più comuni di daltonismo.";
-"Blue for changes, red for deletions, green for additions." = "Blu per le modifiche, rosso per le eliminazioni, verde per le aggiunte.";
 "Choose the color scheme for Difform's interface and for the highlighted lines. Each scheme has its own intensity slider." = "Scegli la combinazione di colori per l'interfaccia di Difform e per le righe evidenziate. Ogni combinazione ha il proprio selettore di intensità.";
 "Highlight intensity" = "Intensità delle evidenziature";
 "Reset" = "Ripristina";
 "Same line" = "Riga uguale";
 "Changed line" = "Riga modificata";
-"Removed line" = "Riga eliminata";
-"Added line" = "Riga aggiunta";
 "This pair of files or folders is already open" = "Questa coppia di file/cartelle è già aperta";
 "Edit in Difform" = "Modifica in Difform";
 "Edit freely in CotEditor" = "Modifica libera in CotEditor";
@@ -505,3 +493,15 @@
 "Note %d of %d" = "Nota %d di %d";
 "1 note" = "1 nota";
 "%d notes" = "%d note";
+"1 line only in A" = "1 riga solo in A";
+"%d lines only in A" = "%d righe solo in A";
+"1 line only in B" = "1 riga solo in B";
+"%d lines only in B" = "%d righe solo in B";
+"1 changed line" = "1 riga cambiata";
+"%d changed lines" = "%d righe cambiate";
+"%@ line added in A: B doesn't have it" = "%@ riga aggiunta in A: in B non c'è";
+"%@ line added in B: A doesn't have it" = "%@ riga aggiunta in B: in A non c'è";
+"Line added in A" = "Riga aggiunta in A";
+"Line added in B" = "Riga aggiunta in B";
+"Teal for changed lines, rose for lines added in A, lime for lines added in B." = "Verde acqua per le righe cambiate, rosa per quelle aggiunte in A, verde lime per quelle aggiunte in B.";
+"Blue for changed lines, red for lines added in A, green for lines added in B." = "Blu per le righe cambiate, rosso per quelle aggiunte in A, verde per quelle aggiunte in B.";

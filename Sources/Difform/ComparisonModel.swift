@@ -282,7 +282,7 @@ final class ComparisonModel: ObservableObject, Identifiable {
         case .partial: return ""
         case .text(let t):
             if t.isIdentical { return t.bytesDiffer ? L("No differences, apart from ignored ones") : L("The texts are identical") }
-            return Self.countsText(additions: t.additions, deletions: t.deletions, changes: t.changes)
+            return Self.countsText(onlyInA: t.onlyInA, onlyInB: t.onlyInB, changed: t.changed)
         case .folder(let f):
             var parts = [LF("%d different", f.summary.different), LF("%d equal", f.summary.equal), LF("%d unmatched", f.summary.unmatched)]
             if f.summary.ignored > 0 { parts.append(LF("%d ignored", f.summary.ignored)) }
@@ -290,11 +290,12 @@ final class ComparisonModel: ObservableObject, Identifiable {
         }
     }
 
-    static func countsText(additions: Int, deletions: Int, changes: Int) -> String {
+    /// The counts under the title, in lines (Segni-01): only in A, only in B, changed.
+    static func countsText(onlyInA: Int, onlyInB: Int, changed: Int) -> String {
         var parts: [String] = []
-        if additions > 0 { parts.append(additions == 1 ? L("1 addition") : LF("%d additions", additions)) }
-        if deletions > 0 { parts.append(deletions == 1 ? L("1 deletion") : LF("%d deletions", deletions)) }
-        if changes > 0 { parts.append(changes == 1 ? L("1 change") : LF("%d changes", changes)) }
+        if onlyInA > 0 { parts.append(onlyInA == 1 ? L("1 line only in A") : LF("%d lines only in A", onlyInA)) }
+        if onlyInB > 0 { parts.append(onlyInB == 1 ? L("1 line only in B") : LF("%d lines only in B", onlyInB)) }
+        if changed > 0 { parts.append(changed == 1 ? L("1 changed line") : LF("%d changed lines", changed)) }
         return parts.joined(separator: ", ")
     }
 
@@ -391,7 +392,6 @@ final class ComparisonModel: ObservableObject, Identifiable {
             }
             if let t = result.textComparisonValue {
                 if let p = previousChange, p < t.changeCount { self.currentChange = p } else { self.currentChange = nil }
-                self.notes.removeAll { note in note.changeIndex.map { $0 >= t.changeCount } ?? false }
             }
             self.rebuildDisplay()
         }
@@ -499,9 +499,12 @@ final class ComparisonModel: ObservableObject, Identifiable {
         let context = max(0, prefs.contextLines)
         // Each note sits above the row it is about (Bivio-05); one with no row, on top.
         var notesByRow: [Int: [AgentNote]] = [:]
-        for note in notes {
+        for (n, note) in notes.enumerated() {
             if let row = NotePlacement.row(change: note.changeIndex, side: note.side, line: note.line, in: t.rows) {
-                notesByRow[row, default: []].append(note)
+                // The note keeps its line; its difference is the one that holds the line now (the
+                // differences are numbered again when the options or the texts change).
+                if note.line != nil, notes[n].changeIndex != t.rows[row].changeIndex { notes[n].changeIndex = t.rows[row].changeIndex }
+                notesByRow[row, default: []].append(notes[n])
             } else {
                 items.append(DisplayItem(id: Self.noteID(note.id), kind: .note(note.id)))
             }
@@ -671,7 +674,6 @@ final class ComparisonModel: ObservableObject, Identifiable {
             self.state = .text(t)
             self.changeTick += 1
             if let p = previous, t.changeCount > 0 { self.currentChange = min(p, t.changeCount - 1) } else { self.currentChange = nil }
-            self.notes.removeAll { note in note.changeIndex.map { $0 >= t.changeCount } ?? false }
             self.rebuildDisplay()
             if let c = self.currentChange, select != nil { self.select(change: c) }
         }

@@ -237,10 +237,11 @@ enum AgentHandler {
             default:
                 let max = params["max_lines_per_side"] as? Int ?? 200
                 let list = t.summaries(maxLinesPerSide: max).map { s -> [String: Any] in
-                    ["index": s.index, "kind": s.kind.rawValue,
+                    ["index": s.index, "kind": s.kind.agentName,
                      "left_start": s.leftStart, "left_count": s.leftCount,
                      "right_start": s.rightStart, "right_count": s.rightCount,
-                     "left_text": s.leftText, "right_text": s.rightText]
+                     "left_text": s.leftText, "right_text": s.rightText,
+                     "lines_only_in_a": s.onlyInA, "lines_only_in_b": s.onlyInB, "changed_lines": s.changed]
                 }
                 var out = describe(c.model)
                 out["differences"] = list
@@ -272,8 +273,8 @@ enum AgentHandler {
             try await waitForResult(c.model)
             guard let text = params["text"] as? String, !text.isEmpty else { throw AgentError("text is required.") }
             var changeIndex = params["difference_index"] as? Int
-            let side = params["side"] as? String
-            let line = params["line"] as? Int
+            var side = params["side"] as? String
+            var line = params["line"] as? Int
             if changeIndex == nil, let line, let t = c.model.textComparison {
                 // Attach to the difference that holds this line, when there is one.
                 let target = line - 1
@@ -282,6 +283,12 @@ enum AgentHandler {
                 }
             }
             if let ci = changeIndex, ci < 0 || ci >= c.model.changeCount { throw AgentError("difference_index is out of range.") }
+            // A note given only a difference gets its first line, so it keeps its place when the
+            // differences are numbered again.
+            if let ci = changeIndex, line == nil, let t = c.model.textComparison,
+               let anchor = NotePlacement.line(ofDifference: t.differenceRows[ci], in: t.rows) {
+                side = anchor.side; line = anchor.line
+            }
             // A row has one note at most (the owner's 1.6.2 round, B).
             if let row = c.model.noteRow(change: changeIndex, side: side, line: line), let existing = c.model.noteAbove[row] {
                 throw AgentError("That line already has a note (note_id \(existing.id)): a line has one note at most. Remove it with remove_note first, or note another line.")
@@ -904,9 +911,9 @@ enum AgentHandler {
         case .text(let t):
             out["kind"] = "text"
             out["difference_count"] = t.changeCount
-            out["additions"] = t.additions
-            out["deletions"] = t.deletions
-            out["changes"] = t.changes
+            out["lines_only_in_a"] = t.onlyInA
+            out["lines_only_in_b"] = t.onlyInB
+            out["changed_lines"] = t.changed
             out["current_difference"] = m.currentChange as Any
         case .folder(let f):
             out["kind"] = "folder"

@@ -565,7 +565,7 @@ struct LineView: View {
             }
             Text(markerOverride ?? Theme.marker(kind))
                 .font(Font(metrics.font))
-                .tip(Theme.markerMeaning(markerOverride ?? Theme.marker(kind)))
+                .tip(Theme.markerMeaning(kind, sign: markerOverride ?? Theme.marker(kind)))
                 .foregroundStyle(selected && kind != .equal ? Color.white : Theme.accent(kind))
                 .frame(width: max(14, metrics.charWidth * 1.6))
             content

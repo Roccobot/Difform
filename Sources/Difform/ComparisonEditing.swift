@@ -71,24 +71,24 @@ extension ComparisonModel {
     @discardableResult
     func apply(_ action: MergeAction, change index: Int? = nil) -> Bool {
         guard requireUnlocked() else { return false }
-        guard let t = textComparison, let ci = index ?? currentChange, let rowIndex = rowIndex(ofChange: ci) else {
+        // The whole difference, all its rows (Blocchi-01).
+        guard let t = textComparison, let ci = index ?? currentChange, let span = t.span(ofDifference: ci) else {
             NSSound.beep()
             return false
         }
-        let row = t.rows[rowIndex]
         var a = t.left, b = t.right
-        let aLines = Array(a.lines[row.left]), bLines = Array(b.lines[row.right])
+        let aLines = Array(a.lines[span.left]), bLines = Array(b.lines[span.right])
         switch action {
         case .copyToLeft:
-            a.lines.replaceSubrange(row.left, with: bLines)
+            a.lines.replaceSubrange(span.left, with: bLines)
         case .copyToRight:
-            b.lines.replaceSubrange(row.right, with: aLines)
+            b.lines.replaceSubrange(span.right, with: aLines)
         case .keepBothAThenB:
-            a.lines.replaceSubrange(row.left, with: aLines + bLines)
-            b.lines.replaceSubrange(row.right, with: aLines + bLines)
+            a.lines.replaceSubrange(span.left, with: aLines + bLines)
+            b.lines.replaceSubrange(span.right, with: aLines + bLines)
         case .keepBothBThenA:
-            a.lines.replaceSubrange(row.left, with: bLines + aLines)
-            b.lines.replaceSubrange(row.right, with: bLines + aLines)
+            a.lines.replaceSubrange(span.left, with: bLines + aLines)
+            b.lines.replaceSubrange(span.right, with: bLines + aLines)
         }
         let changedLeft = a.lines != t.left.lines, changedRight = b.lines != t.right.lines
         commit(left: a, right: b, leftChanged: changedLeft, rightChanged: changedRight, actionName: action.actionName, select: ci)
