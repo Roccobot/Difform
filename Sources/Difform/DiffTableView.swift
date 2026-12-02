@@ -94,6 +94,7 @@ struct DiffTableView: NSViewRepresentable {
         c.parent = self
         if old?.itemsToken != itemsToken || old?.items.count != items.count {
             c.measured.removeAll()
+            c.sizers.removeAll()
             c.table?.reloadData()
             // The row at the top stays where it was, and the rows that will show are measured now,
             // before they are drawn: measured as they showed, they were drawn once at their
@@ -104,6 +105,8 @@ struct DiffTableView: NSViewRepresentable {
             c.settleVisibleRows()
             c.report()
         } else if old?.renderToken != renderToken {
+            // The kept sizers show the rows as they were.
+            c.sizers.removeAll()
             if old?.renderToken.split(separator: "|").dropFirst(4) != renderToken.split(separator: "|").dropFirst(4) {
                 // A layout option changed (font, wrapping...): every height must be measured again.
                 // Without animation: an animated change moved every row for a moment, and switching
@@ -128,6 +131,10 @@ struct DiffTableView: NSViewRepresentable {
         /// Measured heights by item id, at the current width.
         var measured: [Int: CGFloat] = [:]
         private let sizer = NSHostingController(rootView: AnyView(EmptyView()))
+        /// One sizer per row measured while the width changes, kept with its view built, so a
+        /// new width costs a layout and not a new view (the owner's 1.7.0 screen test: resizing
+        /// was slow). Emptied whenever the rows' content changes.
+        var sizers: [Int: NSHostingController<AnyView>] = [:]
         private var pendingRows = IndexSet()
         /// For tests: rows on screen whose height was corrected after they were drawn.
         static var lateVisibleFixes = 0
@@ -144,7 +151,7 @@ struct DiffTableView: NSViewRepresentable {
         /// Measures a row at the table's width and keeps its height; true when it differs from
         /// the height the table had for it.
         @discardableResult
-        private func measureHeight(row: Int) -> Bool {
+        private func measureHeight(row: Int, keepingView: Bool = false) -> Bool {
             guard let parent, let table, row < parent.items.count else { return false }
             let item = parent.items[row]
             // The visible width, the one frameChanged tracks: the table's own frame follows it
@@ -152,8 +159,16 @@ struct DiffTableView: NSViewRepresentable {
             // two-line height after it had become one line.
             let width = scroll?.contentView.bounds.width ?? table.bounds.width
             guard width > 150 else { return false }
-            sizer.rootView = parent.makeRow(item)
-            let size = sizer.sizeThatFits(in: NSSize(width: width, height: 100_000))
+            let size: CGSize
+            if keepingView {
+                if sizers.count > 400 { sizers.removeAll() }
+                let kept = sizers[item.id] ?? NSHostingController(rootView: parent.makeRow(item))
+                sizers[item.id] = kept
+                size = kept.sizeThatFits(in: NSSize(width: width, height: 100_000))
+            } else {
+                sizer.rootView = parent.makeRow(item)
+                size = sizer.sizeThatFits(in: NSSize(width: width, height: 100_000))
+            }
             let h = max(1, ceil(size.height))
             let old = measured[item.id] ?? parent.estimate(row)
             measured[item.id] = h
@@ -163,7 +178,7 @@ struct DiffTableView: NSViewRepresentable {
         /// Measures the rows that the view shows, with the anchored row at the top, and gives the
         /// table their heights before anything is drawn. A height that changes moves the rows
         /// below it, so the rows shown are looked at again, a few times at most.
-        func settleVisibleRows() {
+        func settleVisibleRows(keepingViews: Bool = false) {
             guard let table, let scroll, let parent, !parent.items.isEmpty else { return }
             applyAnchor()
             for _ in 0..<4 {
@@ -172,7 +187,7 @@ struct DiffTableView: NSViewRepresentable {
                 var changed = IndexSet()
                 for row in shown.location..<min(parent.items.count, shown.location + shown.length)
                 where measured[parent.items[row].id] == nil {
-                    if measureHeight(row: row) { changed.insert(row) }
+                    if measureHeight(row: row, keepingView: keepingViews) { changed.insert(row) }
                 }
                 guard !changed.isEmpty else { break }
                 noteHeights(changed)
@@ -327,8 +342,9 @@ struct DiffTableView: NSViewRepresentable {
                 measured.removeAll()
                 noteHeights(IndexSet(integersIn: 0..<(parent?.items.count ?? 0)))
                 pendingAnchor = anchor
-                settleVisibleRows()
-                reloadVisible()
+                // The cells on screen follow the new width by themselves: building their views
+                // again at every step made resizing slow.
+                settleVisibleRows(keepingViews: true)
             }
             report()
         }

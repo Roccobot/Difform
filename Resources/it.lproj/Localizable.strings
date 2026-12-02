@@ -288,7 +288,7 @@
 "Editing mode: %@" = "Modalità di modifica: %@";
 "Semi-manual editing of the selected difference" = "Modifica semi-manuale della differenza selezionata";
 "Line-by-line comparison" = "Confronto riga per riga";
-"Every changed line is a difference of its own: three changed lines in a row count as three." = "Ogni riga cambiata è una differenza a sé: tre righe cambiate di seguito contano come tre.";
+"Every changed line is a difference of its own: three changed lines in a row count as three." = "Ogni riga diversa è una differenza a sé: tre righe diverse di seguito contano come tre.";
 "Save A" = "Salva A";
 "Save B" = "Salva B";
 "Save only A ('%@')" = "Salva solo A ('%@')";
@@ -498,11 +498,11 @@
 "%d lines only in A" = "%d righe solo in A";
 "1 line only in B" = "1 riga solo in B";
 "%d lines only in B" = "%d righe solo in B";
-"1 changed line" = "1 riga cambiata";
-"%d changed lines" = "%d righe cambiate";
+"1 changed line" = "1 riga diversa";
+"%d changed lines" = "%d righe diverse";
 "%@ line added in A: B doesn't have it" = "%@ riga aggiunta in A: in B non c'è";
 "%@ line added in B: A doesn't have it" = "%@ riga aggiunta in B: in A non c'è";
 "Line added in A" = "Riga aggiunta in A";
 "Line added in B" = "Riga aggiunta in B";
-"Teal for changed lines, rose for lines added in A, lime for lines added in B." = "Verde acqua per le righe cambiate, rosa per quelle aggiunte in A, verde lime per quelle aggiunte in B.";
-"Blue for changed lines, red for lines added in A, green for lines added in B." = "Blu per le righe cambiate, rosso per quelle aggiunte in A, verde per quelle aggiunte in B.";
+"Teal for changed lines, rose for lines added in A, lime for lines added in B." = "Verde acqua per le righe diverse, rosa per quelle aggiunte in A, verde lime per quelle aggiunte in B.";
+"Blue for changed lines, red for lines added in A, green for lines added in B." = "Blu per le righe diverse, rosso per quelle aggiunte in A, verde per quelle aggiunte in B.";
