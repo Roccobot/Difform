@@ -249,10 +249,14 @@ enum CommandID: String, CaseIterable, Identifiable {
         case .swapSides: return Shortcut("\t", .control)
         // ⌘T, the new tab of every Mac app: a new panel with the panels on, else a new window.
         case .newComparison: return Shortcut("t", .command)
-        // In free editing ⌘← and ⌘→ move the caret to the start and end of the line, so copying
-        // a difference to A or B has ⌃← and ⌃→ too (the owner's 1.6.2 round, G).
-        case .copyToLeft: return Shortcut(Shortcut.arrow(NSLeftArrowFunctionKey), .control)
-        case .copyToRight: return Shortcut(Shortcut.arrow(NSRightArrowFunctionKey), .control)
+        // In free editing ⌘, ⌥ and ⇧ with the arrows move the caret and the selection, so ⌃⌘ is
+        // the modifier of the free editing commands: copying a difference to A or B, and moving
+        // to the previous or next one (the owner's 1.7.0 screen test, Scorciatoie-01). ⌃ alone
+        // with the arrows belongs to Mission Control.
+        case .copyToLeft: return Shortcut(Shortcut.arrow(NSLeftArrowFunctionKey), [.control, .command])
+        case .copyToRight: return Shortcut(Shortcut.arrow(NSRightArrowFunctionKey), [.control, .command])
+        case .previousChange: return Shortcut(Shortcut.arrow(NSUpArrowFunctionKey), [.control, .command])
+        case .nextChange: return Shortcut(Shortcut.arrow(NSDownArrowFunctionKey), [.control, .command])
         default: return nil
         }
     }

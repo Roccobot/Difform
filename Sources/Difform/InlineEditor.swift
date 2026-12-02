@@ -68,11 +68,16 @@ struct PlainTextEditor: NSViewRepresentable {
     /// in the margin (the owner's 1.6.2 round, G). Nil for a block's editor.
     var lineKinds: [ChangeKind]? = nil
     var numberFont: NSFont? = nil
+    /// Where the other file has lines this one lacks: a thin line above that line (by line,
+    /// 0-based; the line count for the end), as in the comparison.
+    var lineGaps: [Int: ChangeKind] = [:]
     /// The side of a square in the bottom right corner where the pointer is an arrow, for a button
     /// drawn over the text (the round Apply); 0 for none.
     var arrowCorner: CGFloat = 0
     /// Told the caret's line (0-based) when it moves.
     var onCaretLine: ((Int) -> Void)? = nil
+    /// Given the text view once it is made (free editing scrolls the two editors together).
+    var onMade: ((KeyTextView) -> Void)? = nil
     let onCommit: () -> Void
     let onCancel: () -> Void
 
@@ -103,6 +108,7 @@ struct PlainTextEditor: NSViewRepresentable {
 
         /// Each line's kind; a line with no kind is equal. Drawn full width behind the text.
         var lineKinds: [ChangeKind] = [] { didSet { if lineKinds != oldValue { needsDisplay = true; enclosingScrollView?.verticalRulerView?.needsDisplay = true } } }
+        var lineGaps: [Int: ChangeKind] = [:] { didSet { if lineGaps != oldValue { needsDisplay = true } } }
 
         /// Where each line starts, in UTF-16 offsets, for finding a character's line.
         private(set) var lineStarts: [Int] = [0]
@@ -150,22 +156,56 @@ struct PlainTextEditor: NSViewRepresentable {
             let glyphs = layout.glyphRange(forBoundingRect: rect, in: container)
             let origin = textContainerOrigin
             let attributes: [NSAttributedString.Key: Any] = numberFont.map { [.font: $0, .foregroundColor: NSColor(Theme.gutterText)] } ?? [:]
+            // A difference's numbers stand out (the owner's 1.7.0 screen test): semibold, in the
+            // difference's color, on the darker tint of the comparison's number column.
+            let strongFont = numberFont.map { font in
+                NSFont(descriptor: font.fontDescriptor.addingAttributes([.traits: [NSFontDescriptor.TraitKey.weight: NSFont.Weight.semibold]]),
+                       size: font.pointSize) ?? font
+            }
             var lastLine = -1
             layout.enumerateLineFragments(forGlyphRange: glyphs) { fragment, used, _, range, _ in
                 let line = self.line(at: layout.characterIndexForGlyph(at: range.location))
                 let y = fragment.minY + origin.y
-                if line < self.lineKinds.count, self.lineKinds[line] != .equal {
-                    NSColor(Theme.background(self.lineKinds[line], selected: false)).setFill()
+                let kind = line < self.lineKinds.count ? self.lineKinds[line] : .equal
+                if kind != .equal {
+                    NSColor(Theme.background(kind, selected: false)).setFill()
                     NSRect(x: rect.minX, y: y, width: rect.width, height: fragment.height).fill()
+                    if self.numberFont != nil {
+                        NSColor(Theme.gutter(kind)).setFill()
+                        NSRect(x: 0, y: y, width: self.marginWidth + 3, height: fragment.height).fill()
+                    }
                 }
                 // The number on the line's first fragment, centered on the text's line box.
                 guard self.numberFont != nil, line != lastLine else { return }
                 lastLine = line
+                var attributes = attributes
+                if kind != .equal, let strongFont {
+                    attributes[.font] = strongFont
+                    attributes[.foregroundColor] = NSColor(Theme.accent(kind))
+                }
                 let label = String(line + 1) as NSString
                 let size = label.size(withAttributes: attributes)
                 label.draw(at: NSPoint(x: self.marginWidth - size.width, y: y + (used.height - size.height) / 2), withAttributes: attributes)
             }
             // The extra line after a final line feed has no glyphs, no color and no number.
+            for (line, kind) in lineGaps {
+                let y: CGFloat
+                if line < lineStarts.count, lineStarts[line] < (string as NSString).length {
+                    let glyph = layout.glyphIndexForCharacter(at: lineStarts[line])
+                    y = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY + origin.y
+                } else {
+                    y = layout.usedRect(for: container).maxY + origin.y
+                }
+                guard y >= rect.minY - 2, y <= rect.maxY + 2 else { continue }
+                NSColor(Theme.line(kind)).setFill()
+                NSRect(x: rect.minX, y: max(0, y - 1), width: rect.width, height: 2).fill()
+            }
+        }
+
+        override func becomeFirstResponder() -> Bool {
+            let ok = super.becomeFirstResponder()
+            if ok { (delegate as? Coordinator)?.reportCaret(self) }
+            return ok
         }
 
         override func keyDown(with event: NSEvent) {
@@ -291,9 +331,15 @@ struct PlainTextEditor: NSViewRepresentable {
             view.highlight()
         }
 
+        /// Only the editor with the keyboard tells where its caret is: in free editing the other
+        /// one sets its own caret when it appears.
         func textViewDidChangeSelection(_ notification: Notification) {
-            guard let view = notification.object as? KeyTextView, let report = parent.onCaretLine else { return }
-            report(view.line(at: view.selectedRange().location))
+            guard let view = notification.object as? KeyTextView, view.window?.firstResponder === view else { return }
+            reportCaret(view)
+        }
+
+        func reportCaret(_ view: KeyTextView) {
+            parent.onCaretLine?(view.line(at: view.selectedRange().location))
         }
     }
 
@@ -335,6 +381,8 @@ struct PlainTextEditor: NSViewRepresentable {
             view.lineKinds = lineKinds
             view.numberFont = numberFont
         }
+        view.lineGaps = lineGaps
+        onMade?(view)
         let atEnd = caretAtEnd, focus = takesFocus, line = caretLine
         DispatchQueue.main.async {
             if focus { view.window?.makeFirstResponder(view) }
@@ -364,7 +412,7 @@ struct PlainTextEditor: NSViewRepresentable {
         view.onCommit = onCommit
         view.onCancel = onCancel
         if view.string != text {
-            // A copy with ⌃← or ⌃→ changes the text from outside: the caret stays where it was.
+            // A copy with ⌃⌘← or ⌃⌘→ changes the text from outside: the caret stays where it was.
             let caret = view.selectedRange()
             view.string = text
             view.measureLines()
@@ -373,12 +421,15 @@ struct PlainTextEditor: NSViewRepresentable {
         }
         if view.font != font { view.font = font }
         if let lineKinds { view.lineKinds = lineKinds }
+        view.lineGaps = lineGaps
     }
 }
 
 /// The third editing mode: both files whole, side by side, in Difform's editor (syntax colors,
 /// ⌘D duplicates a line, ⌃⌘↩ sorts the selected lines). ⌘↩ applies and goes back to the
-/// comparison; Esc forgets the changes; the status bar has the same two buttons.
+/// comparison; Esc forgets the changes; the status bar has the same two buttons. The two files
+/// scroll together by corresponding lines, with the minimap of the comparison where the person
+/// keeps it (the owner's 1.7.0 screen test).
 struct FullFileEditorView: View {
     @ObservedObject var model: ComparisonModel
     @ObservedObject var prefs = Prefs.shared
@@ -393,14 +444,35 @@ struct FullFileEditorView: View {
 
     var body: some View {
         let metrics = TextMetrics(prefs: prefs, maxLineNumber: max(comparison.left.lines.count, comparison.right.lines.count))
-        // Not observed through the model's draft alone: the kinds arrive a moment after typing.
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                editor(.left, metrics: metrics)
-                Divider()
-                editor(.right, metrics: metrics)
+        let scrollable = model.freeScroll.viewport.scrollable
+        HStack(spacing: 0) {
+            if prefs.minimapPosition == .left {
+                OnlyWhenScrolling(scrollable: scrollable) { minimap; Divider() }
+            }
+            editor(.left, metrics: metrics)
+            Divider()
+            editor(.right, metrics: metrics)
+            if prefs.minimapPosition == .right {
+                OnlyWhenScrolling(scrollable: scrollable) { Divider(); minimap }
             }
         }
+    }
+
+    private var minimap: some View {
+        FreeMinimapView(snapshot: model.fullSnapshot, current: model.fullCurrent, viewport: model.freeScroll.viewport) { point in
+            model.freeScroll.scroll(toScale: Double(point))
+        }
+        .frame(width: 64)
+    }
+
+    /// The differences with no lines on this side, where the comparison draws a thin line.
+    private func gaps(_ side: Side) -> [Int: ChangeKind] {
+        var out: [Int: ChangeKind] = [:]
+        for d in model.fullSnapshot.differences {
+            let lines = side == .left ? d.left : d.right
+            if lines.isEmpty { out[lines.lowerBound] = d.kind }
+        }
+        return out
     }
 
     private func editor(_ side: Side, metrics: TextMetrics) -> some View {
@@ -408,10 +480,54 @@ struct FullFileEditorView: View {
                         language: prefs.syntaxColors ? SyntaxLanguage.forFile(side == .left ? comparison.left.title : comparison.right.title) : nil,
                         caretAtEnd: false, takesFocus: side == .left,
                         caretLine: side == .left ? model.fullCaretLines.0 : model.fullCaretLines.1,
-                        lineKinds: side == .left ? model.fullKinds.left : model.fullKinds.right,
+                        lineKinds: side == .left ? model.fullSnapshot.kinds.left : model.fullSnapshot.kinds.right,
                         numberFont: metrics.numberFont,
+                        lineGaps: gaps(side),
                         onCaretLine: { line in model.fullCaret = (side, line) },
+                        onMade: { view in model.freeScroll.attach(view, side: side) },
                         onCommit: { model.finishFullEditing() }, onCancel: { model.cancelFullEditing() })
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// The minimap of free editing: the differences on the scale the two editors share, the visible
+/// part, and a click or a drag that moves both editors.
+struct FreeMinimapView: View {
+    let snapshot: FreeEditing.Snapshot
+    let current: Int?
+    let viewport: ViewportState
+    let scrollTo: (CGFloat) -> Void
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .topLeading) {
+                MinimapScaledMarkers(viewport: viewport, layout: Self.layout(snapshot), current: current, focus: nil)
+                MinimapViewportView(viewport: viewport)
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let total = max(viewport.content, viewport.visible, 1)
+                        let fraction = min(1, max(0, value.location.y / max(1, geo.size.height)))
+                        let target = fraction * total - viewport.visible / 2
+                        scrollTo(max(0, min(target, viewport.content - viewport.visible)))
+                    }
+            )
+        }
+        .background(Theme.barBackground)
+        .tip(L("Minimap: click or drag to move through the text"))
+    }
+
+    static func layout(_ s: FreeEditing.Snapshot) -> MinimapLayout {
+        var layout = MinimapLayout()
+        let total = max(s.total, 1)
+        layout.total = CGFloat(total)
+        for segment in s.segments {
+            guard let index = segment.difference else { continue }
+            layout.markers.append(MinimapMarker(start: CGFloat(segment.start / total), end: CGFloat((segment.start + segment.length) / total),
+                                                kind: segment.kind, changeIndex: index))
+        }
+        return layout
     }
 }

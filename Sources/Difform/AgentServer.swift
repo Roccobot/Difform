@@ -703,7 +703,19 @@ enum AgentHandler {
             // For tests only: what is being edited, a block or a note.
             let c = try target()
             return ["editing": c.model.editing.map { "\($0.side) row \($0.rowIndex)" } ?? "none",
-                    "editing_note": c.model.editingNoteID ?? "none", "unlocked": c.model.editingUnlocked]
+                    "editing_note": c.model.editingNoteID ?? "none", "unlocked": c.model.editingUnlocked,
+                    "free_caret": c.model.fullCaret.map { "\($0.side) \($0.line)" } ?? "none",
+                    "free_current": c.model.fullCurrent ?? -1,
+                    "free_viewport": [c.model.freeScroll.viewport.offset, c.model.freeScroll.viewport.visible, c.model.freeScroll.viewport.content]]
+
+        case "debug_free_scroll" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            // For tests only: a drag in the free editing minimap (point), or one editor scrolled
+            // by the person (side and y, in points).
+            let c = try target()
+            if let point = params["point"] as? Double { c.model.freeScroll.scroll(toScale: point) }
+            if let y = params["y"] as? Double { c.model.freeScroll.debugScroll((params["side"] as? String) == "right" ? .right : .left, y: y) }
+            try await Task.sleep(for: .milliseconds(300))
+            return ["tops": c.model.freeScroll.debugTops(), "viewport": [c.model.freeScroll.viewport.offset, c.model.freeScroll.viewport.visible]]
 
         case "debug_lock" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             let c = try target()

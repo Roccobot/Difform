@@ -96,6 +96,10 @@ final class Scrollable: ObservableObject {
 
     func update(content: CGFloat, visible: CGFloat) {
         let now = content > visible + 1
+        set(now)
+    }
+
+    func set(_ now: Bool) {
         if now != scrolls { scrolls = now }
     }
 }
@@ -226,10 +230,20 @@ final class ComparisonModel: ObservableObject, Identifiable {
     var editingText = ""
     /// The two whole texts while they are edited in full (the third editing mode).
     @Published var fullDraft: FullDraft? { didSet { if fullDraft != oldValue { refreshFullKinds() } } }
-    /// Each line's kind in the whole-file editors, a moment after the typing stops (G).
-    @Published var fullKinds = FreeEditing.Kinds()
-    /// The side and line (0-based) of the caret in the whole-file editors, for ⌃← and ⌃→.
-    var fullCaret: (side: Side, line: Int)?
+    /// The comparison of the whole-file editors, a moment after the typing stops: each line's
+    /// kind (G), the differences, the counts and the scale the two editors share.
+    @Published var fullSnapshot = FreeEditing.Snapshot() { didSet { freeScroll.snapshot = fullSnapshot; updateFullCurrent() } }
+    /// The side and line (0-based) of the caret in the whole-file editors, for ⌃⌘← and ⌃⌘→.
+    var fullCaret: (side: Side, line: Int)? { didSet { updateFullCurrent() } }
+    /// The difference under that caret, for the bottom bar.
+    @Published var fullCurrent: Int?
+    /// The difference the bottom bar's arrows went to last, and where they left the caret.
+    var fullLanded: (index: Int, side: Side, line: Int)?
+    /// The two editors scrolling together, and the minimap's place.
+    let freeScroll = FreeScrollSync()
+    /// Whether the text scrolls, in the comparison or in free editing, for the views that make
+    /// room for the minimap.
+    var activeScrollable: Scrollable { fullDraft != nil ? freeScroll.viewport.scrollable : viewport.scrollable }
     var fullKindsTask: Task<Void, Never>?
     var editingUnlocked: Bool { editMode != .locked }
     /// Width of the scrolling list; changes only on resize, so the minimap can depend on it.
@@ -298,6 +312,12 @@ final class ComparisonModel: ObservableObject, Identifiable {
         // Each half says what happened to its file; the title bar doesn't repeat it.
         case .partial: return ""
         case .text(let t):
+            // In free editing the counts follow the typing (the owner's 1.7.0 screen test).
+            if fullDraft != nil {
+                let s = fullSnapshot
+                if s.isIdentical { return s.bytesDiffer ? L("No differences, apart from ignored ones") : L("The texts are identical") }
+                return Self.countsText(onlyInA: s.onlyInA, onlyInB: s.onlyInB, changed: s.changed, inLines: s.countsChangedLines)
+            }
             if t.isIdentical { return t.bytesDiffer ? L("No differences, apart from ignored ones") : L("The texts are identical") }
             return Self.countsText(onlyInA: t.onlyInA, onlyInB: t.onlyInB,
                                    changed: t.countsChangedLines ? t.changed : t.changedDifferences, inLines: t.countsChangedLines)

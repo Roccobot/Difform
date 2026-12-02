@@ -37,7 +37,10 @@ private struct AppButton: View {
         configuration.label
             .font(.system(size: compact ? 12 : large ? 15 : 13, weight: .medium))
             .foregroundStyle(enabled ? Theme.text : Theme.secondaryText)
-            .frame(minWidth: large ? 200 : nil, maxWidth: wide ? .infinity : nil)
+            // A wide button takes the width it is given, so it has no minimum: two of them side by
+            // side at 200 points each (plus padding) overflowed the sheet that closes with notes
+            // (the owner's 1.7.0 screen test).
+            .frame(minWidth: large && !wide ? 200 : nil, maxWidth: wide ? .infinity : nil)
             .padding(.horizontal, compact ? 10 : large ? 20 : 12)
             .padding(.vertical, compact ? 2 : large ? 9 : 5)
             .background {
@@ -158,7 +161,10 @@ private struct ProminentButton: View {
         configuration.label
             .font(.system(size: compact ? 12 : large ? 15 : 13, weight: .semibold))
             .foregroundStyle(label)
-            .frame(minWidth: large ? 200 : nil, maxWidth: wide ? .infinity : nil)
+            // A wide button takes the width it is given, so it has no minimum: two of them side by
+            // side at 200 points each (plus padding) overflowed the sheet that closes with notes
+            // (the owner's 1.7.0 screen test).
+            .frame(minWidth: large && !wide ? 200 : nil, maxWidth: wide ? .infinity : nil)
             .padding(.horizontal, compact ? 10 : large ? 20 : 12)
             .padding(.vertical, compact ? 2 : large ? 9 : 5)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint))

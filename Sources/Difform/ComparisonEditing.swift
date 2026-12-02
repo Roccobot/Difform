@@ -112,7 +112,7 @@ extension ComparisonModel {
         editing = nil
         if mode == .free, let t = textComparison {
             fullDraft = FullDraft(left: t.left.lines.joined(separator: "\n"), right: t.right.lines.joined(separator: "\n"))
-            fullKinds = FreeEditing.kinds(of: t)
+            fullSnapshot = FreeEditing.snapshot(of: t)
             // The editors open with the caret at the start of the selected difference's line.
             let row = currentChange.flatMap { rowIndex(ofChange: $0) }.map { t.rows[$0] }
             fullCaretLines = (row?.left.lowerBound ?? 0, row?.right.lowerBound ?? 0)
@@ -120,22 +120,56 @@ extension ComparisonModel {
         ToastCenter.shared.show(mode.toast, symbol: mode.symbol)
     }
 
-    /// Recomputes the line kinds of the whole-file editors, a quarter of a second after the last
+    /// Recomputes the comparison of the whole-file editors, a quarter of a second after the last
     /// key, off the main thread (G).
     func refreshFullKinds() {
         fullKindsTask?.cancel()
-        guard let draft = fullDraft else { fullCaret = nil; return }
+        guard let draft = fullDraft else { fullCaret = nil; freeScroll.reset(); return }
         let options = Prefs.shared.diffOptions
         fullKindsTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
-            let kinds = await Task.detached(priority: .userInitiated) { FreeEditing.kinds(left: draft.left, right: draft.right, options: options) }.value
+            let snapshot = await Task.detached(priority: .userInitiated) { FreeEditing.snapshot(left: draft.left, right: draft.right, options: options) }.value
             guard !Task.isCancelled, let self, self.fullDraft == draft else { return }
-            self.fullKinds = kinds
+            if self.fullSnapshot != snapshot { self.fullSnapshot = snapshot }
         }
     }
 
-    /// ⌃← and ⌃→ in the whole-file editors: the difference under the caret goes to A or to B
+    func updateFullCurrent() {
+        var now = fullCaret.flatMap { fullSnapshot.difference(atLine: $0.line, side: $0.side == .left ? "left" : "right") }
+        // A difference with no lines on the caret's side has the caret on the line after it: it
+        // stays the current one until the caret moves.
+        if now == nil, let landed = fullLanded, let caret = fullCaret, landed.side == caret.side, landed.line == caret.line,
+           landed.index < fullSnapshot.differenceCount {
+            now = landed.index
+        }
+        if now != fullCurrent { fullCurrent = now }
+    }
+
+    /// ⌘↑ and ⌘↓ in the bottom bar, ⌃⌘↑ and ⌃⌘↓ in the editors: the caret goes to the start of
+    /// the difference before or after the one under it, on its side, and both editors scroll there
+    /// (Scorciatoie-01).
+    func goToFullDifference(forward: Bool) {
+        let caret = fullCaret ?? (.left, fullCaretLines.0)
+        let key = caret.side == .left ? "left" : "right"
+        let count = fullSnapshot.differenceCount
+        var index: Int?
+        if let here = fullCurrent {
+            let next = here + (forward ? 1 : -1)
+            index = (0..<count).contains(next) ? next : (Prefs.shared.wrapAround && count > 0 ? (next + count) % count : nil)
+        } else {
+            index = fullSnapshot.difference(from: caret.line, side: key, forward: forward, wrap: Prefs.shared.wrapAround)
+        }
+        guard let index, let line = fullSnapshot.firstLine(ofDifference: index, side: key) else {
+            NSSound.beep()
+            return
+        }
+        fullLanded = (index, caret.side, line)
+        freeScroll.show(line: line, side: caret.side)
+        updateFullCurrent()
+    }
+
+    /// ⌃⌘← and ⌃⌘→ in the whole-file editors: the difference under the caret goes to A or to B
     /// (G). Beeps where the caret's line is in no difference.
     func copyInFullDraft(toLeft: Bool) {
         guard let draft = fullDraft, let caret = fullCaret,

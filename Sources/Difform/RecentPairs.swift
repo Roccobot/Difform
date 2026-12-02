@@ -10,6 +10,9 @@ import SwiftUI
 @MainActor
 final class RecentPairs: ObservableObject {
     static let shared = RecentPairs()
+    /// Between the two file names in small text (a package's row, the menu): the plain
+    /// two-headed arrow, in its text form, reads better small than ⇄ (the owner's 1.7.0 screen test).
+    static let arrow = "\u{2194}\u{FE0E}"
     private let key = "recentPairs2"
     private let kept = 12
     static let shown = 3
@@ -297,7 +300,7 @@ struct RecentPackageRow: View {
                     Text(pair.title ?? "")
                         .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
                         .lineLimit(1).truncationMode(.middle)
-                    Text("\(pair.leftURL.lastPathComponent)  ⇄  \(pair.rightURL.lastPathComponent)")
+                    Text("\(pair.leftURL.lastPathComponent)  \(RecentPairs.arrow)  \(pair.rightURL.lastPathComponent)")
                         .font(.system(size: 11)).foregroundStyle(Theme.secondaryText)
                         .lineLimit(1).truncationMode(.middle)
                 }

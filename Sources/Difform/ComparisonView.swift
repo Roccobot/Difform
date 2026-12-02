@@ -19,7 +19,7 @@ struct ComparisonView: View {
     /// The side under a point, split at the text's middle line (the minimap and a side chat
     /// take their width out first, as in the path bar).
     private func sideAt(_ x: CGFloat) -> Side {
-        let minimap = model.textComparison != nil && prefs.minimapPosition != .hidden && model.viewport.scrollable.scrolls
+        let minimap = model.textComparison != nil && prefs.minimapPosition != .hidden && model.activeScrollable.scrolls
         let chat = model.agentChat.isOpen ? AgentChat.sideWidth + 1 : 0
         let leading = (minimap && prefs.minimapPosition == .left ? 65 : 0) + (chatOnLeft ? chat : 0)
         let trailing = (minimap && prefs.minimapPosition == .right ? 65 : 0) + (chatOnLeft ? 0 : chat)
@@ -32,7 +32,7 @@ struct ComparisonView: View {
             VStack(spacing: 0) {
             // A rounded bar that floats under the toolbar, shown once a file is known.
             if model.left != nil || model.right != nil {
-                PathBarSlot(model: model, scrollable: model.viewport.scrollable)
+                PathBarSlot(model: model, scrollable: model.activeScrollable)
                     .tourArea(.paths)
                     .padding(.horizontal, 10)
                     .padding(.top, 8)
@@ -538,7 +538,24 @@ struct BottomBarView: View {
                 .tip(activity.message)
             }
             Spacer()
-            if model.editing != nil || model.fullDraft != nil {
+            if model.fullDraft != nil {
+                // Free editing has its own differences, as typed (the owner's 1.7.0 screen test).
+                let s = model.fullSnapshot
+                Text(s.differenceCount == 0 ? L("No differences") : (model.fullCurrent.map { LF("Difference %d of %d", $0 + 1, s.differenceCount) } ?? (s.differenceCount == 1 ? L("1 difference") : LF("%d differences", s.differenceCount))))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.secondaryText)
+                    .monospacedDigit()
+                Button { model.goToFullDifference(forward: false) } label: { Image(systemName: "chevron.up") }
+                    .buttonStyle(.hoverIcon)
+                    .tip(.previousChange)
+                    .disabled(s.differenceCount == 0)
+                Button { model.goToFullDifference(forward: true) } label: { Image(systemName: "chevron.down") }
+                    .buttonStyle(.hoverIcon)
+                    .tip(.nextChange)
+                    .disabled(s.differenceCount == 0)
+                Divider().frame(height: 14).padding(.horizontal, 4)
+                editorControls
+            } else if model.editing != nil {
                 editorControls
             } else if let t = model.textComparison {
                 // From one note to the next, only when there are notes (Naviga-01).

@@ -111,7 +111,7 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
                 return false
             }
             SaveChoice.present(on: sender, title: L("Do you want to close the files?"),
-                               subtitle: L("The notes won't be saved. Save the comparison as a package to keep them."),
+                               subtitle: L("The notes won't be saved.\nSave the comparison as a package to keep them."),
                                closeAnyway: { [weak self, weak sender] in
                                    self?.notesCloseConfirmed = true
                                    DispatchQueue.main.async { sender?.performClose(nil) }

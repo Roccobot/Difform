@@ -15,7 +15,7 @@ final class RecentsMenu: NSObject, NSMenuDelegate {
             menu.addItem(none)
         }
         for (index, pair) in pairs.enumerated() {
-            let item = NSMenuItem(title: pair.title ?? "\(pair.leftURL.lastPathComponent)  ⇄  \(pair.rightURL.lastPathComponent)",
+            let item = NSMenuItem(title: pair.title ?? "\(pair.leftURL.lastPathComponent)  \(RecentPairs.arrow)  \(pair.rightURL.lastPathComponent)",
                                   action: #selector(openPair(_:)), keyEquivalent: "")
             item.target = self
             item.tag = index

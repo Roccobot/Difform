@@ -75,12 +75,19 @@ enum KeyRouter {
                 c.model.finishEditing(text: c.model.editingText)
                 return true
             }
-            // In the whole-file editors the copy shortcuts with ⌃ copy the difference under the
-            // caret (G); with ⌘ the arrows keep moving the caret.
+            // In the whole-file editors the shortcuts with ⌃ copy the difference under the caret
+            // and move between differences (G, Scorciatoie-01); with ⌘ alone the arrows keep
+            // moving the caret.
             if c.model.fullDraft != nil, responder is PlainTextEditor.KeyTextView, mods.contains(.control) {
-                for (command, toLeft) in [(CommandID.copyToLeft, true), (.copyToRight, false)] {
+                let actions: [(CommandID, () -> Void)] = [
+                    (.copyToLeft, { c.model.copyInFullDraft(toLeft: true) }),
+                    (.copyToRight, { c.model.copyInFullDraft(toLeft: false) }),
+                    (.previousChange, { c.model.goToFullDifference(forward: false) }),
+                    (.nextChange, { c.model.goToFullDifference(forward: true) }),
+                ]
+                for (command, action) in actions {
                     for slot in 0...1 where store.shortcut(for: command, slot: slot)?.matches(event) == true {
-                        c.model.copyInFullDraft(toLeft: toLeft)
+                        action()
                         return true
                     }
                 }
