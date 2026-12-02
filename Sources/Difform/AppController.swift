@@ -207,9 +207,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             guard case .found(let a) = sides.left, case .found(let b) = sides.right else { return nil }
             let c = openComparison(left: .file(a), right: .file(b), label: url.deletingPathExtension().lastPathComponent,
                                    activate: activate, tabbedWith: host, visible: visible, byAgent: byAgent, into: target)
+            // A .dre saved by an older version may have notes: they come back, but as not saved,
+            // because only a package keeps them now (Dre-01), so closing offers one.
             c.model.notes = ReferenceComparison.notes(url).map(AgentNote.init)
             c.model.savedReference = url
-            c.model.markNotesSaved()
             return c
         } catch {
             if interactive {

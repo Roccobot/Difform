@@ -339,12 +339,13 @@
 "Two ways to keep it. Either one opens again with a double click." = "Puoi salvarlo in due modi: in tutti e due i casi lo riapri con un doppio clic.";
 "References to the files" = "Riferimenti ai file";
 "Package with copies" = "Pacchetto con le copie";
+"Open %@" = "Apri %@";
 "The original files are never touched." = "I file originali non sono mai toccati.";
 "Export the copies whenever you like (%@)." = "Esporti le copie quando vuoi (%@).";
 "Save package…" = "Salva il pacchetto…";
 "Save a package with a copy of both files and a history of every change." = "Salva un pacchetto con la copia dei due file e la cronologia di ogni modifica.";
 "Save references to the two files." = "Salva i riferimenti ai due file.";
-"A small file that stores\nthe paths of A and B." = "Un piccolo file che memorizza\ni percorsi di A e B.";
+"A small file that stores\nthe paths of A and B, without the notes." = "Un piccolo file che memorizza\ni percorsi di A e B, senza le note.";
 "Edits are applied to the original files." = "Le modifiche sono applicate ai file originali.";
 "It finds the files even after you move or rename them." = "Ritrova i file anche se li sposti o li rinomini.";
 "A deleted file is replaced (when you ask) by another." = "Un file eliminato è sostituito (su richiesta) da un altro.";
@@ -468,7 +469,7 @@
 "Your name" = "Il tuo nome";
 "User" = "Utente";
 "Working notes" = "Note di lavoro";
-"Notes are temporary jottings and aren't saved in the text files. To keep them from one session to the next, save the comparison as a reference (.dre) or a package (.difform). Click **Save comparison** and choose the format." = "Le note sono appunti temporanei e non si salvano nei file di testo. Se vuoi che restino memorizzate tra una sessione e l'altra, salva il confronto come riferimento (.dre) o pacchetto (.difform). Clicca su **Salva il confronto** e scegli il formato.";
+"Notes are temporary jottings and aren't saved in the text files. To keep them from one session to the next, save the comparison as a package (.difform). Click **Save comparison** and choose the package." = "Le note sono appunti temporanei e non si salvano nei file di testo. Se vuoi che restino memorizzate tra una sessione e l'altra, salva il confronto come pacchetto (.difform). Clicca su **Salva il confronto** e scegli il pacchetto.";
 "Got it" = "Ho capito";
 "Your name on notes" = "Il tuo nome nelle note";
 "Shown on the notes you add to a comparison." = "Compare sulle note che aggiungi a un confronto.";

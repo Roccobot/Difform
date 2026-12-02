@@ -189,7 +189,7 @@ struct NotesIntroCard: View {
         if intro.visible {
             VStack(alignment: .leading, spacing: 10) {
                 Text(L("Working notes")).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text)
-                Text((try? AttributedString(markdown: L("Notes are temporary jottings and aren't saved in the text files. To keep them from one session to the next, save the comparison as a reference (.dre) or a package (.difform). Click **Save comparison** and choose the format."))) ?? "")
+                Text((try? AttributedString(markdown: L("Notes are temporary jottings and aren't saved in the text files. To keep them from one session to the next, save the comparison as a package (.difform). Click **Save comparison** and choose the package."))) ?? "")
                     .font(.system(size: 12.5)).foregroundStyle(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {

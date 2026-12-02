@@ -366,15 +366,7 @@ struct EmptyComparisonView: View {
     var body: some View {
         VStack(spacing: 20) {
             if model.left == nil && model.right == nil {
-                RecentPairsView { pair in
-                    // A pair already open elsewhere is brought forward instead of opened twice.
-                    if let other = AppController.shared.controllers.first(where: { $0.model !== model && pair.matches($0.model.left?.url, $0.model.right?.url) }) {
-                        other.window?.makeKeyAndOrderFront(nil)
-                        ToastCenter.shared.show(L("This pair of files or folders is already open"), symbol: "macwindow.on.rectangle")
-                    } else {
-                        model.setSides(left: .file(pair.leftURL), right: .file(pair.rightURL))
-                    }
-                }
+                RecentPairsView { pair in RecentPairs.open(pair, into: model) }
             }
             dropZones
         }

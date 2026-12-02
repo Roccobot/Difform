@@ -14,13 +14,13 @@ final class RecentsMenu: NSObject, NSMenuDelegate {
             none.isEnabled = false
             menu.addItem(none)
         }
-        for pair in pairs {
-            let item = NSMenuItem(title: "\(pair.leftURL.lastPathComponent)  ⇄  \(pair.rightURL.lastPathComponent)",
+        for (index, pair) in pairs.enumerated() {
+            let item = NSMenuItem(title: pair.title ?? "\(pair.leftURL.lastPathComponent)  ⇄  \(pair.rightURL.lastPathComponent)",
                                   action: #selector(openPair(_:)), keyEquivalent: "")
             item.target = self
-            item.representedObject = [pair.left, pair.right]
-            item.image = NSImage(systemSymbolName: pair.isFolder ? "folder" : "doc.on.doc", accessibilityDescription: nil)
-            item.toolTip = "\(pair.left)\n\(pair.right)"
+            item.tag = index
+            item.image = NSImage(systemSymbolName: pair.package != nil ? "shippingbox" : pair.isFolder ? "folder" : "doc.on.doc", accessibilityDescription: nil)
+            item.toolTip = pair.package ?? "\(pair.left)\n\(pair.right)"
             menu.addItem(item)
         }
         menu.addItem(.separator())
@@ -30,17 +30,9 @@ final class RecentsMenu: NSObject, NSMenuDelegate {
     }
 
     @objc private func openPair(_ sender: NSMenuItem) {
-        guard let paths = sender.representedObject as? [String], paths.count == 2 else { return }
-        let a = URL(fileURLWithPath: paths[0]), b = URL(fileURLWithPath: paths[1])
-        // A pair already open is brought forward instead of opened twice.
-        if let open = AppController.shared.controllers.first(where: {
-            let l = $0.model.left?.url?.standardizedFileURL.path, r = $0.model.right?.url?.standardizedFileURL.path
-            return (l == paths[0] && r == paths[1]) || (l == paths[1] && r == paths[0])
-        }) {
-            open.window?.makeKeyAndOrderFront(nil)
-            return
-        }
-        _ = AppController.shared.openComparison(left: .file(a), right: .file(b))
+        let pairs = RecentPairs.shared.available(limit: RecentPairs.inMenu)
+        guard pairs.indices.contains(sender.tag) else { return }
+        RecentPairs.open(pairs[sender.tag])
     }
 
     @objc private func clearRecents(_ sender: Any?) { Self.confirmClearing() }

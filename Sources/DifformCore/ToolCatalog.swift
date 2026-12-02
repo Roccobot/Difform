@@ -145,7 +145,7 @@ public enum ToolCatalog {
      "description": "In agent mode: show your answer in Difform's chat panel.",
      "inputSchema": schema(["comparison_id": idProp, "text": ["type": "string"]], required: ["text"])],
     ["name": "save_comparison",
-     "description": "Save the comparison to a file: format reference (default) writes a .dre with references to the two files (it finds them after a move or rename); format package writes a .difform package with a copy of both files and a history of every change, edited from then on instead of the originals.",
+     "description": "Save the comparison to a file: format reference (default) writes a .dre with references to the two files (it finds them after a move or rename); format package writes a .difform package with a copy of both files and a history of every change, edited from then on instead of the originals. Notes are kept only in a package.",
      "inputSchema": schema(["comparison_id": idProp, "path": ["type": "string", "description": "Absolute path; the extension is added."],
                             "format": ["type": "string", "enum": ["reference", "package"]]], required: ["path"])],
     ["name": "open_saved_comparison",
@@ -208,7 +208,7 @@ public enum ToolCatalog {
     clear_recent_comparisons.
     - Moving the view: go_to_difference, go_to_line.
     - Talking in the window: add_note, list_notes, remove_note, clear_notes (notes above a \
-    difference; the person writes notes too, and a saved comparison keeps them all), set_status \
+    difference; the person writes notes too, and a .difform package keeps them all), set_status \
     (a short line in the bottom bar).
     - View options: set_options (ignore whitespace, line-by-line comparison, side by side or \
     unified, minimap, collapsed lines, wrapping, invisible characters, which file \

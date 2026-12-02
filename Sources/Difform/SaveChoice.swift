@@ -87,7 +87,7 @@ struct SaveChoiceView: View {
                 HStack(spacing: 0) {
                     if closeAnyway == nil {
                     SaveChoiceHalf(symbol: "link", title: L("References to the files"), fileExtension: ".dre",
-                                   summary: L("A small file that stores\nthe paths of A and B."),
+                                   summary: L("A small file that stores\nthe paths of A and B, without the notes."),
                                    points: [L("Edits are applied to the original files."),
                                             L("It finds the files even after you move or rename them."),
                                             L("A deleted file is replaced (when you ask) by another.")],

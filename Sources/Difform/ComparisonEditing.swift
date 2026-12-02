@@ -328,7 +328,8 @@ extension ComparisonModel {
         guard let a = left?.url, let b = right?.url else {
             throw AgentError(L("Only a comparison of two files on disk can be saved."))
         }
-        // The notes live only in the saved comparison (Bivio-05).
+        // The notes live only in a package (Bivio-05, the owner's choice Dre-01): a .dre is a link
+        // to the two files and nothing more.
         let kept = notes
         if asPackage {
             // The package copies the files as they are on disk; edits not saved yet go into the
@@ -347,20 +348,17 @@ extension ComparisonModel {
             notes = kept
             RecentPairs.shared.record(left: contents.left, right: contents.right, isFolder: false)
         } else {
-            try ReferenceComparison.write(left: a, right: b, notes: kept.map(\.saved), to: url)
+            try ReferenceComparison.write(left: a, right: b, to: url)
             RecentPairs.shared.record(left: a, right: b, isFolder: false)
         }
         savedReference = asPackage ? nil : url
-        markNotesSaved()
+        if asPackage { markNotesSaved() }
         ToastCenter.shared.show(LF("Comparison saved as %@", url.lastPathComponent), symbol: "square.and.arrow.down")
     }
 
-    /// The saved comparison this window shows, a package or a reference, if any.
-    var savedComparison: URL? { package ?? savedReference }
-
     /// Save comparison on a comparison that came from a .dre or a .difform (Bivio-21, the owner's
-    /// choice Salva-01): that file is updated, notes included, with no questions; a package also
-    /// takes the edits not saved yet, into its copies.
+    /// choice Salva-01): that file is updated with no questions. A package takes the notes and the
+    /// edits not saved yet, into its copies; a .dre only the two links (Dre-01).
     func updateSavedComparison() throws {
         if let package {
             if isDirty { _ = save(in: nil) }
@@ -368,8 +366,7 @@ extension ComparisonModel {
             markNotesSaved()
             ToastCenter.shared.show(LF("Comparison saved as %@", package.lastPathComponent), symbol: "square.and.arrow.down")
         } else if let url = savedReference, let a = left?.url, let b = right?.url {
-            try ReferenceComparison.write(left: a, right: b, notes: notes.map(\.saved), to: url)
-            markNotesSaved()
+            try ReferenceComparison.write(left: a, right: b, to: url)
             ToastCenter.shared.show(LF("Comparison saved as %@", url.lastPathComponent), symbol: "square.and.arrow.down")
         }
     }

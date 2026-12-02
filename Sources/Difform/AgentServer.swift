@@ -624,7 +624,9 @@ enum AgentHandler {
 
         case "list_recent_comparisons":
             return ["recent": RecentPairs.shared.available(limit: RecentPairs.inMenu).enumerated().map { i, p in
-                ["index": i, "left": p.left, "right": p.right, "folders": p.isFolder] as [String: Any]
+                var e: [String: Any] = ["index": i, "left": p.left, "right": p.right, "folders": p.isFolder]
+                if let pkg = p.package { e["package"] = pkg }
+                return e
             }]
 
         case "remove_recent_comparison":

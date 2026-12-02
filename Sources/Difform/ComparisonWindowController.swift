@@ -85,12 +85,13 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
 
     /// Unsaved edits: save them, leave them, or keep the window open.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        // Notes not saved in a .dre or a .difform (Bivio-20): save the comparison, or close and
-        // lose them. The text files are another matter, asked about afterwards.
+        // Notes not saved in a .difform (Bivio-20, Dre-01): save the comparison, or close and lose
+        // them. The text files are another matter, asked about afterwards.
         if model.notesUnsaved && !notesCloseConfirmed && !AppController.shared.isTerminating {
             guard sender.attachedSheet == nil else { return false }
-            // A comparison that has its file already: save the notes there, as the edits are.
-            if let saved = model.savedComparison {
+            // A package already: save the notes there, as the edits are. A .dre keeps no notes, so
+            // it gets the choice below, which offers the package alone.
+            if let saved = model.package {
                 let alert = NSAlert()
                 alert.messageText = LF("Do you want to save the notes in %@?", saved.lastPathComponent)
                 alert.informativeText = L("If you don't save them, the notes added or changed will be lost.")
@@ -209,11 +210,12 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
     @objc func editWholeFiles(_ sender: Any?) { model.toggleWholeFileEditing() }
     @objc func saveDocument(_ sender: Any?) { model.save(in: window) }
 
-    /// ⇧⌘S and the toolbar button: a comparison that came from a .dre or a .difform updates that
-    /// file (Bivio-21); any other asks how and where to save it.
+    /// ⇧⌘S and the toolbar button: a comparison that came from a .difform updates it (Bivio-21),
+    /// and so does one from a .dre while it has no notes, which a .dre can't keep (Dre-01); any
+    /// other asks how and where to save it.
     @objc func saveComparison(_ sender: Any?) {
         guard let window, window.attachedSheet == nil else { return }
-        if model.savedComparison != nil {
+        if model.package != nil || (model.savedReference != nil && model.notes.isEmpty) {
             do { try model.updateSavedComparison() } catch { NSAlert(error: error).beginSheetModal(for: window) }
             return
         }
