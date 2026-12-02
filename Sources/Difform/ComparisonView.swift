@@ -19,7 +19,7 @@ struct ComparisonView: View {
     /// The side under a point, split at the text's middle line (the minimap and a side chat
     /// take their width out first, as in the path bar).
     private func sideAt(_ x: CGFloat) -> Side {
-        let minimap = model.textComparison != nil && prefs.minimapPosition != .hidden && model.viewport.content > model.viewport.visible + 1
+        let minimap = model.textComparison != nil && prefs.minimapPosition != .hidden && model.viewport.scrollable.scrolls
         let chat = model.agentChat.isOpen ? AgentChat.sideWidth + 1 : 0
         let leading = (minimap && prefs.minimapPosition == .left ? 65 : 0) + (chatOnLeft ? chat : 0)
         let trailing = (minimap && prefs.minimapPosition == .right ? 65 : 0) + (chatOnLeft ? 0 : chat)
@@ -32,7 +32,7 @@ struct ComparisonView: View {
             VStack(spacing: 0) {
             // A rounded bar that floats under the toolbar, shown once a file is known.
             if model.left != nil || model.right != nil {
-                PathBarSlot(model: model, viewport: model.viewport)
+                PathBarSlot(model: model, scrollable: model.viewport.scrollable)
                     .tourArea(.paths)
                     .padding(.horizontal, 10)
                     .padding(.top, 8)
@@ -251,12 +251,12 @@ struct ChatEdge: View {
 /// The path bar, told where the minimap is, so its swap button sits on the text's middle line.
 struct PathBarSlot: View {
     @ObservedObject var model: ComparisonModel
-    @ObservedObject var viewport: ViewportState
+    @ObservedObject var scrollable: Scrollable
     @ObservedObject var prefs = Prefs.shared
 
     var body: some View {
         // The minimap and its divider take 65 points on their side, but only while shown.
-        let shown = model.textComparison != nil && prefs.minimapPosition != .hidden && viewport.content > viewport.visible + 1
+        let shown = model.textComparison != nil && prefs.minimapPosition != .hidden && scrollable.scrolls
         // A side chat takes its width (and its divider) on the side opposite the minimap.
         let chat = model.agentChat.isOpen ? AgentChat.sideWidth + 1 : 0
         let chatLeft = prefs.minimapPosition != .left

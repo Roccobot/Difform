@@ -98,11 +98,11 @@ enum LineRenderer {
 /// something to scroll. Stable: with the minimap gone the text gets wider and, if anything,
 /// shorter, so it doesn't come back by itself.
 struct OnlyWhenScrolling<Content: View>: View {
-    @ObservedObject var viewport: ViewportState
+    @ObservedObject var scrollable: Scrollable
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        if viewport.content > viewport.visible + 1 {
+        if scrollable.scrolls {
             content()
         }
     }
@@ -117,11 +117,11 @@ struct TextDiffView: View {
         let metrics = TextMetrics(prefs: prefs, maxLineNumber: max(comparison.left.lines.count, comparison.right.lines.count))
         HStack(spacing: 0) {
             if prefs.minimapPosition == .left {
-                OnlyWhenScrolling(viewport: model.viewport) { minimap(metrics); Divider() }
+                OnlyWhenScrolling(scrollable: model.viewport.scrollable) { minimap(metrics); Divider() }
             }
             scrollArea(metrics)
             if prefs.minimapPosition == .right {
-                OnlyWhenScrolling(viewport: model.viewport) { Divider(); minimap(metrics) }
+                OnlyWhenScrolling(scrollable: model.viewport.scrollable) { Divider(); minimap(metrics) }
             }
         }
     }

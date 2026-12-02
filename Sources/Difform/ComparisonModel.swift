@@ -86,6 +86,18 @@ final class ViewportState: ObservableObject {
     var width: CGFloat = 800
     @Published var visible: CGFloat = 1
     @Published var content: CGFloat = 1
+    /// Whether the text is taller than the view, for the views that need only that (the
+    /// minimap, the path bar): observing the whole state rebuilt them at every point scrolled.
+    let scrollable = Scrollable()
+}
+
+final class Scrollable: ObservableObject {
+    @Published private(set) var scrolls = false
+
+    func update(content: CGFloat, visible: CGFloat) {
+        let now = content > visible + 1
+        if now != scrolls { scrolls = now }
+    }
 }
 
 @MainActor

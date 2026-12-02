@@ -820,6 +820,11 @@ enum AgentHandler {
             guard let t = table(in: window.contentView ?? NSView()), let scroll = t.enclosingScrollView else { throw AgentError("no text") }
             let step = params["step"] as? Double ?? 40
             var times: [Int] = []
+            let ahead = DiffTableView.Coordinator.prefetched, onScreen = DiffTableView.Coordinator.measuredOnScreen
+            let rowLayouts = RowHost.layouts, skipped = RowHost.skipped
+            // A copy out of sight is slowed down by App Nap: the steps would come far apart.
+            let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "Scroll test")
+            defer { ProcessInfo.processInfo.endActivity(activity) }
             for _ in 0..<(params["count"] as? Int ?? 30) {
                 let start = Date()
                 let y = scroll.contentView.bounds.minY + step
@@ -829,7 +834,12 @@ enum AgentHandler {
                 times.append(Int(Date().timeIntervalSince(start) * 1000))
                 try await Task.sleep(for: .milliseconds(16))
             }
-            return ["ms": times]
+            return ["ms": times,
+                    "measured_ahead_before": ahead,
+                    "measured_on_screen": DiffTableView.Coordinator.measuredOnScreen - onScreen,
+                    "row_layouts": RowHost.layouts - rowLayouts,
+                    "row_layouts_skipped": RowHost.skipped - skipped,
+                    "rows_shown": t.rows(in: t.visibleRect).length]
 
         case "debug_scroll_log" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             // For tests only: start (on: true) or stop and read the scroll positions the lists went

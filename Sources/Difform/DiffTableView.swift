@@ -50,6 +50,7 @@ struct DiffTableView: NSViewRepresentable {
         table.addTableColumn(column)
 
         let scroll = NSScrollView()
+        scroll.contentView = RowClipView()
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = false
@@ -104,6 +105,7 @@ struct DiffTableView: NSViewRepresentable {
             c.pendingAnchor = anchor
             c.settleVisibleRows()
             c.report()
+            c.schedulePrefetch()
         } else if old?.renderToken != renderToken {
             // The kept sizers show the rows as they were.
             c.sizers.removeAll()
@@ -117,6 +119,7 @@ struct DiffTableView: NSViewRepresentable {
                 c.settleVisibleRows()
             }
             c.reloadVisible()
+            c.schedulePrefetch()
         }
         if old?.model !== model { c.subscribe() }
     }
@@ -252,8 +255,8 @@ struct DiffTableView: NSViewRepresentable {
             guard let parent, row < parent.items.count else { return nil }
             let id = NSUserInterfaceItemIdentifier("HostingCell")
             let cell = (tableView.makeView(withIdentifier: id, owner: nil) as? HostingCell) ?? HostingCell(identifier: id)
-            cell.host.rootView = parent.makeRow(parent.items[row])
-            if measured[parent.items[row].id] == nil { measure(row: row) }
+            cell.host.show(parent.makeRow(parent.items[row]))
+            if measured[parent.items[row].id] == nil { Self.measuredOnScreen += 1; measure(row: row) }
             return cell
         }
 
@@ -265,7 +268,7 @@ struct DiffTableView: NSViewRepresentable {
             guard range.length > 0 else { return }
             for row in range.location..<(range.location + range.length) {
                 if let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? HostingCell, let parent, row < parent.items.count {
-                    cell.host.rootView = parent.makeRow(parent.items[row])
+                    cell.host.show(parent.makeRow(parent.items[row]))
                     if measured[parent.items[row].id] == nil { measure(row: row) }
                 }
             }
@@ -326,7 +329,78 @@ struct DiffTableView: NSViewRepresentable {
 
         @objc func boundsChanged() {
             if Self.recordsScroll, let scroll { Self.scrollLog.append(scroll.contentView.bounds.minY) }
+            if !movingItself { lastScroll = Date() }
             report()
+            schedulePrefetch()
+        }
+
+        // MARK: Measuring ahead
+
+        /// When the view last moved: rows are measured ahead only once it has been still a moment.
+        private var lastScroll = Date.distantPast
+        private var prefetchWork: DispatchWorkItem?
+        /// True while measuring ahead puts the top row back: that move is not the person's.
+        private var movingItself = false
+        /// How many rows above and below the view are measured ahead.
+        static let prefetchReach = 400
+        /// For tests: rows measured ahead, and rows measured as they came on screen.
+        static var prefetched = 0
+        static var measuredOnScreen = 0
+
+        /// Measures the rows off screen while nothing moves, nearest first, a few milliseconds at a
+        /// time, so a row that scrolls into view has its height already. Measuring a row as it
+        /// showed took nearly all of a scroll step, which made inertial scrolling look like a low
+        /// refresh rate (the owner's 1.7.0 screen test).
+        func schedulePrefetch(after delay: TimeInterval = 0.25) {
+            prefetchWork?.cancel()
+            let work = DispatchWorkItem { [weak self] in self?.prefetch() }
+            prefetchWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        }
+
+        private func prefetch() {
+            guard let table, let scroll, let parent, !parent.items.isEmpty else { return }
+            // Not while the window is resized or the view is still moving: then later.
+            if scroll.inLiveResize || Date().timeIntervalSince(lastScroll) < 0.2 { schedulePrefetch(); return }
+            // The sizers kept for a resize aren't needed once it is over.
+            if !sizers.isEmpty { sizers.removeAll() }
+            let start = Date()
+            let shown = table.rows(in: scroll.contentView.bounds)
+            let count = parent.items.count
+            var below = IndexSet(), above = IndexSet()
+            var down = shown.location + shown.length, up = shown.location - 1
+            let last = min(count, down + Self.prefetchReach), first = max(0, up - Self.prefetchReach + 1)
+            while (down < last || up >= first) && Date().timeIntervalSince(start) < 0.004 {
+                if down < last {
+                    if measured[parent.items[down].id] == nil {
+                        if measureHeight(row: down) { below.insert(down) }
+                        Self.prefetched += 1
+                    }
+                    down += 1
+                }
+                if up >= first {
+                    if measured[parent.items[up].id] == nil {
+                        if measureHeight(row: up) { above.insert(up) }
+                        Self.prefetched += 1
+                    }
+                    up -= 1
+                }
+            }
+            // Rows below change nothing on screen; rows above move it, so the row at the top is
+            // put back where it was.
+            if !below.isEmpty { noteHeights(below) }
+            if !above.isEmpty {
+                let anchor = topAnchor()
+                noteHeights(above)
+                if let anchor {
+                    movingItself = true
+                    pendingAnchor = anchor
+                    restoreAnchor()
+                    movingItself = false
+                }
+            }
+            if !below.isEmpty || !above.isEmpty { report() }
+            if down < last || up >= first { schedulePrefetch(after: 0.01) }
         }
 
         @objc func frameChanged() {
@@ -370,6 +444,7 @@ struct DiffTableView: NSViewRepresentable {
             if abs(vp.offset - offset) > 0.5 { vp.offset = offset }
             if abs(vp.visible - visible) > 0.5 { vp.visible = visible }
             if abs(vp.content - content) > 0.5 { vp.content = content }
+            vp.scrollable.update(content: vp.content, visible: vp.visible)
         }
 
         /// Scrolls so the estimated position `y` (in list coordinates) is at the top.
@@ -382,14 +457,75 @@ struct DiffTableView: NSViewRepresentable {
     }
 }
 
+/// The list's clip view, which says when the text is being scrolled.
+final class RowClipView: NSClipView {
+    /// When the visible part last moved.
+    private(set) static var lastMove: CFTimeInterval = 0
+    /// How long after the last move scrolling counts as over.
+    static let settle: CFTimeInterval = 0.12
+    static var scrolling: Bool { CACurrentMediaTime() - lastMove < settle }
+    private var catchUp: DispatchWorkItem?
+
+    override func setBoundsOrigin(_ newOrigin: NSPoint) {
+        Self.lastMove = CACurrentMediaTime()
+        super.setBoundsOrigin(newOrigin)
+        // Once scrolling stops, the rows that let a layout go do it once.
+        catchUp?.cancel()
+        let work = DispatchWorkItem { RowHost.catchUp() }
+        catchUp = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.settle + 0.02, execute: work)
+    }
+}
+
+/// A row's hosting view. SwiftUI lays a hosting view out again whenever its place in the window
+/// changes, so every row on screen was laid out at each scroll step, even of one point: about
+/// 10 ms a step with 34 rows (measured on 1.6.2 and 1.7.0 alike), which made inertial scrolling
+/// look like a low refresh rate on the owner's screen (1.7.0 screen test). While the text
+/// scrolls, a row whose content and size are the same lets that layout go, since moving it
+/// changes nothing drawn in it; when scrolling stops, the rows that let it go do it once.
+final class RowHost: NSHostingView<AnyView> {
+    /// For tests: how many times the rows were laid out, and how many layouts were let go.
+    static var layouts = 0
+    static var skipped = 0
+    private static var waiting = NSHashTable<RowHost>.weakObjects()
+    private var contentChanged = true
+    private var laidOutSize = NSSize.zero
+
+    /// Shows a row: the next layout is always done.
+    func show(_ view: AnyView) {
+        contentChanged = true
+        rootView = view
+    }
+
+    override func layout() {
+        if !contentChanged && bounds.size == laidOutSize && RowClipView.scrolling {
+            Self.skipped += 1
+            Self.waiting.add(self)
+            return
+        }
+        contentChanged = false
+        laidOutSize = bounds.size
+        Self.layouts += 1
+        super.layout()
+    }
+
+    static func catchUp() {
+        let rows = waiting.allObjects
+        waiting.removeAllObjects()
+        for row in rows where row.window != nil { row.contentChanged = true; row.needsLayout = true }
+    }
+}
+
 final class HostingCell: NSTableCellView {
-    let host = NSHostingView(rootView: AnyView(EmptyView()))
+    let host = RowHost(rootView: AnyView(EmptyView()))
 
     init(identifier: NSUserInterfaceItemIdentifier) {
         super.init(frame: .zero)
         self.identifier = identifier
         host.translatesAutoresizingMaskIntoConstraints = false
         host.sizingOptions = []
+        // A row has no safe area of its own: the title bar is above the list, not over a row.
+        host.safeAreaRegions = []
         addSubview(host)
         NSLayoutConstraint.activate([
             host.leadingAnchor.constraint(equalTo: leadingAnchor),
