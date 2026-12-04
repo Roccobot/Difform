@@ -118,7 +118,10 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 def launch_chromium(pw, missing):
     """Chromium for every check, found where every tool looks for it (`browser.py`). Without it the
     check fails with `missing`, which says what could not be verified."""
-    browser_path = _browser.percorso()
+    # Let Playwright select its matching headless shell when its browser is installed.
+    if Path(pw.chromium.executable_path).is_file():
+        return pw.chromium.launch(args=['--no-sandbox'])
+    browser_path = _browser.percorso(pw)
     if not browser_path:
         raise AssertionError(missing)
     return pw.chromium.launch(executable_path=browser_path, args=['--no-sandbox'])
