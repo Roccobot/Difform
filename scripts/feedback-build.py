@@ -406,7 +406,7 @@ data = dict(project=PROJECT, version=version,
 # It must be an older round with tests still on the page, or the line would keep the notes of nothing.
 continued = re.search(r'^Prosegue il giro \*\*(\d+\.\d+(?:\.\d+)?)\*\*', md, re.M)
 if continued:
-    if continued[1] == version or not any(item['version'] == continued[1] for item in items):
+    if round_key(continued[1]) >= round_key(version) or not any(item['version'] == continued[1] for item in items):
         raise SystemExit(f'Prosegue il giro {continued[1]}: deve essere un giro precedente con prove ancora in pagina')
     data['continues'] = continued[1]
 next_match = re.search(r'^## Prossimi passi\n(.*?)(?=^## |\Z)', md, re.M | re.S)
