@@ -152,21 +152,14 @@ struct TextDiffView: View {
                 DispatchQueue.main.async { if abs(model.listWidth - width) > 1 { model.listWidth = width } }
             },
             onDoubleClick: { row, fraction in
-                guard model.fullDraft == nil, row < model.displayItems.count,
-                      case .row(let index) = model.displayItems[row].kind else { return false }
-                let r = comparison.rows[index]
-                let blocks = prefs.viewMode == .blocks
-                let side: Side = blocks ? (fraction < 0.5 ? .left : .right) : (r.left.isEmpty ? .right : .left)
-                // Where across its half the click is: the line numbers come first.
-                let width = model.listWidth
-                let x = blocks && fraction >= 0.5 ? fraction * width - width / 2 : fraction * width
-                let onNumber = x < metrics.digitsWidth * (blocks ? 1 : 2)
-                // A double click edits the line (the owner's 1.6.2 round, I): any line while editing,
-                // a changed line or any line number while read-only. On the text of an unchanged
-                // line, read-only, it still selects a word.
-                if r.kind == .equal && !model.editingUnlocked && !onNumber && model.editing == nil { return false }
-                if let open = model.editing, open.rowIndex == index, open.side == side { return false }
-                model.editLine(rowIndex: index, side: side)
+                guard row < model.displayItems.count, case .row(let index) = model.displayItems[row].kind else { return false }
+                // A double click edits any line, read-only included (card Uguale); the decision
+                // lives in the core.
+                let open = model.editing.map { (row: $0.rowIndex, side: $0.side == .left ? LineDoubleClick.Side.left : .right) }
+                guard let picked = LineDoubleClick.side(row: index, sideBySide: prefs.viewMode == .blocks,
+                                                        fraction: Double(fraction), leftIsEmpty: comparison.rows[index].left.isEmpty,
+                                                        openEditor: open, freeEditing: model.fullDraft != nil) else { return false }
+                model.editLine(rowIndex: index, side: picked == .left ? .left : .right)
                 return model.editing != nil
             },
             onClick: { row, fraction in
