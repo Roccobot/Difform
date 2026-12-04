@@ -37,6 +37,7 @@ PAGE = """<!doctype html>
   li{{margin:.35rem 0;text-wrap:pretty}}
   p{{margin:.5rem 0;text-wrap:pretty}}
   p.small{{color:var(--muted);font-size:.9em}}
+  .nw{{white-space:nowrap}}
   code{{font:.92em ui-monospace,Menlo,monospace;background:var(--code);padding:0 .25em;border-radius:3px}}
 </style>
 </head>
@@ -48,12 +49,57 @@ PAGE = """<!doctype html>
 """
 
 
+NBSP = "\u00a0"
+
+
+def tie(text: str) -> str:
+    """Ties words with no-break spaces so that no word is left alone at either end of a sentence
+    (Roccobot.md, 'Caratteri'), at any width of Sparkle's window. Measured on the 1.7.0 notes from
+    320 to 720 px: tying only the words of one or two letters left a sentence's first or last
+    word alone on a line, a lone '-' or '+' on the last line, and '.dre' at the start of one."""
+    # A word of one or two letters is tied to the next one, and a menu path's › to both.
+    text = re.sub(r"(?<!\w)(\w{1,2}) (?=\S)", "\\1" + NBSP, text)
+    text = text.replace(" › ", NBSP + "›" + NBSP)
+    # A sign with no letters (-, +, ✓, ⌘↩, ...)) is tied to the words on both sides.
+    text = re.sub(r" ([^\w\s*]{1,6})(?= )", NBSP + "\\1", text)
+    text = re.sub(r"(?<=[^\w\s*]) (?=\S)", lambda m: NBSP if _sign_before(text, m.start()) else " ", text)
+    # A file extension (.dre, .difform) never starts a line.
+    text = re.sub(r" (\.\w+)", NBSP + "\\1", text)
+    # Each end of a sentence keeps tying words until the group is 10 characters or more: tying one
+    # word only left 'Un clic' or 'in B.' alone at a line end. The space after the punctuation may
+    # be tied already (a shortcut opening the next sentence), and stays as it is.
+    parts = re.split(r"(?<=[.;:?!])([ \u00a0])", text)
+    parts[::2] = [_tie_ends(sentence) for sentence in parts[::2]]
+    return "".join(parts)
+
+
+def _visible(unit: str) -> int:
+    """The length of a group as it shows, without the Markdown marks."""
+    return len(re.sub(r"[*`]", "", unit))
+
+
+def _tie_ends(sentence: str) -> str:
+    """Ties the first and the last words of a sentence until each group is 10 characters or more."""
+    words = sentence.split(" ")
+    while len(words) > 1 and _visible(words[0]) < 10:
+        words[0:2] = [words[0] + NBSP + words[1]]
+    while len(words) > 1 and _visible(words[-1]) < 10:
+        words[-2:] = [words[-2] + NBSP + words[-1]]
+    return " ".join(words)
+
+
+def _sign_before(text: str, space: int) -> bool:
+    """Whether the token that ends right before this space is a sign with no letters."""
+    start = max(text.rfind(" ", 0, space), text.rfind(NBSP, 0, space)) + 1
+    token = text[start:space]
+    return 0 < len(token) <= 6 and not re.search(r"[\w*]", token)
+
+
 def inline(text: str) -> str:
-    # No word of one or two letters ends a line, and a menu path's › never starts or ends one
-    # (Roccobot.md, 'Caratteri'): both are tied to their neighbours with a no-break space.
-    text = re.sub(r"(?<!\w)(\w{1,2}) (?=\S)", "\\1\u00a0", text)
-    text = text.replace(" › ", "\u00a0›\u00a0")
+    text = tie(text)
     out = html.escape(text, quote=False)
+    # A hyphenated word never breaks at its hyphen ('line-' left alone at a line end, at 1.7.0).
+    out = re.sub(r"\w+(?:-\w+)+", r'<span class="nw">\g<0></span>', out)
     out = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", out)
     return re.sub(r"`([^`]+)`", r"<code>\1</code>", out)
 

@@ -73,6 +73,15 @@ gh release create v1.3.0 build/Release/Difform-1.3.0.zip --title "Difform 1.3.0"
 python3 Tools/release_notes.py 1.3.0 note.md ../roccobot.github.io/Difform/notes
 ```
 
+   Il generatore lega con spazi unificatori l'inizio e la fine di ogni frase finché il gruppo ha
+   almeno 10 caratteri, e tiene intere le parole col trattino, così nella finestra di Sparkle
+   nessuna parola resta sola a un capo della frase (`rules/Roccobot.md`, 'Caratteri'). Le sue
+   prove si lanciano dopo ogni modifica al generatore:
+
+```
+python3 -m unittest discover -s Tools -p 'test_*.py'
+```
+
 5. La voce di `build/Release/appcast-item.xml` va in cima all'elenco degli aggiornamenti,
    `Difform/appcast.xml` del repo dell'hub, dentro `<channel>`; col push dell'hub le copie
    installate la vedono (al più entro un giorno, o subito con `Controlla aggiornamenti…`). L'elenco
