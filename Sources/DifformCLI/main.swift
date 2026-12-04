@@ -130,7 +130,8 @@ if printMode {
 }
 
 do {
-    let endpoint = try AgentAPI.ensureRunning()
+    // The person asks for a comparison: Difform starts even after they quit it (AgentQuit).
+    let endpoint = try AgentAPI.ensureRunning(byPerson: true)
     var params: [String: Any] = ["left_path": paths[0], "right_path": paths[1], "activate": true]
     if let label { params["label"] = label }
     if wait { params["wait"] = true }

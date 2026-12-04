@@ -728,9 +728,10 @@ enum AgentHandler {
 
         case "debug_click" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             // For tests only: a double click at a point of the window (from its top-left corner).
+            // off_screen true leaves an agent's hidden window where it is, off the screen.
             let c = try target()
             guard let window = c.window, let x = params["x"] as? Double, let y = params["y"] as? Double else { throw AgentError("x and y are required.") }
-            window.makeKeyAndOrderFront(nil)
+            if params["off_screen"] as? Bool != true { window.makeKeyAndOrderFront(nil) }
             let point = NSPoint(x: x, y: window.frame.height - y)
             for count in 1...max(1, params["count"] as? Int ?? 2) {
                 for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
@@ -910,6 +911,19 @@ enum AgentHandler {
                 out["ids"] = file.items.map { "\($0.identifier?.rawValue ?? "-") <\($0.submenu?.items.map { $0.action.map(NSStringFromSelector) ?? "-" }.joined(separator: ",") ?? "")>" }
             }
             return out
+
+        case "debug_quit" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            // For tests only: quits as Difform › Quit Difform does (AgentQuit, card Cesoie), and
+            // says what is left once the answer has gone.
+            DispatchQueue.main.async { NSApp.terminate(nil) }
+            return ["ok": true]
+
+        case "debug_background" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            // For tests only: whether Difform is finishing an agent's work after the person quit.
+            let work = AppController.shared.agentWork
+            return ["finishing": AgentPresence.shared.finishingAfterQuit,
+                    "dock_icon": NSApp.activationPolicy() == .regular, "hidden": NSApp.isHidden,
+                    "hidden_comparisons": work.hiddenComparisons, "headless": work.headless, "chat": work.chatActive]
 
         case "debug_close" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             // For tests only: closes as the window's close button does (with its questions).

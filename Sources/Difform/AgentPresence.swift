@@ -16,6 +16,9 @@ final class AgentPresence: NSObject, ObservableObject, NSMenuDelegate {
     /// The agent's comparisons kept off the screen, by id.
     @Published private(set) var hiddenIDs: [String] = []
     private var statusItem: NSStatusItem?
+    /// The person quit and Difform finishes the agent's work (AgentQuit): the icon stays, and its
+    /// menu also quits at once.
+    var finishingAfterQuit = false { didSet { refreshIndicator() } }
 
     func set(_ mode: AgentWorkMode) {
         self.mode = mode
@@ -44,11 +47,13 @@ final class AgentPresence: NSObject, ObservableObject, NSMenuDelegate {
     @objc func showComparison(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
         hiddenIDs.removeAll { $0 == id }
+        AppController.shared.personReturned()
         bringOnScreen(id, front: true)
         set(.live)
     }
 
     @objc func showAll(_ sender: Any?) {
+        AppController.shared.personReturned()
         let first = hiddenIDs.first
         set(.live)
         if let first { bringOnScreen(first, front: true) }
@@ -67,7 +72,7 @@ final class AgentPresence: NSObject, ObservableObject, NSMenuDelegate {
     }
 
     private func refreshIndicator() {
-        guard mode.showsIndicator else {
+        guard mode.showsIndicator || finishingAfterQuit else {
             if let item = statusItem { NSStatusBar.system.removeStatusItem(item) }
             statusItem = nil
             return
@@ -102,6 +107,15 @@ final class AgentPresence: NSObject, ObservableObject, NSMenuDelegate {
             let all = NSMenuItem(title: L("Show and watch live"), action: #selector(showAll(_:)), keyEquivalent: "")
             all.target = self
             menu.addItem(all)
+        }
+        if finishingAfterQuit {
+            menu.addItem(.separator())
+            let note = NSMenuItem(title: LF("Difform quits when the agent is done, within %d minutes", Int(AgentQuit.grace / 60)), action: nil, keyEquivalent: "")
+            note.isEnabled = false
+            menu.addItem(note)
+            let quit = NSMenuItem(title: L("Quit Difform now"), action: #selector(AppController.quitFromBackground(_:)), keyEquivalent: "")
+            quit.target = AppController.shared
+            menu.addItem(quit)
         }
     }
 

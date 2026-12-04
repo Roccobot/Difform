@@ -29,6 +29,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         AutoFillItems.install()
         SelectionNoteMenu.shared.install()
         if !screenshotMode && !Edition.isAppStore {
+            // Opened by the person: its helpers may start it again later (AgentQuit).
+            if !launchedByAgent { AgentAPI.setPersonQuit(false) }
             agentServer = AgentServer()
             agentServer?.start()
             claimFileTypes()
@@ -92,6 +94,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        // The person opens Difform again: it stays, and its helpers may start it again.
+        if !Edition.isAppStore { AgentAPI.setPersonQuit(false) }
+        if background != nil { personReturned(); return true }
         if !flag { newComparison(nil) }
         return true
     }
@@ -103,9 +108,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let dirty = controllers.filter { $0.model.isDirty }
+        if !dirty.isEmpty, background != nil { comeForward() }
         for c in dirty {
             c.window?.makeKeyAndOrderFront(nil)
             if let w = c.window, !c.confirmDiscard(w) { return .terminateCancel }
+        }
+        // The person quits while an agent has work going: it may finish in the background
+        // (AgentQuit, card Cesoie).
+        if !Edition.isAppStore, !screenshotMode, background == nil, AgentQuit.onQuit(agentWork) == .finishInBackground {
+            finishInBackground()
+            return .terminateCancel
         }
         isTerminating = true
         return .terminateNow
@@ -114,6 +126,110 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     func applicationWillTerminate(_ notification: Notification) {
         agentServer?.stop()
         for c in controllers { c.model.close() }
+        // Its helpers don't start it again on their own (AgentQuit).
+        if !Edition.isAppStore && !screenshotMode { AgentAPI.setPersonQuit(true) }
+    }
+
+    // MARK: An agent's work after the person quits (AgentQuit, card Cesoie)
+
+    /// While Difform finishes an agent's work after the person quit: since when, and when it
+    /// asked the person whether the agent may go on.
+    private struct Background {
+        var since = Date()
+        var askedAt: Date?
+        var timer: Timer?
+        var question: NSAlert?
+    }
+    private var background: Background?
+
+    var agentWork: AgentQuit.Work {
+        AgentQuit.Work(hiddenComparisons: AgentPresence.shared.hiddenIDs.count,
+                       headless: AgentPresence.shared.mode == .headless,
+                       chatActive: controllers.contains { $0.model.agentChat.isOpen })
+    }
+
+    /// The person's windows and the Dock icon go away; the agent goes on, with the menu bar icon,
+    /// whose menu also quits at once.
+    private func finishInBackground() {
+        NSApp.hide(nil)
+        NSApp.setActivationPolicy(.accessory)
+        var state = Background()
+        state.timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
+            MainActor.assumeIsolated { AppController.shared.checkBackground() }
+        }
+        background = state
+        AgentPresence.shared.finishingAfterQuit = true
+    }
+
+    private func checkBackground() {
+        guard let state = background else { return }
+        switch AgentQuit.check(agentWork, since: state.since, askedAt: state.askedAt, now: Date()) {
+        case .keepGoing: break
+        case .quit: quitNow()
+        case .askPerson: askToGoOn()
+        }
+    }
+
+    /// The Dock icon comes back and bounces, and a window asks whether the agent may go on. It is
+    /// not modal: the agent's calls keep running while the question waits.
+    private func askToGoOn() {
+        guard background != nil, background?.askedAt == nil else { return }
+        background?.askedAt = Date()
+        NSApp.setActivationPolicy(.regular)
+        let alert = NSAlert()
+        let minutes = Int(AgentQuit.grace / 60)
+        alert.messageText = LF("Let the agent work for another %d minutes?", minutes)
+        alert.informativeText = LF("You quit Difform %d minutes ago, and the agent in the chat hasn't finished. If you quit now, its work stops.", minutes)
+        alert.addButton(withTitle: L("Let it go on"))
+        alert.addButton(withTitle: L("Quit Difform"))
+        alert.buttons[0].target = self
+        alert.buttons[0].action = #selector(letAgentGoOn(_:))
+        alert.buttons[1].target = self
+        alert.buttons[1].action = #selector(quitFromBackground(_:))
+        alert.layout()
+        background?.question = alert
+        alert.window.center()
+        alert.window.orderFrontRegardless()
+        NSApp.requestUserAttention(.criticalRequest)
+    }
+
+    @objc private func letAgentGoOn(_ sender: Any?) {
+        background?.question?.window.orderOut(nil)
+        background?.question = nil
+        background?.askedAt = nil
+        background?.since = Date()
+        NSApp.hide(nil)
+        NSApp.setActivationPolicy(.accessory)
+    }
+
+    @objc func quitFromBackground(_ sender: Any?) { quitNow() }
+
+    /// The time is up, the agent is done, or the person chose to quit.
+    private func quitNow() {
+        background?.timer?.invalidate()
+        background?.question?.window.orderOut(nil)
+        isTerminating = true
+        NSApp.terminate(nil)
+    }
+
+    /// Before a question about unsaved edits: Difform comes back on the screen.
+    private func comeForward() {
+        NSApp.setActivationPolicy(.regular)
+        NSApp.unhide(nil)
+        NSApp.requestUserAttention(.criticalRequest)
+    }
+
+    /// The person opens Difform again, or brings an agent's comparison forward from the menu bar
+    /// icon: Difform stays, as it was before they quit.
+    func personReturned() {
+        guard let state = background else { return }
+        state.timer?.invalidate()
+        state.question?.window.orderOut(nil)
+        background = nil
+        AgentPresence.shared.finishingAfterQuit = false
+        NSApp.setActivationPolicy(.regular)
+        NSApp.unhide(nil)
+        NSApp.activate()
     }
 
     /// Files dropped on the Dock icon, opened from the Finder or with `open -a Difform a b`.

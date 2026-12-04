@@ -12,7 +12,10 @@ setvbuf(stdout, nil, _IOLBF, 0)
 /// The running app, reached through AgentAPI.
 final class AppLink: MCPAppLink {
     func listTools() throws -> (tools: [[String: Any]], revision: String) {
-        let endpoint = try AgentAPI.ensureRunning()
+        // A client lists the tools as soon as it connects, long before it needs Difform: with no
+        // app running, the list this helper was built with, so connecting never starts Difform
+        // (card Cesoie). A newer app, once started, announces its own list.
+        guard let endpoint = AgentAPI.readEndpoint() else { return (ToolCatalog.tools, ToolCatalog.revision) }
         let result = try AgentAPI.call("list_tools", endpoint: endpoint, timeout: 15) as? [String: Any] ?? [:]
         guard let tools = result["tools"] as? [[String: Any]], let revision = result["revision"] as? String else {
             throw AgentAPI.ClientError.server("This Difform is too old to list its tools: update it.")
@@ -38,7 +41,8 @@ final class AppLink: MCPAppLink {
     func callTool(_ name: String, arguments: [String: Any], agent: String) throws -> Any {
         // The chooser opens in the copy this connector belongs to, wherever the last choice sent it.
         if name == "start_session" { follow(instance: Instance.current) }
-        let endpoint = try AgentAPI.ensureRunning()
+        // After the person quits, only start_session starts Difform again (AgentQuit).
+        let endpoint = try AgentAPI.ensureRunning(tool: name)
         // start_session waits for the person to choose in its window.
         let timeout: TimeInterval = name == "start_session" ? 15 * 60 : 60
         return try AgentAPI.call("tool_call", params: ["name": name, "arguments": arguments], agent: agent, endpoint: endpoint, timeout: timeout)

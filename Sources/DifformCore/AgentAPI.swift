@@ -45,11 +45,26 @@ public enum AgentAPI {
         return ep
     }
 
+    /// Left by Difform when it quits (AgentQuit): its helpers don't start it again on their own.
+    public static var personQuitFile: URL { supportDirectory.appendingPathComponent(AgentQuit.signalFileName) }
+
+    public static var personQuit: Bool { FileManager.default.fileExists(atPath: personQuitFile.path) }
+
+    public static func setPersonQuit(_ quit: Bool) {
+        if quit {
+            try? FileManager.default.createDirectory(at: supportDirectory, withIntermediateDirectories: true)
+            try? Data().write(to: personQuitFile)
+        } else {
+            try? FileManager.default.removeItem(at: personQuitFile)
+        }
+    }
+
     public enum ClientError: Error, LocalizedError {
-        case notRunning, launchFailed(String), server(String), transport(String)
+        case notRunning, personQuit, launchFailed(String), server(String), transport(String)
         public var errorDescription: String? {
             switch self {
             case .notRunning: return "Difform is not running."
+            case .personQuit: return AgentQuit.quitMessage
             case .launchFailed(let s): return "Difform could not be started: \(s)"
             case .server(let s): return s
             case .transport(let s): return "No answer from Difform: \(s)"
@@ -97,9 +112,13 @@ public enum AgentAPI {
         return nil
     }
 
-    /// Returns the endpoint of the running app, starting the app when needed.
-    public static func ensureRunning(timeout: TimeInterval = 15) throws -> Endpoint {
+    /// Returns the endpoint of the running app, starting the app when needed and allowed
+    /// (AgentQuit): `tool` is the connector's tool being called, `byPerson` true for the difform
+    /// command, which the person runs.
+    public static func ensureRunning(timeout: TimeInterval = 15, tool: String? = nil, byPerson: Bool = false) throws -> Endpoint {
+        if AgentQuit.clearsSignal(tool: tool, byPerson: byPerson) { setPersonQuit(false) }
         if let ep = readEndpoint(), (try? call("status", endpoint: ep, timeout: 2)) != nil { return ep }
+        guard AgentQuit.mayLaunch(personQuit: personQuit, tool: tool, byPerson: byPerson) else { throw ClientError.personQuit }
         let appURL = enclosingAppURL() ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier)
         guard let appURL else { throw ClientError.launchFailed("Difform.app was not found.") }
         let config = NSWorkspace.OpenConfiguration()

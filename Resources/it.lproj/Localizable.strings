@@ -500,3 +500,8 @@
 "Teal for changed lines, rose for lines added in A, lime for lines added in B." = "Verde acqua per le righe diverse, rosa per quelle aggiunte in A, verde lime per quelle aggiunte in B.";
 "Blue for changed lines, red for lines added in A, green for lines added in B." = "Blu per le righe diverse, rosso per quelle aggiunte in A, verde per quelle aggiunte in B.";
 "Chat width" = "Larghezza della chat";
+"Let the agent work for another %d minutes?" = "Vuoi lasciar lavorare l'agente per altri %d minuti?";
+"You quit Difform %d minutes ago, and the agent in the chat hasn't finished. If you quit now, its work stops." = "Hai chiuso Difform %d minuti fa e l'agente della chat non ha ancora finito. Se esci adesso, il suo lavoro si interrompe.";
+"Let it go on" = "Lascialo continuare";
+"Difform quits when the agent is done, within %d minutes" = "Difform si chiude quando l'agente ha finito, entro %d minuti";
+"Quit Difform now" = "Esci adesso da Difform";

@@ -234,6 +234,10 @@ public enum ToolCatalog {
     not to edit by hand.
     When you are done, call set_agent_mode with visible: hidden comparisons come on the screen and \
     the icon goes away.
+    When the person quits Difform while you work out of sight or in the chat, Difform stays only \
+    to let you finish, for at most 15 minutes, then quits (with the chat at work it asks the \
+    person first). Once it has quit, a tool doesn't start it again: the call answers that the \
+    person quit it. Ask them whether to open it, and call start_session only if they want it.
     Chat in this conversation: the panel already greets the person in your name, so don't greet \
     them again: start listening at once. What the person writes in the panel reaches you as \
     <channel source="difform"> messages when this session was started with \

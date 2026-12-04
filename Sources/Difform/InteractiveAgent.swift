@@ -52,7 +52,9 @@ final class InteractiveAgent {
 
         let p = Process()
         p.executableURL = URL(fileURLWithPath: claude)
-        p.arguments = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+        // Sonnet with high effort, whatever the person's own default model (card Cesoie).
+        p.arguments = ["-p", "--model", "sonnet", "--effort", "high",
+                       "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                        "--allowedTools", "mcp__difform,Read,Grep,Glob", "--append-system-prompt", prompt]
         p.currentDirectoryURL = left?.deletingLastPathComponent() ?? FileManager.default.homeDirectoryForCurrentUser
         var env = ProcessInfo.processInfo.environment
