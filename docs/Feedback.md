@@ -1,13 +1,12 @@
 # Feedback Difform
 
-Versione **1.8.0**, cumulativa come hai chiesto: il giro 1.7.0 continua qui, e la 1.8.0 aggiunge il doppio clic su ogni riga in Modalità lettura e l'uscita quando un agente sta ancora lavorando.
-Prosegue il giro **1.7.0**.
+Versione **1.9.0**: applica il report allegato al giro 1.8.0, le note da A a G e i commenti alle prove 1.7.0-07, -08, -10, -15, -19, -20 e 1.8.0-02.
 [il DF](https://difform-feedback.roccobot-b90.workers.dev/feedback).
-Commit prodotto su `main`: `8509ab2` (1.8.0, build 16).
+Commit prodotto su `main`: `e9a9829` (1.9.0, build 17).
 
 Questo è il documento condiviso da tutti gli agenti e le piattaforme.
 La [guida di manutenzione](Feedback-maintenance.md) spiega come prenderlo in carico e aggiornarlo.
-Giro **1.7.0** e **1.8.0**: le ventidue prove della 1.7.0 e le nove della 1.8.0, nella versione completa 1.8.0 scaricata dall'ultima release di GitHub (o arrivata da sola con `Controlla aggiornamenti…`). La 1.8.0 contiene la 1.7.0: le prove della 1.7.0 si fanno nella 1.8.0. Del giro 1.6.2 le prove 2, 4, 5 e 6 sono superate; la 1, coi salti che restavano, torna nelle prove 1, 18 e 20, e la 3 nella 15; le etichette di quel giro sono approvate. Le prove 3, 6, 8, 16 e 18 le hai già viste a schermo il 2 dicembre: qui le ritrovi nella versione pubblicata.
+Giro **1.9.0**: diciannove prove, nella versione completa 1.9.0 scaricata dall'ultima release di GitHub (o arrivata da sola con `Controlla aggiornamenti…`). Del giro 1.8.0 le prove approvate sono chiuse e le etichette sono approvate, con le tue riscritture applicate; le prove che avevi segnato Accettabile o Non approvato tornano qui, riscritte sulle correzioni.
 
 Nel documento interattivo scegli **Tutto OK**, **Accettabile** o **Non approvato**;
 nessuna scelta significa **Non provato**. Un secondo clic sulla scelta la cancella.
@@ -15,321 +14,180 @@ Nei commenti: Grassetto, Corsivo, Codice inline (`` ` `` / ⌘M) e Link (Cmd+B/I
 Su desktop: Altro in colonna laterale, coi conteggi in cima. Sotto il campo di Altro ci sono allegati e
 formattazione, e sotto ancora i sei comandi: Azzera tutto, Copia il riepilogo (negli
 appunti), Esporta e Importa (uno ZIP con risposte e allegati), Salva, Invia. **Etichette testuali** (se presenti) vanno prima dell'archivio.
-Il campo del dispositivo resta come l'hai compilato; Altro e allegati liberi si azzerano, salvo in un documento cumulativo, dove restano quelli del giro che prosegue, e le risposte alle prove chiuse escono dalla bozza.
+Il campo del dispositivo resta come l'hai compilato; Altro e allegati liberi si azzerano.
 `Invia` rende leggibile il giro senza avviare lavori.
 
-Le etichette testuali di questo giro sono i nomi delle modalità, gli avvisi del salvataggio, i conteggi, le voci e i testi delle note, i segni e i colori, il passo del tour sulla modifica e, nuovi della 1.8.0, i testi dell'uscita con un agente al lavoro.
+Le etichette testuali di questo giro sono le righe con differenze, l'avviso dell'uscita, i file di prova, la chat dell'agente, la cronologia del pacchetto, i file non leggibili e l'avviso di chiusura.
 
-Le prove 24-30 vogliono un agente collegato a Difform col connettore `difform`, per esempio Claude Code. Dopo l'aggiornamento ricollegalo (in Claude Code: `/mcp`, `difform`, `Reconnect`).
+Le prove 11, 13, 14, 15 e 18 vogliono un agente collegato a Difform col connettore `difform`, per esempio Claude Code. Dopo l'aggiornamento ricollegalo (in Claude Code: `/mcp`, `difform`, `Reconnect`).
 
 | Voce | Stato | Commento dell'utente | Azione successiva |
 |---|---|---|---|
-| 1.7.0-01 | Non provato | | Attendere il collaudo. |
-| 1.7.0-02 | Non provato | | Attendere il collaudo. |
-| 1.7.0-03 | Non provato | | Attendere il collaudo. |
-| 1.7.0-04 | Non provato | | Attendere il collaudo. |
-| 1.7.0-05 | Non provato | | Attendere il collaudo. |
-| 1.7.0-06 | Non provato | | Attendere il collaudo. |
-| 1.7.0-07 | Non provato | | Attendere il collaudo. |
-| 1.7.0-08 | Non provato | | Attendere il collaudo. |
-| 1.7.0-09 | Non provato | | Attendere il collaudo. |
-| 1.7.0-10 | Non provato | | Attendere il collaudo. |
-| 1.7.0-11 | Non provato | | Attendere il collaudo. |
-| 1.7.0-12 | Non provato | | Attendere il collaudo. |
-| 1.7.0-13 | Non provato | | Attendere il collaudo. |
-| 1.7.0-14 | Non provato | | Attendere il collaudo. |
-| 1.7.0-15 | Non provato | | Attendere il collaudo. |
-| 1.7.0-16 | Non provato | | Attendere il collaudo. |
-| 1.7.0-17 | Non provato | | Attendere il collaudo. |
-| 1.7.0-18 | Non provato | | Attendere il collaudo. |
-| 1.7.0-19 | Non provato | | Attendere il collaudo. |
-| 1.7.0-20 | Non provato | | Attendere il collaudo. |
-| 1.7.0-21 | Non provato | | Attendere il collaudo. |
-| 1.7.0-22 | Non provato | | Attendere il collaudo. |
-| 1.8.0-01 | Non provato | | Attendere il collaudo. |
-| 1.8.0-02 | Non provato | | Attendere il collaudo. |
-| 1.8.0-03 | Non provato | | Attendere il collaudo. |
-| 1.8.0-04 | Non provato | | Attendere il collaudo. |
-| 1.8.0-05 | Non provato | | Attendere il collaudo. |
-| 1.8.0-06 | Non provato | | Attendere il collaudo. |
-| 1.8.0-07 | Non provato | | Attendere il collaudo. |
-| 1.8.0-08 | Non provato | | Attendere il collaudo. |
-| 1.8.0-09 | Non provato | | Attendere il collaudo. |
+| 1.9.0-01 | Non provato | | Attendere il collaudo. |
+| 1.9.0-02 | Non provato | | Attendere il collaudo. |
+| 1.9.0-03 | Non provato | | Attendere il collaudo. |
+| 1.9.0-04 | Non provato | | Attendere il collaudo. |
+| 1.9.0-05 | Non provato | | Attendere il collaudo. |
+| 1.9.0-06 | Non provato | | Attendere il collaudo. |
+| 1.9.0-07 | Non provato | | Attendere il collaudo. |
+| 1.9.0-08 | Non provato | | Attendere il collaudo. |
+| 1.9.0-09 | Non provato | | Attendere il collaudo. |
+| 1.9.0-10 | Non provato | | Attendere il collaudo. |
+| 1.9.0-11 | Non provato | | Attendere il collaudo. |
+| 1.9.0-12 | Non provato | | Attendere il collaudo. |
+| 1.9.0-13 | Non provato | | Attendere il collaudo. |
+| 1.9.0-14 | Non provato | | Attendere il collaudo. |
+| 1.9.0-15 | Non provato | | Attendere il collaudo. |
+| 1.9.0-16 | Non provato | | Attendere il collaudo. |
+| 1.9.0-17 | Non provato | | Attendere il collaudo. |
+| 1.9.0-18 | Non provato | | Attendere il collaudo. |
+| 1.9.0-19 | Non provato | | Attendere il collaudo. |
 
-## 1. Il ridimensionamento
+## 1. La ricerca: pulsanti e conteggio
 
-Apri un confronto di due file lunghi, scorri fino a metà e allarga e stringi la finestra trascinandone il bordo. Le righe vanno a capo subito, senza animazione, e la riga in cima resta al suo posto. Passa dalla modifica guidata alla modifica libera e torna indietro: le altezze delle righe non si animano.
+Apri un confronto e premi `⌘F`. Premi `.*` e `Aa`: attivi sono pieni del colore d'accento col testo bianco, spenti hanno solo il contorno. Restringi la finestra e scrivi una parola che c'è e una che non c'è: il conteggio (`N righe` o `Nessun risultato`) occupa sempre lo stesso spazio, e la riga della ricerca non si sposta.
 
-## 2. ⌘⏎ e ⇧⌘⏎
+## 2. I risultati evidenziati
 
-Seleziona una differenza e premi `⌘↩`: si apre la modifica guidata di quel blocco. Esci, poi premi `⇧⌘↩`: si apre la modifica libera dei due file interi. Le due scorciatoie sono scambiate rispetto alla 1.6.2.
+Cerca una parola che compare in più righe: ogni occorrenza ha uno sfondo giallo col testo nero, quelle della riga corrente sono arancioni e la riga corrente ha una barra arancione a sinistra. Passa da un risultato all'altro con le frecce della ricerca: l'arancione si sposta.
 
-## 3. I numeri di riga
+## 3. La ricerca in modifica libera
 
-I numeri di riga ci sono sempre, senza un'opzione per toglierli: monospaziati, più piccoli del testo e centrati sulla riga, in tutti e due i temi e con le righe lunghe che vanno a capo.
+Apri la modifica libera (`⇧⌘⏎`) e cerca una parola: il conteggio conta le righe di A e di B, e le occorrenze sono evidenziate nei due file. Le frecce della ricerca passano da una riga all'altra, prima A e poi B per la stessa riga, e la riga trovata compare un po' sotto il bordo in alto, con la tastiera che resta nel campo della ricerca. Scrivi nei file: le evidenziature seguono il testo. `Sostituisci tutto` cambia il testo nei due file, e la modifica si applica come le altre.
 
-## 4. Il menu del clic destro
+## 4. La modifica libera senza barre
 
-Fai clic destro su una riga col lucchetto chiuso: il menu ha `Copia`, `Cerca con...` e le voci di Difform. Fai clic destro dentro una riga in modifica: ci sono anche `Taglia` e `Incolla`.
+Apri la modifica libera con la mini-mappa visibile: né A né B hanno la barra di scorrimento, e lo scorrimento resta sincronizzato. In `Impostazioni` nascondi la mini-mappa: le due barre tornano.
 
-## 5. Il clic su una riga diversa
+## 5. Una nota per lato
 
-Fai clic in un punto qualunque di una riga diversa, anche lontano dal testo: la sua differenza è selezionata.
+Su una riga senza note premi `⌘O`, scrivi e premi `⏎`, poi sulla stessa riga premi `⌘P`: nasce la nota di B, e le due note stanno affiancate sopra la stessa riga, ciascuna nella sua metà. Hanno la stessa altezza, lasciano visibili le righe successive e la barra in basso conta due note. Premi di nuovo `⌘O` o `⌘P`: si apre la nota di quel lato, e non ne nasce una terza. Nella vista unificata le due note restano una sopra l'altra.
 
-## 6. Il lucchetto
+## 6. Scrivere subito nella nota
 
-Nella barra degli strumenti ci sono due pulsanti: il lucchetto e la modifica libera. Con tutti e due spenti sei in `Modalità lettura`; col lucchetto attivo in `Modifica guidata`; con la matita attiva in `Modifica libera`. Il suggerimento del lucchetto dice sempre `Modifica guidata`, e la voce del menu dice `Cambia modalità (ora: ...)` con la modalità in corso. Fai doppio clic su una riga: il lucchetto si apre e la riga è modificabile. Fai clic fuori, anche sull'altro lato della stessa riga: la modifica è applicata e il lucchetto si richiude. Riapri la casella, scrivi qualcosa e scorri, poi premi il lucchetto o scambia A e B: quello che hai scritto è applicato; solo `Esc` e `Annulla` lo scartano. Dopo il nome del file modificato, nella barra dei percorsi, c'è un pallino colorato, che sparisce quando salvi; una nota non salvata mette un pallino dopo il titolo della finestra. Premi `⌘S`: in basso compare `File A aggiornato`, `File B aggiornato` o `Entrambi i file aggiornati`, e senza modifiche `Nessuna modifica da salvare`. Anche in un pacchetto `.difform` una modifica mette il pallino e aspetta `⌘S`, che la scrive nel pacchetto insieme alle note e dice `Pacchetto aggiornato`; ogni salvataggio è un passo della cronologia del pacchetto. `⌥⌘A` e `⌥⌘B` salvano solo A o solo B, come `⌥⌘1` e `⌥⌘2`. In basso a destra nella casella c'è un pulsante tondo con la spunta, nel colore della riga: applica come `⌘↩`, e sopra di lui il puntatore è una freccia.
+Aggiungi quattro o cinque note di seguito con `⌘O` e `⌘P`, su righe diverse e anche lontane: dopo ogni scorciatoia puoi scrivere subito dentro la nota, senza cliccarci.
 
-## 7. Una nota per riga
+## 7. La nota attiva
 
-Su una riga senza nota premi `⌘O`: la nota nasce su A, anche dove A non ha righe (sopra il punto in cui la riga manca); `⌘P` la mette su B. Su una riga che ha già una nota, `⌘O` e `⌘P` aprono quella nota, e non ne nasce una seconda.
+Con tre note in pagina, clicca in una: ha il riempimento più intenso e il contorno più spesso delle altre. Clicca in un'altra nota: l'evidenza passa a quella.
 
-## 8. Da una nota all'altra
+## 8. Le righe nelle diciture
 
-Con almeno due note, nella barra in basso compare `Nota 1 di N` con due frecce accanto a `Differenza N di M`. `⌥⌘↓` e `⌥⌘↑`, le frecce e le due voci del menu `Naviga` passano da una nota all'altra. Nella mini-mappa ogni nota è un pallino ambra semplice, senza anello, al centro fra le due colonne.
+Passa il puntatore sul segno `+` di una riga che c'è solo in A: il suggerimento dice `riga presente solo in A` (in B il contrario); sul segno `~` di una riga diversa dice `riga con differenze tra A e B`. In `Impostazioni` › `Colori` le righe dei colori dicono `Riga con differenze tra A e B`, `Riga presente solo in A` e `Riga presente solo in B`, e le descrizioni dei temi parlano di righe presenti solo in A e solo in B. La voce del menu dice `Cambia modalità (ora: Lettura)` coi due pulsanti spenti.
 
-## 9. I blocchi
+## 9. La chiusura con note e modifiche
 
-Apri i due file del tour (`Aiuto` › il tour, o un confronto qualunque con più righe diverse di seguito). Nel modo normale le righe diverse consecutive sono una differenza sola: `⌘↓` salta tutto il blocco, e copiarla in A o in B copia l'intero blocco. Attiva `Confronto riga per riga`: ogni riga diventa una differenza.
+In un confronto mai salvato aggiungi una nota, modifica una riga senza salvare e chiudi la finestra: compare una scheda sola. Il testo in alto dice che ci sono modifiche in sospeso e che le note si tengono nel pacchetto; la scheda del pacchetto ha il distintivo `Consigliato` e il pulsante `Salva il pacchetto…` al centro; sotto c'è la nota sul pacchetto; sopra la scheda ci sono, da sinistra, `Non salvare` rosso, `Annulla` e `Salva solo i file` giallo. Prova le tre strade: `Salva il pacchetto…` salva e chiude senza altre domande, `Salva solo i file` salva i due file e chiude, `Non salvare` chiude senza salvare niente. Con una nota e nessuna modifica, `Salva solo i file` non c'è.
 
-## 10. I segni e i colori
+## 10. Niente inserimento automatico
 
-Una riga che c'è solo in A ha il segno `+` dal lato di A ed è rossa; una che c'è solo in B ha il `+` dal lato di B ed è verde. Passa il puntatore sul segno: il suggerimento dice `riga aggiunta in A: in B non c'è` (o il contrario). In `Impostazioni` › `Colori` le righe dei colori e le descrizioni dei temi parlano di righe aggiunte in A e in B. Nella vista unificata restano `-` e `+`.
+Fai clic destro in ogni campo di testo che trovi: la ricerca, una nota, la chat, il campo `Vai alla riga`, una riga in modifica, la modifica libera. Guarda anche il menu `Modifica` con la tastiera in ognuno di quei campi: `Inserimento automatico` non c'è mai.
 
-## 11. I conteggi in righe
+## 11. Lo scorrimento
 
-Sotto il titolo: `N righe solo in A, N righe solo in B, N differenze`, dove l'ultimo numero conta le differenze con righe diverse. Attiva `Confronto riga per riga`: l'ultimo diventa `N righe diverse`.
+Apri un confronto lungo, anche solo un centinaio di righe con molte differenze, e dai un colpo di trackpad o di rotellina, in su e in giù, anche con la chat aperta: lo scorrimento inerziale resta fluido fino all'arresto. Il suggerimento sul segno di una riga c'è ancora.
 
-## 12. La modifica libera
+## 12. L'avviso dell'uscita
 
-Apri la modifica libera (`⇧⌘↩`): i due file hanno i numeri di riga e ogni riga ha il colore del suo tipo, a tutta larghezza. Scrivi una riga nuova: dopo un attimo il colore si aggiorna. Metti il cursore su una riga diversa e premi `⌃⌘→`: la differenza sotto il cursore, tutto il blocco, è copiata in B e il cursore resta dov'era; `⌃⌘←` copia in A. `⌃⌘↓` e `⌃⌘↑` portano il cursore alla differenza successiva e alla precedente, come le frecce della barra in basso, dove compare `Differenza N di M`. Scorri un file: l'altro si porta sulla riga che corrisponde a quella in cima. La mini-mappa mostra le differenze e sposta tutti e due i file; il conteggio sotto il titolo segue quello che scrivi; i numeri di riga delle differenze sono in grassetto, nel colore della differenza; dove all'altro file mancano righe c'è una linea sottile. La riga del cursore ha una fascia chiara e il numero in evidenza, nell'editor che ha la tastiera.
+Chiedi all'agente di lavorare senza finestre, poi premi `⌘Q`. Sotto l'icona nella barra dei menu compare per qualche secondo un fumetto che punta all'icona, con l'avviso in un riquadro colorato: `Difform si chiuderà quando l'agente avrà completato il lavoro in corso (al massimo entro 15 minuti).` Apri il menu dell'icona: il fumetto si chiude, e in fondo al menu c'è lo stesso avviso, nello stesso riquadro, sopra `Esci adesso da Difform`.
 
-## 13. I recenti coi pacchetti
+## 13. I file di prova
 
-Salva un confronto come pacchetto (`.difform`) e torna alla schermata iniziale: fra i recenti il pacchetto ha un riquadro suo, con l'icona della scatola, il nome al centro e i due file più piccoli sotto, separati da `↔︎`. Un clic lo riapre come pacchetto. Lo stesso nel menu `File` › `Confronti recenti`.
+Apri il tour (`Aiuto` › il tour) e passa al confronto dei due file di prova. Modifica una riga e premi `⌘S`: compare `Non è possibile applicare modifiche ai file di prova.`, e i file restano com'erano. Chiudi e riapri il tour: i due file sono quelli originali. Chiedi all'agente di salvare quei file: risponde con un errore.
 
-## 14. I .dre senza note
+## 14. Il nome dell'agente
 
-Salva un confronto con una nota come riferimento (`.dre`), chiudi e riapri il `.dre`: la nota non c'è. La mezza scheda dei riferimenti dice `senza le note`. In un `.dre` aperto aggiungi una nota e chiudi: compare `Vuoi chiudere i file?` con il solo pacchetto.
+Collega Claude Code e apri la chat: sopra c'è `Agente: Claude Code`. Se puoi, ripeti con Codex: dice `Agente: Codex`.
 
-## 15. La chiusura con note
+## 15. La chat in tutte le finestre
 
-In un confronto mai salvato aggiungi una nota e chiudi: il sottotitolo va a capo dopo la prima frase, `Annulla` e `Chiudi` rosso sono sopra la scheda, interi, e la scheda propone il solo pacchetto, col pulsante `Salva il pacchetto…` al centro.
+Con due confronti aperti in due finestre, chiedi all'agente di aprire la chat: la chat è in tutte e due le finestre, con gli stessi messaggi. Scrivi da una finestra: il messaggio compare anche nell'altra.
 
-## 16. La chat di lato
+## 16. La chiusura della chat
 
-Apri la chat dell'agente: è sempre di lato, dal lato opposto alla mini-mappa (a sinistra se la mini-mappa è nascosta), e la linea che la separa comincia dall'altezza della barra dei percorsi, senza attraversare la barra del titolo. Trascina quella linea: la chat si allarga e si stringe. Nel campo della chat `⇧⏎` va a capo, `⏎` invia, e `⌘↩` e `⇧⌘↩` non fanno niente. In una finestra ancora senza file la chat arriva sotto la barra del titolo: i messaggi che ci scorrono sotto passano dietro un vetro satinato, e il titolo si legge.
+Premi la × della chat: compare `Vuoi davvero terminare la sessione con l'agente?` con `Termina la sessione` e `Annulla`. `Annulla` lascia la chat com'era; `Termina la sessione` la chiude e scollega l'agente.
 
-## 17. La mini-mappa nelle Impostazioni
+## 17. La cartella non leggibile
 
-La posizione della mini-mappa (destra, sinistra, nascosta) si sceglie solo in `Impostazioni`: nella barra e nel menu `Vista` non ci sono più il pulsante e le voci per spostarla.
+Crea due cartelle: in una metti un file, l'altra lasciala vuota. Sulla cartella col file scegli nel Finder `Archivio` › `Ottieni informazioni` e in `Condivisione e permessi` metti `Nessun accesso` per te. Confronta le due cartelle: la cartella illeggibile è segnata come errore, e il riepilogo dice `1 non leggibile`, mai che le cartelle sono uguali. Rimetti i permessi com'erano.
 
-## 18. Le voci delle note nel menu
+## 18. L'agente e le note per lato
 
-Fai clic destro su una riga senza nota: c'è `Aggiungi una nota`, che la mette dal lato su cui hai fatto clic. Su una riga con la nota c'è `Modifica la nota`. Non ci sono più `Evidenzia in una nuova nota` né `Aggiungi alla nota`. Aggiungi una nota a metà della finestra, scrivi e premi `⏎`, poi toglila: le righe sopra restano ferme, senza un salto nemmeno per un attimo.
+Chiedi all'agente di aggiungere due note sulla stessa riga dello stesso lato: la seconda è rifiutata, e l'agente lo dice. Chiedigli una nota per lato sulla stessa riga: le due note compaiono affiancate.
 
-## 19. Niente inserimento automatico
+## 19. Il salvataggio del pacchetto
 
-Nel menu `Modifica` e in ogni menu del clic destro non c'è la voce `Inserimento automatico` di macOS.
-
-## 20. Lo scorrimento
-
-Apri un confronto lungo e dai un colpo di trackpad o di rotellina: lo scorrimento inerziale resta fluido fino all'arresto, in su e in giù, anche con la chat aperta.
-
-## 21. Il passo del tour sulla modifica
-
-Apri il tour fino al terzo passo: dice che all'inizio i file sono in modalità lettura, col lucchetto chiuso, e nessuna riga del riquadro comincia o finisce con una parola sola, in italiano e in inglese.
-
-## 22. L'aggiornamento
-
-Nella 1.6.2 scegli `Difform` › `Controlla aggiornamenti…`: la finestra propone la 1.7.0, e le note sono una pagina pulita nella lingua del Mac, senza il piè di pagina di GitHub e senza l'elenco dei file. Installa l'aggiornamento: Difform si riapre nella 1.7.0.
-
-## 23. Il doppio clic su una riga uguale
-
-In `Modalità lettura`, col lucchetto e la matita spenti, fai doppio clic su una riga uguale nei due file: il lucchetto si apre e la riga è modificabile, come succede con una riga diversa. Fai clic fuori: la modifica è applicata e il lucchetto si richiude.
-
-## 24. L'uscita con un agente al lavoro
-
-Chiedi all'agente di lavorare senza finestre (modalità senza finestre) o di aprire un confronto fuori dallo schermo, poi premi `⌘Q`. Le finestre spariscono, l'icona nel Dock se ne va e resta l'icona nella barra dei menu: il suo menu dice `Difform si chiude quando l'agente ha finito, entro 15 minuti` e ha `Esci adesso da Difform`. Chiedi all'agente di chiudere il confronto o di uscire dalla modalità senza finestre: entro pochi secondi Difform si chiude da solo e l'icona nella barra dei menu sparisce.
-
-## 25. Esci adesso da Difform
-
-Ripeti l'uscita della prova 24 e scegli `Esci adesso da Difform` dal menu dell'icona nella barra dei menu: Difform si chiude subito.
-
-## 26. I 15 minuti
-
-Ripeti l'uscita della prova 24 e lascia l'agente al lavoro: dopo 15 minuti Difform si chiude da solo, senza chiedere niente.
-
-## 27. I 15 minuti con la chat aperta
-
-Apri la chat dell'agente, dagli un lavoro lungo e premi `⌘Q`. Dopo 15 minuti, se la chat è ancora aperta, l'icona torna nel Dock e rimbalza, e compare `Vuoi lasciar lavorare l'agente per altri 15 minuti?`, col testo sotto e i pulsanti `Lascialo continuare` e `Esci da Difform`. `Lascialo continuare` fa sparire di nuovo l'icona dal Dock e dà all'agente altri 15 minuti; `Esci da Difform` chiude subito. Se non rispondi, Difform si chiude dopo altri 15 minuti.
-
-## 28. Riaprire Difform durante l'attesa
-
-Ripeti l'uscita della prova 24, poi riapri Difform dal Finder o dal Launchpad prima che si chiuda: torna com'era prima dell'uscita, con l'icona nel Dock e le finestre, e non si chiude più da solo.
-
-## 29. Niente riaperture dopo l'uscita
-
-Esci da Difform con `⌘Q`, senza agenti al lavoro. Chiedi all'agente di aprire un confronto: Difform resta chiuso, e l'agente ti dice che l'hai chiuso tu e ti chiede se riaprirlo. Rispondi di sì: l'agente avvia una sessione (`start_session`) e Difform si riapre. Anche il comando `difform` nel Terminale e il Finder lo riaprono come sempre.
-
-## 30. Il collegamento non apre Difform
-
-Con Difform chiuso, ricollega il connettore nell'agente (in Claude Code: `/mcp`, `difform`, `Reconnect`): il collegamento riesce e Difform resta chiuso.
-
-## 31. La chat su Sonnet
-
-Apri la chat dell'agente e chiedigli quale modello usa: risponde Sonnet.
+Apri un pacchetto `.difform`, modifica una riga, aggiungi una nota e premi `⌘S`: compare `Pacchetto aggiornato`. Chiudi e riapri il pacchetto: la modifica e la nota ci sono, e nella cronologia c'è il passo nuovo.
 
 ## Etichette testuali
 
-### e-naviga-note · Le note nella barra e nel menu
+### e-righe · Le righe con differenze
 <!-- chiavi:
-Previous note
-Next note
-Note %d of %d
-1 note
-%d notes
+~ line with differences between A and B
+Line with differences between A and B
+Teal for lines that differ, rose for lines only in A, lime for lines only in B.
+Blue for lines that differ, red for lines only in A, green for lines only in B.
 -->
-Nota precedente
-Nota successiva
-Nota %d di %d
-1 nota
-%d note
+~ riga con differenze tra A e B
+Riga con differenze tra A e B
+Verde acqua per le righe diverse, rosa per quelle presenti solo in A, verde lime per quelle presenti solo in B.
+Blu per le righe diverse, rosso per quelle presenti solo in A, verde per quelle presenti solo in B.
 
-### e-conteggi · I conteggi in righe
+### e-avviso-uscita · L'avviso dell'uscita
 <!-- chiavi:
-1 line only in A
-%d lines only in A
-1 line only in B
-%d lines only in B
-1 changed line
-%d changed lines
+Difform will quit once the agent finishes its current work (within %d minutes at most).
 -->
-1 riga solo in A
-%d righe solo in A
-1 riga solo in B
-%d righe solo in B
-1 riga diversa
-%d righe diverse
+Difform si chiuderà quando l'agente avrà completato il lavoro in corso (al massimo entro %d minuti).
 
-### e-differenze · Il conteggio delle differenze
+### e-file-prova · I file di prova
 <!-- chiavi:
-1 difference
-%d differences
+You can't apply changes to the sample files.
 -->
-1 differenza
-%d differenze
+Non è possibile applicare modifiche ai file di prova.
 
-### e-guidata · Le tre modalità
+### e-agente · La chat dell'agente
 <!-- chiavi:
-Read-only mode
-Guided editing
-Free editing
-Guided editing of the selected difference
-Change mode (now: %@)
+Agent: %@
+Do you really want to end the session with the agent?
+End session
 -->
-Modalità lettura
-Modifica guidata
-Modifica libera
-Modifica guidata della differenza selezionata
-Cambia modalità (ora: %@)
+Agente: %@
+Vuoi davvero terminare la sessione con l'agente?
+Termina la sessione
 
-### e-salvataggio · Gli avvisi del salvataggio
+### e-cronologia · La cronologia del pacchetto
 <!-- chiavi:
-File A updated
-File B updated
-Both files updated
-Package updated
-No changes to save
+The files are saved, but the package history couldn't be updated.
 -->
-File A aggiornato
-File B aggiornato
-Entrambi i file aggiornati
-Pacchetto aggiornato
-Nessuna modifica da salvare
+I file sono salvati, ma non è stato possibile aggiornare la cronologia del pacchetto.
 
-### e-note-menu · Le voci delle note
+### e-non-leggibili · I file non leggibili
 <!-- chiavi:
-Add a note
-Edit the note
+1 couldn't be read
+%d couldn't be read
 -->
-Aggiungi una nota
-Modifica la nota
+1 non leggibile
+%d non leggibili
 
-### e-chat · La larghezza della chat
+### e-chiusura · L'avviso di chiusura
 <!-- chiavi:
-Chat width
+There are pending changes: choose whether to apply them. Also, notes aren't stored in your documents: save the comparison as a package to keep them.
+Recommended
+The whole history of edits is applied to the copies in the package, together with the notes.
+The original files are never changed.
+You can export the copies whenever you like (%@).
+The package keeps the notes and the history of the comparison.
+Save the files only
 -->
-Larghezza della chat
-
-### e-segni · I suggerimenti del segno +
-<!-- chiavi:
-%@ line added in A: B doesn't have it
-%@ line added in B: A doesn't have it
--->
-%@ riga aggiunta in A: in B non c'è
-%@ riga aggiunta in B: in A non c'è
-
-### e-colori · Le righe dei colori e i temi
-<!-- chiavi:
-Line added in A
-Line added in B
-Teal for changed lines, rose for lines added in A, lime for lines added in B.
-Blue for changed lines, red for lines added in A, green for lines added in B.
--->
-Riga aggiunta in A
-Riga aggiunta in B
-Verde acqua per le righe diverse, rosa per quelle aggiunte in A, verde lime per quelle aggiunte in B.
-Blu per le righe diverse, rosso per quelle aggiunte in A, verde per quelle aggiunte in B.
-
-### e-riga-per-riga · Il confronto riga per riga e i blocchi
-<!-- chiavi:
-Every changed line is a difference of its own: three changed lines in a row count as three.
-If you want several consecutive different lines to count each as a change of its own instead of one block, turn on the line-by-line comparison. You can also choose how to treat trailing spaces, whether to collapse long runs of equal lines in the view, and whether long lines wrap.
--->
-Ogni riga diversa è una differenza a sé: tre righe diverse di seguito contano come tre.
-Se vuoi che più righe diverse consecutive contino ciascuna come una modifica a sé anziché come un blocco unico, attiva il confronto riga per riga. Puoi anche decidere come valutare gli spazi in fondo, se comprimere nella vista molte righe uguali, se le righe lunghe devono andare a capo.
-
-### e-tour-modifica · Il passo del tour sulla modifica
-<!-- chiavi:
-At first both files are in read-only mode, with the lock closed {lock.fill}. Double-click a line or\U00A0press\U00A0%@ to edit it: the lock opens\U00A0{lock.open.fill} and closes again when you're\U00A0done. Click {square.and.pencil} or\U00A0press\U00A0%@ to\U00A0enter free\U00A0editing. %@\U00A0confirms the changes. With\U00A0the\U00A0buttons beside a difference, or %@ %@, you copy A's version into B or\U00A0the\U00A0other way round.
--->
-All'inizio i file sono in modalità lettura, col lucchetto chiuso. Con un doppio clic su una riga o %@ la modifichi: il lucchetto si apre e si richiude quando hai finito. Con un clic su (icona) o %@ entri in modalità modifica libera. %@ conferma le modifiche. Con i pulsanti contestuali o %@ %@ copi la versione di A in B o viceversa.
-
-### e-note-pacchetto · Le note solo nel pacchetto
-<!-- chiavi:
-Notes are temporary jottings and aren't saved in the text files. To keep them from one session to the next, save the comparison as a package (.difform). Click **Save comparison** and choose the package.
-The notes won't be saved.\nSave the comparison as a package to keep them.
-A small file that stores\nthe paths of A and B, without the notes.
-Open %@
--->
-Le note sono appunti temporanei e non si salvano nei file di testo. Se vuoi che restino memorizzate tra una sessione e l'altra, salva il confronto come pacchetto (.difform). Clicca su **Salva il confronto** e scegli il pacchetto.
-Le note non saranno salvate.
-Salva il confronto come pacchetto per mantenerle.
-Un piccolo file che memorizza i percorsi di A e B, senza le note.
-Apri %@
-
-### e-non-salvato · Il pallino delle modifiche
-<!-- chiavi:
-Unsaved changes
--->
-Modifiche non salvate
-
-### e-uscita · L'uscita con un agente al lavoro
-<!-- chiavi:
-Let the agent work for another %d minutes?
-You quit Difform %d minutes ago, and the agent in the chat hasn't finished. If you quit now, its work stops.
-Let it go on
-Difform quits when the agent is done, within %d minutes
-Quit Difform now
--->
-Vuoi lasciar lavorare l'agente per altri %d minuti?
-Hai chiuso Difform %d minuti fa e l'agente della chat non ha ancora finito. Se esci adesso, il suo lavoro si interrompe.
-Lascialo continuare
-Difform si chiude quando l'agente ha finito, entro %d minuti
-Esci adesso da Difform
+Ci sono delle modifiche in sospeso: scegli se applicarle. Inoltre, le note non restano memorizzate nei tuoi documenti: salva il confronto come pacchetto per mantenerle.
+Consigliato
+L'intera cronologia delle modifiche è applicata alle copie nel pacchetto, insieme alle note.
+I file originali non vengono mai modificati.
+Puoi esportare le copie quando vuoi (%@).
+Il pacchetto conserva le note e la cronologia del confronto.
+Salva solo i file
 
 ## Prossimi passi
 
-- **Adesso**: le ventidue prove della 1.7.0 e le nove della 1.8.0, nella versione completa 1.8.0, e le etichette testuali.
+- **Adesso**: le diciannove prove della 1.9.0, nella versione completa 1.9.0, e le etichette testuali.
 - **Dopo**: le versioni nuove di Difform passano da qui, una prova per ogni funzione nuova o cambiata, e le etichette dei testi italiani nuovi.
