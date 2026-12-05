@@ -92,13 +92,25 @@ public enum PackageComparison {
         public let right: URL
     }
 
-    public static func create(at package: URL, left: URL, right: URL) throws {
+    /// Saves a new package. `leftText` and `rightText`, when given, are what each copy holds in
+    /// place of the file on disk (edits not saved yet, a second history step); `notes` go with it.
+    ///
+    /// The whole package is built and checked in a staging folder first, and only then takes the
+    /// place of the one already at `package`, in one step: a copy that fails half way leaves the
+    /// old package as it was (the 1.8.0 review: removing it first lost it when a copy failed).
+    public static func create(at package: URL, left: URL, right: URL, leftText: Data? = nil, rightText: Data? = nil, notes: [SavedNote] = []) throws {
         let fm = FileManager.default
-        if fm.fileExists(atPath: package.path) { try fm.removeItem(at: package) }
-        try fm.createDirectory(at: package.appendingPathComponent("A"), withIntermediateDirectories: true)
-        try fm.createDirectory(at: package.appendingPathComponent("B"), withIntermediateDirectories: true)
-        try fm.copyItem(at: left, to: package.appendingPathComponent("A").appendingPathComponent(left.lastPathComponent))
-        try fm.copyItem(at: right, to: package.appendingPathComponent("B").appendingPathComponent(right.lastPathComponent))
+        // The replacement folder macOS gives for this volume, which the sandbox allows too.
+        let stagingRoot = (try? fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: package, create: true))
+            ?? fm.temporaryDirectory.appendingPathComponent("difform-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: stagingRoot) }
+        let staging = stagingRoot.appendingPathComponent(package.lastPathComponent)
+        try fm.createDirectory(at: staging.appendingPathComponent("A"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: staging.appendingPathComponent("B"), withIntermediateDirectories: true)
+        let copyA = staging.appendingPathComponent("A").appendingPathComponent(left.lastPathComponent)
+        let copyB = staging.appendingPathComponent("B").appendingPathComponent(right.lastPathComponent)
+        try fm.copyItem(at: left, to: copyA)
+        try fm.copyItem(at: right, to: copyB)
         let manifest: [String: Any] = [
             "format": "difform-package", "version": 1,
             "left": ["name": left.lastPathComponent, "original": left.path],
@@ -106,8 +118,20 @@ public enum PackageComparison {
             "created": ISO8601DateFormatter().string(from: Date()),
         ]
         try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-            .write(to: package.appendingPathComponent("manifest.json"), options: .atomic)
-        try recordHistory(package, action: "saved")
+            .write(to: staging.appendingPathComponent("manifest.json"), options: .atomic)
+        try recordHistory(staging, action: "saved")
+        if leftText != nil || rightText != nil {
+            if let leftText { try leftText.write(to: copyA, options: .atomic) }
+            if let rightText { try rightText.write(to: copyB, options: .atomic) }
+            try recordHistory(staging, action: "unsaved edits")
+        }
+        try writeNotes(notes, to: staging)
+        _ = try open(staging)
+        if fm.fileExists(atPath: package.path) {
+            _ = try fm.replaceItemAt(package, withItemAt: staging)
+        } else {
+            try fm.moveItem(at: staging, to: package)
+        }
     }
 
     public static func open(_ package: URL) throws -> Contents {

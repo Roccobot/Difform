@@ -61,6 +61,33 @@ final class SavedComparisonTests: XCTestCase {
     }
 
     /// Bivio-11: a saved comparison is never a file or a folder to compare.
+    /// The 1.8.0 review: saving over a package removed it first, so a copy that failed lost it.
+    func testAFailedSaveLeavesTheOldPackageWhole() throws {
+        let package = dir.appendingPathComponent("prova.difform")
+        let note = SavedNote(author: "Rocco", person: true, side: "left", line: 1, change: nil, text: "vecchia")
+        try PackageComparison.create(at: package, left: dir.appendingPathComponent("a.txt"), right: dir.appendingPathComponent("b.txt"), notes: [note])
+        try PackageComparison.recordHistory(package, action: "save")
+        XCTAssertThrowsError(try PackageComparison.create(at: package, left: dir.appendingPathComponent("assente.txt"), right: dir.appendingPathComponent("b.txt")))
+        let contents = try PackageComparison.open(package)
+        XCTAssertEqual(try String(contentsOf: contents.left, encoding: .utf8), "uno\ndue\n")
+        XCTAssertEqual(PackageComparison.notes(package), [note])
+        XCTAssertEqual(PackageComparison.history(package).count, 2)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted(), ["a.txt", "b.txt", "prova.difform"], "no staging folder left beside it")
+    }
+
+    func testANewPackageTakesTheEditsAndTheNotes() throws {
+        let package = dir.appendingPathComponent("prova.difform")
+        try PackageComparison.create(at: package, left: dir.appendingPathComponent("a.txt"), right: dir.appendingPathComponent("b.txt"))
+        let note = SavedNote(author: "Rocco", person: true, side: "right", line: 2, change: nil, text: "nuova")
+        try PackageComparison.create(at: package, left: dir.appendingPathComponent("a.txt"), right: dir.appendingPathComponent("b.txt"),
+                                     rightText: Data("uno\nmodificato\n".utf8), notes: [note])
+        let contents = try PackageComparison.open(package)
+        XCTAssertEqual(try String(contentsOf: contents.right, encoding: .utf8), "uno\nmodificato\n")
+        XCTAssertEqual(try String(contentsOf: dir.appendingPathComponent("b.txt"), encoding: .utf8), "uno\nDUE\n", "the original stays as it was")
+        XCTAssertEqual(PackageComparison.history(package).map { $0["action"] as? String }, ["saved", "unsaved edits"])
+        XCTAssertEqual(PackageComparison.notes(package), [note])
+    }
+
     func testSavedComparisonsAreKnownByTheirExtension() {
         for name in ["a.dre", "b.DRE", "c.difform", "d.dif", "e.ref", "f.difref"] {
             XCTAssertTrue(SavedComparisonFile.isSaved(URL(fileURLWithPath: "/tmp/" + name)), name)

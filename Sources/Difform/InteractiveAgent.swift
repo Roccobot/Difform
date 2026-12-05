@@ -31,6 +31,9 @@ final class InteractiveAgent {
         return path.isEmpty ? nil : path
     }
 
+    /// The comparison the session works on.
+    private(set) var comparisonID: String?
+
     /// Starts the session for one comparison. `context` is what the agent that started it knows
     /// (the task so far), handed over so the new session doesn't start from nothing.
     func start(chat: AgentChat, comparisonID: String, left: URL?, right: URL?, context: String?) throws {
@@ -39,6 +42,7 @@ final class InteractiveAgent {
             throw AgentError("Claude Code was not found on this Mac: install it, or use agent mode from the terminal session.")
         }
         self.chat = chat
+        self.comparisonID = comparisonID
         var prompt = """
         You are the agent inside the chat panel of Difform, a diff viewer the person is looking at. \
         The person writes to you in that panel and your replies are shown there, so keep them short \

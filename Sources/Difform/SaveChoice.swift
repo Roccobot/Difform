@@ -7,20 +7,26 @@ import SwiftUI
 enum SaveChoice {
     /// Shows the sheet on `window`; `choose` gets true for a package, false for references.
     /// With `closeAnyway`, the sheet asks about closing a comparison with unsaved notes
-    /// (Bivio-20): `title` and `subtitle` say so, and a red Close button closes without saving.
+    /// (Bivio-20): `title` and `subtitle` say so, and a red Don't save button closes without
+    /// saving. With `saveFiles` too, the edits are pending as well, and one sheet asks about both
+    /// (the owner's 1.7.0 round, 15): a yellow button saves the files alone.
     static func present(on window: NSWindow, title: String = L("Save the comparison"),
                         subtitle: String = L("Two ways to keep it. Either one opens again with a double click."),
-                        closeAnyway: (() -> Void)? = nil, choose: @escaping (Bool) -> Void) {
+                        closeAnyway: (() -> Void)? = nil, saveFiles: (() -> Void)? = nil, choose: @escaping (Bool) -> Void) {
         let sheet = NSWindow(contentRect: .zero, styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
         sheet.titlebarAppearsTransparent = true
         sheet.titleVisibility = .hidden
-        let host = NSHostingController(rootView: SaveChoiceView(title: title, subtitle: subtitle, closeAnyway: closeAnyway.map { anyway in
-            { [weak window, weak sheet] in
-                guard let window, let sheet else { return }
-                window.endSheet(sheet)
-                anyway()
+        func ending(_ action: (() -> Void)?) -> (() -> Void)? {
+            action.map { act in
+                { [weak window, weak sheet] in
+                    guard let window, let sheet else { return }
+                    window.endSheet(sheet)
+                    act()
+                }
             }
-        }) { [weak window, weak sheet] picked in
+        }
+        let host = NSHostingController(rootView: SaveChoiceView(title: title, subtitle: subtitle, closeAnyway: ending(closeAnyway),
+                                                                saveFiles: ending(saveFiles)) { [weak window, weak sheet] picked in
             guard let window, let sheet else { return }
             window.endSheet(sheet)
             // The save panel opens once this sheet has gone.
@@ -36,6 +42,7 @@ struct SaveChoiceView: View {
     var title = L("Save the comparison")
     var subtitle = L("Two ways to keep it. Either one opens again with a double click.")
     var closeAnyway: (() -> Void)? = nil
+    var saveFiles: (() -> Void)? = nil
     let close: (Bool?) -> Void
     @Environment(\.colorScheme) private var colorScheme
 
@@ -47,20 +54,27 @@ struct SaveChoiceView: View {
             .keyboardShortcut(.cancelAction)
     }
 
-    /// Close, in a lighter red than the system's (the owner's 1.6.2 round, 03).
+    /// Don't save, in a lighter red than the system's (the owner's 1.6.2 round, 03).
     private static let closeRed = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             ? NSColor(srgbRed: 0.85, green: 0.36, blue: 0.33, alpha: 1)
             : NSColor(srgbRed: 0.95, green: 0.46, blue: 0.43, alpha: 1)
     })
 
+    /// Save the files only, in yellow (the owner's 1.7.0 round, 15).
+    private static let filesYellow = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor(srgbRed: 0.86, green: 0.69, blue: 0.29, alpha: 1)
+            : NSColor(srgbRed: 0.96, green: 0.80, blue: 0.42, alpha: 1)
+    })
+
     private var packageHalf: some View {
         SaveChoiceHalf(symbol: "shippingbox", title: L("Package with copies"), fileExtension: ".difform",
                        summary: L("A copy of A and B as they are now, in one file."),
-                       points: [L("The whole history of edits is applied to the copies in the package."),
-                                L("The original files are never touched."),
-                                LF("Export the copies whenever you like (%@).", exportKey)],
-                       button: L("Save package…"), centeredButton: closeAnyway != nil) { close(true) }
+                       points: [L("The whole history of edits is applied to the copies in the package, together with the notes."),
+                                L("The original files are never changed."),
+                                LF("You can export the copies whenever you like (%@).", exportKey)],
+                       button: L("Save package…"), recommended: closeAnyway != nil) { close(true) }
     }
 
     var body: some View {
@@ -73,14 +87,19 @@ struct SaveChoiceView: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            // Closing with unsaved notes: Cancel and Close above the card, half the width each, so
-            // they stand apart from the card's button; notes are kept only in a package, so the card
-            // offers that alone (the owner's 1.6.2 round, 03, and his choice Dre-01).
+            // Closing with unsaved notes: Don't save, Cancel and, with pending edits, Save the files
+            // only, in a row above the card, so they stand apart from the card's button; notes are
+            // kept only in a package, so the card offers that alone (the owner's 1.6.2 round, 03,
+            // his choice Dre-01 and his 1.7.0 round, 15).
             if let closeAnyway {
                 HStack(spacing: 12) {
-                    cancelButton(large: true)
-                    Button(L("Close"), role: .destructive, action: closeAnyway)
+                    Button(L("Don't save"), role: .destructive, action: closeAnyway)
                         .buttonStyle(ProminentButtonStyle(tint: Self.closeRed, large: true, wide: true))
+                    cancelButton(large: true)
+                    if let saveFiles {
+                        Button(L("Save the files only"), action: saveFiles)
+                            .buttonStyle(ProminentButtonStyle(tint: Self.filesYellow, large: true, wide: true))
+                    }
                 }
             }
             ZStack {
@@ -102,18 +121,23 @@ struct SaveChoiceView: View {
                 .overlay(card.strokeBorder(Theme.divider, lineWidth: 1))
                 .shadow(color: .black.opacity(colorScheme == .light ? 0.05 : 0), radius: 8, y: 2)
             }
-            // Saving alone: Cancel on the right, under the card.
+            // Saving alone: Cancel on the right, under the card. Closing: what the package keeps.
             if closeAnyway == nil {
                 HStack {
                     Spacer()
                     cancelButton()
                 }
+            } else {
+                Text(L("The package keeps the notes and the history of the comparison."))
+                    .font(.system(size: 11)).foregroundStyle(Theme.secondaryText)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.horizontal, 24)
         .padding(.top, 26)
         .padding(.bottom, 20)
-        .frame(width: closeAnyway == nil ? 680 : 460)
+        .frame(width: closeAnyway == nil ? 680 : (saveFiles == nil ? 460 : 560))
         .background(Theme.background)
     }
 }
@@ -125,14 +149,15 @@ private struct SaveChoiceHalf: View {
     let summary: String
     let points: [String]
     let button: String
-    /// Alone in the card that closes with notes, the button sits in the middle, under the two
-    /// centered buttons above (the owner's 1.7.0 screen test).
-    var centeredButton = false
+    /// Alone in the card that closes with notes: marked as the recommended way, a line under the
+    /// summary, and the button in the middle, under the buttons above (the owner's 1.7.0 screen
+    /// test and round, 15).
+    var recommended = false
     let action: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.accent.opacity(0.14))
                     Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.accent)
@@ -142,11 +167,21 @@ private struct SaveChoiceHalf: View {
                     Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text)
                     Text(fileExtension).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.secondaryText)
                 }
+                if recommended {
+                    Spacer(minLength: 8)
+                    Text(L("Recommended"))
+                        .textCase(.uppercase)
+                        .font(.system(size: 10, weight: .bold)).kerning(0.6)
+                        .foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(Capsule().fill(Theme.accent.opacity(0.12)))
+                }
             }
             Text(summary)
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
+            if recommended { Theme.divider.frame(height: 1) }
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(points, id: \.self) { point in
                     HStack(alignment: .firstTextBaseline, spacing: 7) {
@@ -159,7 +194,7 @@ private struct SaveChoiceHalf: View {
             Spacer(minLength: 4)
             Button(button, action: action)
                 .buttonStyle(ProminentButtonStyle(tint: Theme.accent))
-                .frame(maxWidth: centeredButton ? .infinity : nil)
+                .frame(maxWidth: recommended ? .infinity : nil)
         }
         .padding(22)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

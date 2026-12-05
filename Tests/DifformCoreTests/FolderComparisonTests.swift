@@ -35,6 +35,32 @@ final class FolderComparisonTests: XCTestCase {
         XCTAssertFalse(f.wasCancelled)
     }
 
+    /// The 1.8.0 review: an unreadable folder against an empty one came out equal, with no errors.
+    func testAnUnreadableFolderIsAnErrorNotAnEmptyOne() throws {
+        let fm = FileManager.default
+        let locked = dir.appendingPathComponent("chiusa"), empty = dir.appendingPathComponent("vuota")
+        try fm.createDirectory(at: locked, withIntermediateDirectories: true)
+        try fm.createDirectory(at: empty, withIntermediateDirectories: true)
+        try "dentro".write(to: locked.appendingPathComponent("file.txt"), atomically: true, encoding: .utf8)
+        try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+        let f = FolderComparison(left: locked, right: empty)
+        XCTAssertEqual(f.root.status, .error)
+        XCTAssertNotNil(f.root.errorMessage)
+        XCTAssertEqual(f.summary.errors, 1)
+
+        // The same inside a tree: the folder is an error, and its parent is not equal.
+        for side in ["A", "B"] { try fm.createDirectory(at: dir.appendingPathComponent("\(side)/chiusa"), withIntermediateDirectories: true) }
+        try "dentro".write(to: dir.appendingPathComponent("A/chiusa/file.txt"), atomically: true, encoding: .utf8)
+        try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: dir.appendingPathComponent("A/chiusa").path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.appendingPathComponent("A/chiusa").path) }
+        let tree = FolderComparison(left: dir.appendingPathComponent("A"), right: dir.appendingPathComponent("B"))
+        let items = Dictionary(uniqueKeysWithValues: tree.flattened().map { ($0.0.id, $0.0) })
+        XCTAssertEqual(items["chiusa"]?.status, .error)
+        XCTAssertEqual(tree.summary.errors, 1)
+        XCTAssertTrue(tree.summaryDescription.contains("1 error"))
+    }
+
     func testProgressAndCancel() {
         let flag = CancelFlag()
         flag.cancel()

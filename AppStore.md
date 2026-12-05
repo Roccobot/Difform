@@ -39,6 +39,16 @@ make appstore
 Il risultato è `build/AppStore/Difform.app`, firmato senza certificato (firma *ad hoc*) con i
 permessi della sandbox: si apre su questo Mac per provarla, ma non si può mandare ad Apple.
 
+Le parti comuni alle due edizioni (testi, esempi, icone, `Info.plist` e il manifesto della privacy
+`Resources/PrivacyInfo.xcprivacy`) si preparano una volta in `build/Shared` (`make shared`), e
+ogni edizione le copia e aggiunge le sue: lo Store il suo eseguibile, la versione completa anche
+Sparkle, lo strumento a riga di comando e il connettore per gli agenti.
+
+Il manifesto della privacy dichiara che Difform non traccia e non raccoglie dati, e le ragioni
+delle API che Apple chiede di dichiarare: le impostazioni dell'app (`UserDefaults`), le date dei
+file e delle cartelle che si aprono, e l'ora di sistema dei tasti che un agente manda a una
+finestra. Una funzione nuova che usa un'altra di quelle API la aggiunge al manifesto.
+
 ## Mandarla ad Apple
 
 Servono l'iscrizione all'Apple Developer Program (99 dollari l'anno) e Xcode.

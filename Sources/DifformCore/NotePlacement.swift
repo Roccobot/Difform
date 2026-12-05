@@ -51,15 +51,18 @@ public enum NotePlacement {
         return (asked == "left" ? "left" : "right", range.lowerBound + 1)
     }
 
-    /// One note per row (the owner's 1.6.2 round, B): the notes, by their index in `rows` (each
-    /// note's row, nil when it has none), that share a row with an earlier one, grouped under the
-    /// first. Notes saved by earlier versions can share one, and become one note.
-    public static func sharedRows(_ rows: [Int?]) -> [(keep: Int, merge: [Int])] {
-        var first: [Int: Int] = [:]
+    /// One note per side of a row (the owner's 1.6.2 round, B, widened to each side in his 1.7.0
+    /// round): the notes, by their index in `rows` (each note's row, nil when it has none) and
+    /// `sides` (a note with no side counts as A), that share a row and a side with an earlier one,
+    /// grouped under the first. Notes saved by earlier versions can share one, and become one note.
+    public static func sharedRows(_ rows: [Int?], sides: [String?]) -> [(keep: Int, merge: [Int])] {
+        struct Spot: Hashable { let row: Int; let right: Bool }
+        var first: [Spot: Int] = [:]
         var merged: [Int: [Int]] = [:]
         for (i, row) in rows.enumerated() {
             guard let row else { continue }
-            if let f = first[row] { merged[f, default: []].append(i) } else { first[row] = i }
+            let spot = Spot(row: row, right: i < sides.count && sides[i] == "right")
+            if let f = first[spot] { merged[f, default: []].append(i) } else { first[spot] = i }
         }
         return merged.keys.sorted().map { ($0, merged[$0]!) }
     }

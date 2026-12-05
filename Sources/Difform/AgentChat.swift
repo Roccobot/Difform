@@ -14,12 +14,14 @@ struct AgentChatMessage: Identifiable, Equatable {
 /// The conversation with an agent in agent mode. The person writes in the panel; the agent
 /// reads with wait_for_message (it waits until something arrives) and answers with
 /// send_message, so nobody has to switch between Difform and the chat window.
+/// One conversation for the whole app, shown in every window (owner's 1.8.0 notes, F): who works
+/// with windows rather than tabs follows the agent wherever it goes.
 @MainActor
 final class AgentChat: ObservableObject {
+    static let shared = AgentChat()
+    private init() {}
+
     @Published var isOpen = false
-    /// True while the message field has the keyboard: then ⌘↩ and ⇧⌘↩ don't open the editors,
-    /// and ⇧↩ starts a new line (the owner's 1.7.0 screen test).
-    var typing = false
     /// The panel is always at the side, opposite the minimap, or on the left when the minimap is
     /// hidden: the minimap's setting decides (the owner's 1.7.0 screen test).
     /// Its width is the person's, dragged on its edge, within these limits.
@@ -97,17 +99,29 @@ struct AgentChatHeader: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "sparkles").foregroundStyle(Theme.accentText)
-            // The agent's name as its client gives it; a call that names no agent shows none.
-            Text(chat.agentName == "Difform" ? L("Connected agent") : LF("Connected agent: %@", chat.agentName))
+            // The agent's short name (AgentNames); a call that names no agent shows none.
+            Text(chat.agentName == "Difform" ? L("Agent") : LF("Agent: %@", chat.agentName))
                 .font(.system(size: 12, weight: .semibold))
                 .lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 4)
-            Button { chat.close(byPerson: true) } label: { Image(systemName: "xmark") }
+            Button(action: confirmClose) { Image(systemName: "xmark") }
                 .buttonStyle(.hoverIcon)
                 .help(L("Close interactive agent mode"))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
+    }
+
+    /// The × ends the agent's session only once the person says so (owner's 1.8.0 notes, G).
+    private func confirmClose() {
+        let alert = NSAlert()
+        alert.messageText = L("Do you really want to end the session with the agent?")
+        alert.addButton(withTitle: L("End session"))
+        alert.addButton(withTitle: L("Cancel"))
+        let answer: (NSApplication.ModalResponse) -> Void = { [chat] response in
+            if response == .alertFirstButtonReturn { chat.close(byPerson: true) }
+        }
+        if let window = NSApp.keyWindow { alert.beginSheetModal(for: window, completionHandler: answer) } else { answer(alert.runModal()) }
     }
 }
 
@@ -115,6 +129,8 @@ struct AgentChatHeader: View {
 /// header sits in the path bar above it.
 struct AgentChatPanel: View {
     @ObservedObject var chat: AgentChat
+    /// Whether this window's message field has the keyboard (ComparisonModel.chatTyping).
+    var typing: (Bool) -> Void
     @ObservedObject private var prefs = Prefs.shared
     @State private var draft = ""
     @FocusState private var focused: Bool
@@ -176,8 +192,8 @@ struct AgentChatPanel: View {
             .allowsHitTesting(false)
         }
         .onAppear { focused = true }
-        .onChange(of: focused) { _, now in chat.typing = now }
-        .onDisappear { chat.typing = false }
+        .onChange(of: focused) { _, now in typing(now) }
+        .onDisappear { typing(false) }
     }
 
     private func send() {

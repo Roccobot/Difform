@@ -33,30 +33,34 @@ enum KeyCaps {
     /// right as they are.
     private static let symbolRise: [String: CGFloat] = ["lock.fill": 1.1, "lock.open.fill": 1.1]
 
+    /// Two pieces of text one after the other (the interpolation that replaces `+` on `Text`,
+    /// deprecated in macOS 26; a format of two placeholders that no string table translates).
+    private static func joined(_ a: Text, _ b: Text) -> Text { Text("\(a)\(b)") }
+
     /// Plain text in which every {name} is the SF Symbol of that name.
     private static func symbols(_ string: String) -> Text {
-        var result = Text("")
+        var result = Text(verbatim: "")
         var rest = Substring(string)
         while let open = rest.firstIndex(of: "{"), let close = rest[open...].firstIndex(of: "}") {
-            result = result + Text(rest[..<open])
+            result = joined(result, Text(rest[..<open]))
             let name = String(rest[rest.index(after: open)..<close])
-            result = result + Text(Image(systemName: name)).baselineOffset(symbolRise[name] ?? 0)
+            result = joined(result, Text(Image(systemName: name)).baselineOffset(symbolRise[name] ?? 0))
             rest = rest[rest.index(after: close)...]
         }
-        return result + Text(rest)
+        return joined(result, Text(rest))
     }
 
     /// The text with every `key` turned into a box, or only set in bold (`boxed` false: a box
     /// makes its line taller than the others, which a paragraph with a fixed line height, like
     /// the tour's, hides).
     static func text(_ string: String, fontSize: CGFloat = NSFont.preferredFont(forTextStyle: .callout).pointSize, boxed: Bool = true) -> Text {
-        var result = Text("")
+        var result = Text(verbatim: "")
         for (i, part) in string.components(separatedBy: "`").enumerated() where !part.isEmpty {
             if i % 2 == 1 {
-                result = result + (boxed ? Text(Image(nsImage: image(part, fontSize: fontSize))).baselineOffset(-fontSize * 0.2)
-                                         : Text(part).bold())
+                result = joined(result, boxed ? Text(Image(nsImage: image(part, fontSize: fontSize))).baselineOffset(-fontSize * 0.2)
+                                              : Text(part).bold())
             } else {
-                result = result + symbols(part)
+                result = joined(result, symbols(part))
             }
         }
         return result

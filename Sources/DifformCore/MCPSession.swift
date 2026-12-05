@@ -47,7 +47,7 @@ public final class MCPSession {
         case "initialize":
             let asked = params["protocolVersion"] as? String ?? Self.supportedVersions[0]
             if let client = params["clientInfo"] as? [String: Any], let name = client["name"] as? String {
-                agentName = name == "claude-code" ? "Claude Code" : name
+                agentName = AgentNames.display(name)
             }
             return ["jsonrpc": "2.0", "id": id, "result": [
                 "protocolVersion": Self.supportedVersions.contains(asked) ? asked : Self.supportedVersions[0],

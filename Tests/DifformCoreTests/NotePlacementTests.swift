@@ -29,13 +29,24 @@ struct NotePlacementTests {
         #expect(NotePlacement.shortcut(asked: "right", in: removed) == ("right", 7))
     }
 
-    /// One note per row (the owner's 1.6.2 round, B): notes sharing a row are grouped under the
-    /// first; notes with no row, or alone on theirs, are left as they are.
+    /// One note per side of a row: notes sharing a row and a side are grouped under the first;
+    /// notes with no row, or alone on theirs, are left as they are.
     @Test func notesSharingARowAreGrouped() {
-        let groups = NotePlacement.sharedRows([4, nil, 4, 7, 4, nil, 9, 7])
+        let rows: [Int?] = [4, nil, 4, 7, 4, nil, 9, 7]
+        let groups = NotePlacement.sharedRows(rows, sides: Array(repeating: "left", count: rows.count))
         #expect(groups.count == 2)
         #expect(groups[0].keep == 0 && groups[0].merge == [2, 4])
         #expect(groups[1].keep == 3 && groups[1].merge == [7])
-        #expect(NotePlacement.sharedRows([1, 2, nil, nil]).isEmpty)
+        #expect(NotePlacement.sharedRows([1, 2, nil, nil], sides: ["left", "left", nil, nil]).isEmpty)
+    }
+
+    /// The owner's 1.7.0 round (07): a row holds a note on A and one on B; a note with no side
+    /// counts as A.
+    @Test func aRowHoldsOneNotePerSide() {
+        #expect(NotePlacement.sharedRows([4, 4], sides: ["left", "right"]).isEmpty)
+        let groups = NotePlacement.sharedRows([4, 4, 4, 4], sides: ["left", "right", nil, "right"])
+        #expect(groups.count == 2)
+        #expect(groups[0].keep == 0 && groups[0].merge == [2])
+        #expect(groups[1].keep == 1 && groups[1].merge == [3])
     }
 }

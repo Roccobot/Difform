@@ -41,7 +41,7 @@ struct ComparisonView: View {
             if model.findVisible { findBar; Divider() }
             HStack(spacing: 0) {
                 if model.agentChat.isOpen && chatOnLeft {
-                    AgentChatPanel(chat: model.agentChat)
+                    AgentChatPanel(chat: model.agentChat) { [weak model] in model?.chatTyping = $0 }
                     Color.clear.frame(width: 1)
                 }
                 content
@@ -52,7 +52,7 @@ struct ComparisonView: View {
                     .tourArea(.text)
                 if model.agentChat.isOpen && !chatOnLeft {
                     Color.clear.frame(width: 1)
-                    AgentChatPanel(chat: model.agentChat)
+                    AgentChatPanel(chat: model.agentChat) { [weak model] in model?.chatTyping = $0 }
                 }
             }
             }
@@ -164,11 +164,11 @@ struct ComparisonView: View {
                 .onSubmit { model.findNext() }
                 .onChange(of: model.findText) { model.findCurrent = nil; model.updateFind() }
             Toggle(isOn: $model.findRegex) { Text(".*").font(.system(size: 11, weight: .semibold, design: .monospaced)) }
-                .toggleStyle(.button)
+                .toggleStyle(FindOptionStyle())
                 .tip(L("Regular expression"))
                 .onChange(of: model.findRegex) { model.updateFind() }
             Toggle(isOn: $model.findCaseSensitive) { Text("Aa").font(.system(size: 11, weight: .semibold)) }
-                .toggleStyle(.button)
+                .toggleStyle(FindOptionStyle())
                 .tip(L("Match case"))
                 .onChange(of: model.findCaseSensitive) { model.updateFind() }
             if model.editingUnlocked {
@@ -185,9 +185,17 @@ struct ComparisonView: View {
                 Button(L("Replace all")) { model.replaceAll() }
                     .disabled(model.findExpression == nil)
             }
-            Text(model.findText.isEmpty ? "" : (model.findMatches.isEmpty ? L("No results") : LF("%d rows", model.findMatches.count)))
-                .font(.system(size: 11))
-                .foregroundStyle(Theme.secondaryText)
+            // A fixed place for the count, so the row doesn't move as it changes (owner's 1.8.0
+            // notes, C): as wide as the longest of the two texts.
+            ZStack(alignment: .leading) {
+                Text(L("No results")).hidden()
+                Text(LF("%d rows", 8888)).hidden()
+                Text(model.findText.isEmpty ? "" : (model.findMatches.isEmpty ? L("No results") : LF("%d rows", model.findMatches.count)))
+            }
+            .font(.system(size: 11).monospacedDigit())
+            .foregroundStyle(Theme.secondaryText)
+            .lineLimit(1)
+            .fixedSize()
             Button { model.findNext(backwards: true) } label: { Image(systemName: "chevron.up") }
                 .tip(.findPrevious)
             Button { model.findNext() } label: { Image(systemName: "chevron.down") }
@@ -200,6 +208,25 @@ struct ComparisonView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .onAppear { findFocused = true }
+    }
+}
+
+/// The search's option buttons (.* and Aa): on, they are filled with the accent color and the
+/// label turns white, so their state reads at a glance (owner's 1.8.0 notes, C).
+struct FindOptionStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            configuration.label
+                .foregroundStyle(configuration.isOn ? Color.white : Theme.text)
+                .frame(minWidth: 26, minHeight: 20)
+                .background(RoundedRectangle(cornerRadius: 5)
+                    .fill(configuration.isOn ? Theme.accent : Color.clear))
+                .overlay(RoundedRectangle(cornerRadius: 5)
+                    .strokeBorder(configuration.isOn ? Theme.accent : Theme.outline, lineWidth: 1))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
     }
 }
 

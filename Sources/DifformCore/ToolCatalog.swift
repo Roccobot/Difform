@@ -9,10 +9,11 @@ public enum ToolCatalog {
         ["type": "object", "properties": properties, "required": required, "additionalProperties": false]
     }
 
-    static let idProp: [String: Any] = ["type": "string", "description": "comparison_id from open_comparison or list_comparisons. Omit for the frontmost window."]
+    // JSON-shaped constants ([String: Any] is not Sendable): written once, only ever read.
+    nonisolated(unsafe) static let idProp: [String: Any] = ["type": "string", "description": "comparison_id from open_comparison or list_comparisons. Omit for the frontmost window."]
 
     /// Name, description and input schema of every tool, as MCP's tools/list expects them.
-    public static let tools: [[String: Any]] = [
+    nonisolated(unsafe) public static let tools: [[String: Any]] = [
     ["name": "open_comparison",
      "description": "Open two files, two folders or two texts side by side in the Difform window, and return the comparison summary with its comparison_id. Give left_path/right_path for files or folders, or left_text/right_text for text you have in memory.",
      "inputSchema": schema([
@@ -50,7 +51,7 @@ public enum ToolCatalog {
         "side": ["type": "string", "enum": ["left", "right"]],
      ], required: ["line"])],
     ["name": "add_note",
-     "description": "Leave a note in the comparison window, shown right above a difference (or at the top when no difference is given). Use it to explain a change, flag a problem or answer the person inside the viewer. A line has one note at most: adding a second one there returns an error.",
+     "description": "Leave a note in the comparison window, shown right above a difference (or at the top when no difference is given). Use it to explain a change, flag a problem or answer the person inside the viewer. A row has one note at most on each side (A and B): adding a second one on the same side returns an error.",
      "inputSchema": schema([
         "comparison_id": idProp,
         "text": ["type": "string"],
@@ -103,7 +104,7 @@ public enum ToolCatalog {
      "description": "Clear every recent comparison (File › Recent comparisons › Clear recents). Ask the person first.",
      "inputSchema": schema([:])],
     ["name": "load_test_files",
-     "description": "Open Difform's two sample files (the ones of the tour), as File › Load test files does.",
+     "description": "Open Difform's two sample files (the ones of the tour), as File › Load test files does. They open as they ship and can't be saved: save refuses them; save_comparison as a package keeps edits.",
      "inputSchema": schema([:])],
     ["name": "check_file_associations",
      "description": "Which app opens .dre and .difform files; with fix true, makes Difform the one that opens them.",
@@ -201,13 +202,15 @@ public enum ToolCatalog {
     - Comparisons: open_comparison (two files, two folders or two texts), list_comparisons, \
     get_differences (structured, unified or summary), swap_sides, replace_side (another file on \
     one side), reload_comparison (the files again, as Try again), close_comparison, \
-    load_test_files (the tour's sample files). A file that can't be loaded leaves the other on its \
+    load_test_files (the tour's sample files, which open as they ship and can't be saved). A file \
+    that can't be loaded leaves the other on its \
     half: list_comparisons says which side and why (left_error, right_error).
     - Recent comparisons: list_recent_comparisons, remove_recent_comparison, \
     clear_recent_comparisons.
     - Moving the view: go_to_difference, go_to_line.
     - Talking in the window: add_note, list_notes, remove_note, clear_notes (notes above a \
-    difference; the person writes notes too, and a .difform package keeps them all), set_status \
+    difference, one at most on each side of a row; the person writes notes too, and a .difform \
+    package keeps them all), set_status \
     (a short line in the bottom bar).
     - View options: set_options (ignore whitespace, line-by-line comparison, side by side or \
     unified, minimap, collapsed lines, wrapping, invisible characters, which file \

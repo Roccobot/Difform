@@ -191,7 +191,7 @@
 "No changes to save" = "Nessuna modifica da salvare";
 "Editing on" = "Modifica attiva";
 "Allow editing" = "Consenti la modifica";
-"~ changed line: the highlighted parts differ between A and B" = "~ riga modificata: le parti evidenziate sono diverse fra A e B";
+"~ line with differences between A and B" = "~ riga con differenze tra A e B";
 "Colors" = "Colori";
 "Sea" = "Mare";
 "High legibility" = "Alta leggibilità";
@@ -201,7 +201,7 @@
 "Highlight intensity" = "Intensità delle evidenziature";
 "Reset" = "Ripristina";
 "Same line" = "Riga uguale";
-"Changed line" = "Riga modificata";
+"Line with differences between A and B" = "Riga con differenze tra A e B";
 "This pair of files or folders is already open" = "Questa coppia di file/cartelle è già aperta";
 "Edit in Difform" = "Modifica in Difform";
 "Edit freely in CotEditor" = "Modifica libera in CotEditor";
@@ -281,7 +281,7 @@
 "Guided editing" = "Modifica guidata";
 "Free editing" = "Modifica libera";
 "Change mode (now: %@)" = "Cambia modalità (ora: %@)";
-"Read-only mode" = "Modalità lettura";
+"Read-only mode" = "Lettura";
 "Guided editing of the selected difference" = "Modifica guidata della differenza selezionata";
 "Line-by-line comparison" = "Confronto riga per riga";
 "Every changed line is a difference of its own: three changed lines in a row count as three." = "Ogni riga diversa è una differenza a sé: tre righe diverse di seguito contano come tre.";
@@ -302,8 +302,9 @@
 "A preview that Anthropic turns on account by account: if Claude Code says channels are not available, the agent reads the chat only while it works." = "È un'anteprima che Anthropic attiva account per account: se Claude Code dice che i canali non sono disponibili, l'agente legge la chat solo mentre lavora.";
 "Interactive agent mode: %@" = "Modalità agente interattiva: %@";
 "Close interactive agent mode" = "Chiudi la modalità agente interattiva";
-"Connected agent: %@" = "Agente collegato: %@";
-"Connected agent" = "Agente collegato";
+"Agent: %@" = "Agente: %@";
+"Do you really want to end the session with the agent?" = "Vuoi davvero terminare la sessione con l'agente?";
+"End session" = "Termina la sessione";
 "Interactive agent mode is on: write here what to do with these files." = "La modalità agente interattiva è attiva: scrivi qui che cosa fare con questi file.";
 "The interactive session has ended. Close the panel, or ask the agent in the terminal to start it again." = "La sessione interattiva è terminata. Chiudi il pannello, oppure chiedi all'agente nel terminale di riavviarla.";
 "Export" = "Esporta";
@@ -334,8 +335,8 @@
 "References to the files" = "Riferimenti ai file";
 "Package with copies" = "Pacchetto con le copie";
 "Open %@" = "Apri %@";
-"The original files are never touched." = "I file originali non sono mai toccati.";
-"Export the copies whenever you like (%@)." = "Esporti le copie quando vuoi (%@).";
+"The original files are never changed." = "I file originali non vengono mai modificati.";
+"You can export the copies whenever you like (%@)." = "Puoi esportare le copie quando vuoi (%@).";
 "Save package…" = "Salva il pacchetto…";
 "Save a package with a copy of both files and a history of every change." = "Salva un pacchetto con la copia dei due file e la cronologia di ogni modifica.";
 "Save references to the two files." = "Salva i riferimenti ai due file.";
@@ -345,7 +346,11 @@
 "A deleted file is replaced (when you ask) by another." = "Un file eliminato è sostituito (su richiesta) da un altro.";
 "Save as…" = "Salva con nome…";
 "A copy of A and B as they are now, in one file." = "Una copia di A e B così come sono adesso, in un solo file.";
-"The whole history of edits is applied to the copies in the package." = "L'intera cronologia delle modifiche è applicata alle copie nel pacchetto.";
+"The whole history of edits is applied to the copies in the package, together with the notes." = "L'intera cronologia delle modifiche è applicata alle copie nel pacchetto, insieme alle note.";
+"Recommended" = "Consigliato";
+"Save the files only" = "Salva solo i file";
+"The package keeps the notes and the history of the comparison." = "Il pacchetto conserva le note e la cronologia del confronto.";
+"There are pending changes: choose whether to apply them. Also, notes aren't stored in your documents: save the comparison as a package to keep them." = "Ci sono delle modifiche in sospeso: scegli se applicarle. Inoltre, le note non restano memorizzate nei tuoi documenti: salva il confronto come pacchetto per mantenerle.";
 
 /* Loading */
 "Comparison cancelled" = "Confronto annullato";
@@ -493,15 +498,19 @@
 "%d lines only in B" = "%d righe solo in B";
 "1 changed line" = "1 riga diversa";
 "%d changed lines" = "%d righe diverse";
-"%@ line added in A: B doesn't have it" = "%@ riga aggiunta in A: in B non c'è";
-"%@ line added in B: A doesn't have it" = "%@ riga aggiunta in B: in A non c'è";
-"Line added in A" = "Riga aggiunta in A";
-"Line added in B" = "Riga aggiunta in B";
-"Teal for changed lines, rose for lines added in A, lime for lines added in B." = "Verde acqua per le righe diverse, rosa per quelle aggiunte in A, verde lime per quelle aggiunte in B.";
-"Blue for changed lines, red for lines added in A, green for lines added in B." = "Blu per le righe diverse, rosso per quelle aggiunte in A, verde per quelle aggiunte in B.";
+"%@ line only in A" = "%@ riga presente solo in A";
+"%@ line only in B" = "%@ riga presente solo in B";
+"Line only in A" = "Riga presente solo in A";
+"Line only in B" = "Riga presente solo in B";
+"Teal for lines that differ, rose for lines only in A, lime for lines only in B." = "Verde acqua per le righe diverse, rosa per quelle presenti solo in A, verde lime per quelle presenti solo in B.";
+"Blue for lines that differ, red for lines only in A, green for lines only in B." = "Blu per le righe diverse, rosso per quelle presenti solo in A, verde per quelle presenti solo in B.";
 "Chat width" = "Larghezza della chat";
 "Let the agent work for another %d minutes?" = "Vuoi lasciar lavorare l'agente per altri %d minuti?";
 "You quit Difform %d minutes ago, and the agent in the chat hasn't finished. If you quit now, its work stops." = "Hai chiuso Difform %d minuti fa e l'agente della chat non ha ancora finito. Se esci adesso, il suo lavoro si interrompe.";
 "Let it go on" = "Lascialo continuare";
-"Difform quits when the agent is done, within %d minutes" = "Difform si chiude quando l'agente ha finito, entro %d minuti";
+"Difform will quit once the agent finishes its current work (within %d minutes at most)." = "Difform si chiuderà quando l'agente avrà completato il lavoro in corso (al massimo entro %d minuti).";
+"The files are saved, but the package history couldn't be updated." = "I file sono salvati, ma non è stato possibile aggiornare la cronologia del pacchetto.";
+"You can't apply changes to the sample files." = "Non è possibile applicare modifiche ai file di prova.";
+"1 couldn't be read" = "1 non leggibile";
+"%d couldn't be read" = "%d non leggibili";
 "Quit Difform now" = "Esci adesso da Difform";

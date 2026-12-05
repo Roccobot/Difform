@@ -132,6 +132,7 @@ enum Theme {
     static let agentBackground = accentSoft
     /// The person's notes (Bivio-05): amber, so they never read as the agent's teal.
     static let noteFill = dynamic(0xFFF5DB, 0x3D3017)
+    static let noteFillActive = dynamic(0xFFE29A, 0x5C4415)          // the note being written
     static let noteEdge = dynamic(0xD99E33, 0xDBA13D)
     static let noteMark = dynamic(0xFFDB8C, 0x8C661F)
     /// The words an agent's note is about.
@@ -235,9 +236,9 @@ enum Theme {
     /// What a sign in the gutter means, for its tooltip.
     static func markerMeaning(_ kind: ChangeKind, sign: String) -> String {
         switch kind {
-        case .change: return L("~ changed line: the highlighted parts differ between A and B")
-        case .deletion: return LF("%@ line added in A: B doesn't have it", sign)
-        case .insertion: return LF("%@ line added in B: A doesn't have it", sign)
+        case .change: return L("~ line with differences between A and B")
+        case .deletion: return LF("%@ line only in A", sign)
+        case .insertion: return LF("%@ line only in B", sign)
         case .equal: return ""
         }
     }

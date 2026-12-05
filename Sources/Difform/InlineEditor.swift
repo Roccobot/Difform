@@ -74,6 +74,9 @@ struct PlainTextEditor: NSViewRepresentable {
     /// The side of a square in the bottom right corner where the pointer is an arrow, for a button
     /// drawn over the text (the round Apply); 0 for none.
     var arrowCorner: CGFloat = 0
+    /// False hides the scroll bar: free editing has the minimap, which already shows where the
+    /// text is (the owner's 1.8.0 notes, D).
+    var showsScroller = true
     /// Told the caret's line (0-based) when it moves.
     var onCaretLine: ((Int) -> Void)? = nil
     /// Given the text view once it is made (free editing scrolls the two editors together).
@@ -369,7 +372,7 @@ struct PlainTextEditor: NSViewRepresentable {
         let scroll = KeyTextView.scrollableTextView()
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
-        scroll.hasVerticalScroller = true
+        scroll.hasVerticalScroller = showsScroller
         let view = KeyTextView(frame: .zero)
         view.isRichText = false
         view.isEditable = editable
@@ -440,6 +443,7 @@ struct PlainTextEditor: NSViewRepresentable {
             view.setSelectedRange(NSRange(location: min(caret.location, (text as NSString).length), length: 0))
         }
         if view.font != font { view.font = font }
+        if scroll.hasVerticalScroller != showsScroller { scroll.hasVerticalScroller = showsScroller }
         if let lineKinds { view.lineKinds = lineKinds }
         view.lineGaps = lineGaps
     }
@@ -503,6 +507,7 @@ struct FullFileEditorView: View {
                         lineKinds: side == .left ? model.fullSnapshot.kinds.left : model.fullSnapshot.kinds.right,
                         numberFont: metrics.numberFont,
                         lineGaps: gaps(side),
+                        showsScroller: prefs.minimapPosition == .hidden,
                         onCaretLine: { line in model.fullCaret = (side, line) },
                         onMade: { view in model.freeScroll.attach(view, side: side) },
                         onCommit: { model.finishFullEditing() }, onCancel: { model.cancelFullEditing() })

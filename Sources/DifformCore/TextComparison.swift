@@ -27,9 +27,28 @@ public struct DiffRow: Identifiable, Sendable {
     /// The difference the row belongs to (nil for equal rows). In the standard mode every row of a
     /// run of different lines shares one (Blocchi-01); line by line, each row has its own.
     public var changeIndex: Int?
-    /// Character ranges (in Characters of each line) that differ, per line of the block.
-    public var leftHighlights: [[Range<Int>]] = []
-    public var rightHighlights: [[Range<Int>]] = []
+    /// Character ranges (in Characters of each line) that differ, per line of the block, when they
+    /// were worked out with the comparison; `TextComparison.highlights(of:)` gives them always.
+    var leftHighlights: [[Range<Int>]] = []
+    var rightHighlights: [[Range<Int>]] = []
+    /// A change row whose word differences are worked out only when it is shown.
+    var highlightsPending = false
+}
+
+/// Word differences worked out when a row is first shown, kept for the next time. Shared by the
+/// copies of one comparison, which never change their rows.
+final class HighlightStore: @unchecked Sendable {
+    private let lock = NSLock()
+    private var rows: [Int: (left: [[Range<Int>]], right: [[Range<Int>]])] = [:]
+
+    func value(_ row: Int, _ make: () -> (left: [[Range<Int>]], right: [[Range<Int>]])) -> (left: [[Range<Int>]], right: [[Range<Int>]]) {
+        lock.lock()
+        if let kept = rows[row] { lock.unlock(); return kept }
+        lock.unlock()
+        let made = make()
+        lock.lock(); rows[row] = made; lock.unlock()
+        return made
+    }
 }
 
 public struct DiffOptions: Sendable, Equatable {
@@ -48,9 +67,10 @@ public struct DiffOptions: Sendable, Equatable {
 }
 
 public struct TextComparison: Sendable {
-    public var left: TextDocument
-    public var right: TextDocument
-    public var rows: [DiffRow]
+    // Fixed once compared: the word differences worked out later belong to these rows and texts.
+    public private(set) var left: TextDocument
+    public private(set) var right: TextDocument
+    public private(set) var rows: [DiffRow]
     /// The rows of each difference, in order: one row line by line, the run of different rows
     /// between two equal ones in the standard mode.
     public var differenceRows: [Range<Int>]
@@ -58,7 +78,7 @@ public struct TextComparison: Sendable {
     public var onlyInA: Int
     public var onlyInB: Int
     public var changed: Int
-    public var options: DiffOptions
+    public private(set) var options: DiffOptions
 
     /// The first row of each difference.
     public var changeRows: [Int] { differenceRows.map(\.lowerBound) }
@@ -72,6 +92,20 @@ public struct TextComparison: Sendable {
     public var isIdentical: Bool { changeRows.isEmpty }
     /// The texts differ only in what the options ignore (whitespace, line endings).
     public var bytesDiffer: Bool
+    private let lateHighlights = HighlightStore()
+
+    /// The changed lines whose word differences are worked out with the comparison; past them, a
+    /// row's are worked out when it is first shown (the 1.8.0 review: on two very different texts
+    /// of 150,000 lines they took two thirds of the time).
+    static let eagerHighlightLines = 5_000
+
+    /// The character ranges that differ in each line of a row, on each side.
+    public func highlights(of row: DiffRow) -> (left: [[Range<Int>]], right: [[Range<Int>]]) {
+        guard row.highlightsPending else { return (row.leftHighlights, row.rightHighlights) }
+        return lateHighlights.value(row.id) {
+            WordDiff.highlights(left: Array(left.lines[row.left]), right: Array(right.lines[row.right]), ignoreWhitespace: options.ignoreWhitespace)
+        }
+    }
 
     public init(left: TextDocument, right: TextDocument, options: DiffOptions = DiffOptions()) {
         self.left = left
@@ -147,6 +181,7 @@ public struct TextComparison: Sendable {
         rows.reserveCapacity(max(left.count, right.count) + 16)
         var changeIndex = 0
         var ia = 0, ib = 0
+        var eagerLines = 0
 
         func emitGap(_ aEnd: Int, _ bEnd: Int) {
             guard ia < aEnd || ib < bEnd else { return }
@@ -157,9 +192,14 @@ public struct TextComparison: Sendable {
             for block in perRow ? blocks.flatMap(LinePairing.perLine) : blocks {
                 var row = DiffRow(id: rows.count, kind: block.kind, left: block.a, right: block.b, changeIndex: changeIndex)
                 if block.kind == .change && options.wordDiff {
-                    let hl = WordDiff.highlights(left: Array(left[block.a]), right: Array(right[block.b]), ignoreWhitespace: options.ignoreWhitespace)
-                    row.leftHighlights = hl.left
-                    row.rightHighlights = hl.right
+                    if eagerLines < eagerHighlightLines {
+                        eagerLines += block.a.count + block.b.count
+                        let hl = WordDiff.highlights(left: Array(left[block.a]), right: Array(right[block.b]), ignoreWhitespace: options.ignoreWhitespace)
+                        row.leftHighlights = hl.left
+                        row.rightHighlights = hl.right
+                    } else {
+                        row.highlightsPending = true
+                    }
                 }
                 rows.append(row)
                 if perRow { changeIndex += 1 }

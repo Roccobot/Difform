@@ -112,16 +112,36 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
                 }
                 return false
             }
+            // One sheet for the notes and, when there are any, the pending edits (the owner's 1.7.0
+            // round, 15): Don't save drops both, Save the files only writes the edits and drops the
+            // notes, the package keeps both in its copies.
+            let dirty = model.isDirty
             SaveChoice.present(on: sender, title: L("Do you want to close the files?"),
-                               subtitle: L("The notes won't be saved.\nSave the comparison as a package to keep them."),
+                               subtitle: dirty
+                                   ? L("There are pending changes: choose whether to apply them. Also, notes aren't stored in your documents: save the comparison as a package to keep them.")
+                                   : L("The notes won't be saved.\nSave the comparison as a package to keep them."),
                                closeAnyway: { [weak self, weak sender] in
                                    self?.notesCloseConfirmed = true
+                                   self?.discardConfirmed = true
                                    DispatchQueue.main.async { sender?.performClose(nil) }
-                               }) { [weak self] asPackage in self?.saveComparison(asPackage: asPackage, thenClose: true) }
+                               },
+                               saveFiles: dirty ? { [weak self, weak sender] in
+                                   guard let self, let sender else { return }
+                                   DispatchQueue.main.async {
+                                       guard self.model.save(in: sender) else { return }
+                                       self.notesCloseConfirmed = true
+                                       sender.performClose(nil)
+                                   }
+                               } : nil) { [weak self] asPackage in self?.saveComparison(asPackage: asPackage, thenClose: true) }
             return false
         }
         notesCloseConfirmed = false
-        guard confirmDiscard(sender) else { return false }
+        // The sheet above already asked about the edits.
+        if discardConfirmed {
+            discardConfirmed = false
+        } else {
+            guard confirmDiscard(sender) else { return false }
+        }
         // The last comparison window goes back to the start screen instead of closing.
         let others = AppController.shared.controllers.filter { $0 !== self && ($0.window?.isVisible ?? false) }
         if others.isEmpty && !AppController.shared.isTerminating && (model.left != nil || model.right != nil) {
@@ -233,6 +253,9 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
 
     /// Set once the person chose to close a comparison with unsaved notes, or saved them.
     private var notesCloseConfirmed = false
+    /// Set once the closing sheet has settled the pending edits too: dropped, or kept in a package
+    /// whose copies have them (the original files are never changed).
+    private var discardConfirmed = false
 
     private func saveComparison(asPackage: Bool, thenClose: Bool = false) {
         guard let window else { return }
@@ -246,7 +269,10 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
             guard response == .OK, let url = panel.url, let self else { return }
             do {
                 try self.model.saveComparison(to: url, asPackage: asPackage)
-                if thenClose { DispatchQueue.main.async { window.performClose(nil) } }
+                if thenClose {
+                    if asPackage { self.discardConfirmed = true }
+                    DispatchQueue.main.async { window.performClose(nil) }
+                }
             } catch { NSAlert(error: error).beginSheetModal(for: window) }
         }
     }
@@ -318,10 +344,10 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
         // While a block editor is open, ⌘↩ belongs to it (it applies the block).
         // Neither while the agent chat's field has the keyboard (the owner's 1.7.0 screen test).
         case #selector(editWholeFiles(_:)):
-            return model.textComparison != nil && model.editing == nil && !model.agentChat.typing
+            return model.textComparison != nil && model.editing == nil && !model.chatTyping
         case #selector(editSelectedFromKeyboard(_:)):
             // Not while a note is written: its keys are the note's (the owner's 1.6.2 round).
-            return (model.textComparison?.changeCount ?? 0) > 0 && model.editing == nil && model.fullDraft == nil && !model.writingNote && !model.agentChat.typing
+            return (model.textComparison?.changeCount ?? 0) > 0 && model.editing == nil && model.fullDraft == nil && !model.writingNote && !model.chatTyping
         case #selector(saveComparison(_:)):
             return model.left?.url != nil && model.right?.url != nil && !(model.left?.isDirectory ?? false)
         case #selector(exportPackage(_:)):
