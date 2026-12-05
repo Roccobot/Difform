@@ -236,15 +236,31 @@ def inline_md(text):
 # label in backticks showed them as quotes; the universal rule on characters says the same).
 TITLE_QUOTES = '`\u00b4"\u2018\u2019\u201c\u201d\u00ab\u00bb'
 
+# A title has no emoji (the owner's rule of 2026-12-05, from Difform 1.7.0-02, where the Return key
+# written as U+21A9 was drawn as a coloured emoji instead of the text sign U+23CE). The characters
+# are those Unicode marks Emoji=Yes outside ASCII, plus U+FE0F, which asks any symbol for its
+# coloured form. The keys of macOS are text signs: the command, shift, option, control, return,
+# delete, escape and tab signs.
+TITLE_EMOJI = re.compile(
+    '[\u203c\u2049\u2139\u2194-\u2199\u21a9\u21aa\u231a\u231b\u2328\u23cf\u23e9-\u23f3'
+    '\u23f8-\u23fa\u24c2\u25aa\u25ab\u25b6\u25c0\u25fb-\u25fe\u2600-\u27bf\u2934\u2935'
+    '\u2b05-\u2b07\u2b1b\u2b1c\u2b50\u2b55\u3030\u303d\u3297\u3299\U0001f000-\U0001faff\ufe0f]')
+
 
 def check_title(kind, ident, title, code=False):
-    """Stops the build on a quote other than the apostrophe in a title. A question's title is
-    rendered as markdown, so there a backtick marks a label or a command in code, as in the
-    paragraphs (the owner's choice of 2026-10-31); the other titles are plain text."""
+    """Stops the build on a quote other than the apostrophe, or on an emoji, in a title. A
+    question's title is rendered as markdown, so there a backtick marks a label or a command in
+    code, as in the paragraphs (the owner's choice of 2026-10-31); the other titles are plain
+    text."""
     quotes = TITLE_QUOTES.replace('`', '') if code else TITLE_QUOTES
     found = sorted({c for c in title if c in quotes})
     if found:
         raise SystemExit(f"{kind} {ident}: nei titoli solo l'apice ', non {' '.join(found)}")
+    emoji = sorted({c for c in title if TITLE_EMOJI.match(c)})
+    if emoji:
+        marks = ' '.join(f'U+{ord(c):04X}' for c in emoji)
+        raise SystemExit(f"{kind} {ident}: nei titoli niente emoji ({marks}); un tasto si scrive "
+                         "col suo segno testuale, Invio con U+23CE")
 
 
 def test_title(item):
