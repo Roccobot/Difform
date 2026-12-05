@@ -22,9 +22,9 @@ struct DiffPalette: Identifiable, Equatable {
 
     var summary: String {
         switch id {
-        case "sea": return L("Teal for changed lines, rose for lines added in A, lime for lines added in B.")
+        case "sea": return L("Teal for lines that differ, rose for lines only in A, lime for lines only in B.")
         case "clear": return L("Blue, orange and bluish green: told apart by most people with color blindness.")
-        default: return L("Blue for changed lines, red for lines added in A, green for lines added in B.")
+        default: return L("Blue for lines that differ, red for lines only in A, green for lines only in B.")
         }
     }
 

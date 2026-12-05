@@ -68,7 +68,28 @@ final class DiffEngineTests: XCTestCase {
         XCTAssertEqual(c.rows.filter { $0.kind == .equal }.count, 2)
         let kinds = c.changeRows.map { c.rows[$0].kind }
         XCTAssertEqual(kinds.first, .change)
-        XCTAssertFalse(c.rows[c.changeRows[0]].rightHighlights.isEmpty)
+        XCTAssertFalse(c.highlights(of: c.rows[c.changeRows[0]]).right.isEmpty)
+    }
+
+    /// The 1.8.0 review: on big, very different texts the word differences took most of the time.
+    /// Past the first changed lines they are worked out when a row is shown, and come out the same.
+    func testLateWordDifferencesMatchTheEarlyOnes() {
+        // Every other line changed: one change row of two lines each time.
+        let count = 2 * TextComparison.eagerHighlightLines
+        let a = (0..<count).map { "riga \($0) con testo uguale" }
+        let b = (0..<count).map { $0 % 2 == 1 ? "riga \($0) con testo diverso" : "riga \($0) con testo uguale" }
+        let c = TextComparison(left: TextDocument(title: "a", text: a.joined(separator: "\n")),
+                               right: TextDocument(title: "b", text: b.joined(separator: "\n")))
+        let late = c.rows.filter(\.highlightsPending)
+        XCTAssertFalse(late.isEmpty, "the rows past the first changed lines wait to be shown")
+        XCTAssertEqual(c.rows.first { $0.kind == .change }?.highlightsPending, false, "the first ones are ready at once")
+        for row in late.prefix(50) {
+            let now = WordDiff.highlights(left: Array(c.left.lines[row.left]), right: Array(c.right.lines[row.right]), ignoreWhitespace: false)
+            let shown = c.highlights(of: row)
+            XCTAssertEqual(shown.left, now.left)
+            XCTAssertEqual(shown.right, now.right)
+            XCTAssertFalse(shown.right.joined().isEmpty)
+        }
     }
 
     func testIgnoreWhitespace() {

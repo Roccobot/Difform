@@ -8,6 +8,9 @@ import SwiftUI
 /// Author: Rocco Casadei, a.k.a. Roccobot
 struct NoteCardView: View {
     let note: AgentNote
+    /// Side by side, the note on B of the same row, which shares this line of cards (the owner's
+    /// 1.7.0 round, 07: one note on each side of a row).
+    var partner: AgentNote? = nil
     @ObservedObject var model: ComparisonModel
     @ObservedObject var prefs = Prefs.shared
     let metrics: TextMetrics
@@ -15,19 +18,29 @@ struct NoteCardView: View {
     let blocks: Bool
 
     var body: some View {
-        if blocks, let side = note.side {
+        if blocks, let partner {
+            // Both cards reach the bottom of the line, so each frame meets its half of the row.
             HalvesLayout(gutter: CenterGutter.width) {
-                if side == "left" { card } else { Color.clear.frame(height: 1) }
+                card(note, fills: true)
                 Color.clear.frame(height: 1)
-                if side == "right" { card } else { Color.clear.frame(height: 1) }
+                card(partner, fills: true)
+            }
+            // Measure the shared row at its content height, then stretch the shorter card.
+            .fixedSize(horizontal: false, vertical: true)
+        } else if blocks, let side = note.side {
+            HalvesLayout(gutter: CenterGutter.width) {
+                if side == "left" { card(note) } else { Color.clear.frame(height: 1) }
+                Color.clear.frame(height: 1)
+                if side == "right" { card(note) } else { Color.clear.frame(height: 1) }
             }
         } else {
-            card
+            card(note)
         }
     }
 
-    private var card: some View {
-        NoteCard(note: note, model: model, metrics: metrics)
+    private func card(_ note: AgentNote, fills: Bool = false) -> some View {
+        NoteCard(note: note, model: model, metrics: metrics, fills: fills)
+            .id(note.id)
             .padding(.top, 4)
     }
 }
@@ -37,6 +50,8 @@ private struct NoteCard: View {
     let note: AgentNote
     @ObservedObject var model: ComparisonModel
     let metrics: TextMetrics
+    /// As tall as the line of cards it shares with the note on the other side.
+    var fills = false
     @State private var draft = ""
     @State private var renaming = false
     @State private var name = ""
@@ -57,8 +72,18 @@ private struct NoteCard: View {
                         .textFieldStyle(.plain)
                         .focused($focused)
                         .onSubmit { model.setNoteText(note.id, draft) }
-                        .onAppear { draft = note.text; focused = true }
                         .onChange(of: focused) { _, now in if !now { model.setNoteText(note.id, draft) } }
+                        // The field takes the keyboard once its row is in the window: a note added
+                        // while another was being written appears in a row the table makes a
+                        // moment later, and a focus asked for before that was lost (the owner's
+                        // 1.7.0 round, 07: only the first note could be written at once).
+                        .task(id: note.id) {
+                            draft = note.text
+                            for _ in 0..<10 where !focused {
+                                focused = true
+                                try? await Task.sleep(for: .milliseconds(40))
+                            }
+                        }
                 } else {
                     Text(note.text.isEmpty ? L("Double-click to write the note") : note.text)
                         .foregroundStyle(note.text.isEmpty ? Theme.secondaryText : Theme.text)
@@ -75,9 +100,10 @@ private struct NoteCard: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
-        .background(NoteColors.fill(note))
+        .frame(maxHeight: fills ? .infinity : nil, alignment: .top)
+        .background(NoteColors.fill(note, active: editing))
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: NoteColors.radius, topTrailingRadius: NoteColors.radius))
-        .overlay(NoteFrame(top: true).stroke(NoteColors.edge(note), lineWidth: 1.5))
+        .overlay(NoteFrame(top: true).stroke(NoteColors.edge(note), lineWidth: NoteColors.lineWidth(active: editing)))
         .padding(.horizontal, NoteColors.inset)
     }
 
@@ -134,6 +160,8 @@ struct NoteFrame: Shape {
 struct NoteEmbrace: View {
     let note: AgentNote
     let blocks: Bool
+    /// The note being written: its frame is drawn thicker, like its card's.
+    var active = false
 
     var body: some View {
         if blocks, let side = note.side {
@@ -149,7 +177,7 @@ struct NoteEmbrace: View {
     }
 
     private var edge: some View {
-        NoteFrame(top: false).stroke(NoteColors.edge(note), lineWidth: 1.5)
+        NoteFrame(top: false).stroke(NoteColors.edge(note), lineWidth: NoteColors.lineWidth(active: active))
             .padding(.horizontal, NoteColors.inset)
             .padding(.bottom, 1)
     }
@@ -158,7 +186,13 @@ struct NoteEmbrace: View {
 enum NoteColors {
     static let radius: CGFloat = 8
     static let inset: CGFloat = 4
-    static func fill(_ note: AgentNote) -> Color { note.person ? Theme.noteFill : Theme.agentBackground }
+    /// The note being written is filled more strongly and framed thicker, so it reads as the
+    /// active one (the owner's 1.7.0 round, 08).
+    static func fill(_ note: AgentNote, active: Bool = false) -> Color {
+        if active { return note.person ? Theme.noteFillActive : Theme.agentAccent.opacity(0.26) }
+        return note.person ? Theme.noteFill : Theme.agentBackground
+    }
+    static func lineWidth(active: Bool) -> CGFloat { active ? 2.5 : 1.5 }
     static func edge(_ note: AgentNote) -> Color { note.person ? Theme.noteEdge : Theme.agentAccent }
     static func mark(_ note: AgentNote) -> Color { note.person ? Theme.noteMark : Theme.agentMark }
 }
@@ -257,9 +291,10 @@ final class SelectionNoteMenu: NSObject {
               // about the words would make no sense there (Bivio-22).
               controller.model.editing == nil, controller.model.fullDraft == nil
         else { return }
-        let item = NSMenuItem(title: controller.model.noteMenuTitle(rowIndex: row), action: #selector(addNote(_:)), keyEquivalent: "")
+        let side = Self.pointerSide(in: controller.window)
+        let item = NSMenuItem(title: controller.model.noteMenuTitle(rowIndex: row, side: side), action: #selector(addNote(_:)), keyEquivalent: "")
         item.target = self
-        item.representedObject = [row, Self.pointerSide(in: controller.window) == "left" ? 0 : 1]
+        item.representedObject = [row, side == "left" ? 0 : 1]
         menu.addItem(item)
         added = [(menu, item)]
     }

@@ -14,6 +14,11 @@ public struct TextDocument: Sendable {
     public var lineEnding: LineEnding
     public var endsWithNewline: Bool
     public var byteCount: Int
+    /// Only for a document read with mixed line endings: the lines as read, each with its own
+    /// terminator (0 none, 1 LF, 2 CRLF, 3 CR), so saving gives every line still there its own
+    /// back (the 1.8.0 review: they all became LF, even on lines nobody touched).
+    var readLines: [String] = []
+    var readTerminators: [UInt8] = []
 
     public init(title: String, path: String? = nil, text: String, encodingName: String = "UTF-8", byteCount: Int? = nil) {
         self.title = title
@@ -24,11 +29,16 @@ public struct TextDocument: Sendable {
         self.lines = split.lines
         self.lineEnding = split.ending
         self.endsWithNewline = split.endsWithNewline
+        if split.ending == .mixed {
+            readLines = split.lines
+            readTerminators = split.terminators
+        }
     }
 
     /// Splits on LF, CRLF and CR. A final terminator does not create an extra empty line.
-    static func splitLines(_ text: String) -> (lines: [String], ending: LineEnding, endsWithNewline: Bool) {
+    static func splitLines(_ text: String) -> (lines: [String], ending: LineEnding, endsWithNewline: Bool, terminators: [UInt8]) {
         var lines: [String] = []
+        var terminators: [UInt8] = []
         // Room for exactly as many lines as there are (a guess from the size reserved up to
         // twice as much on short lines, megabytes on big files).
         var breaks = 0
@@ -48,11 +58,14 @@ public struct TextDocument: Sendable {
                 var next = utf8.index(after: i)
                 if byte == 0x0D, next != utf8.endIndex, utf8[next] == 0x0A {
                     crlf += 1
+                    terminators.append(2)
                     next = utf8.index(after: next)
                 } else if byte == 0x0D {
                     cr += 1
+                    terminators.append(3)
                 } else {
                     lf += 1
+                    terminators.append(1)
                 }
                 i = next
                 start = next
@@ -63,6 +76,7 @@ public struct TextDocument: Sendable {
         }
         if start != utf8.endIndex {
             lines.append(String(text[start..<utf8.endIndex]))
+            terminators.append(0)
             endsWithNewline = false
         }
         let kinds = [lf > 0, crlf > 0, cr > 0].filter { $0 }.count
@@ -72,10 +86,16 @@ public struct TextDocument: Sendable {
         else if cr > 0 { ending = .cr }
         else if lf > 0 { ending = .lf }
         else { ending = .none }
-        return (lines, ending, endsWithNewline)
+        return (lines, ending, endsWithNewline, kinds > 1 ? terminators : [])
     }
 
+    private static let separators = ["", "\n", "\r\n", "\r"]
+
+    /// The text with its line endings: one kind for the whole text, or, for a text read with mixed
+    /// endings, each line's own (lines added since then take the most common one). Choosing a
+    /// line ending in the menu makes them all the same: that is the explicit normalisation.
     public var text: String {
+        if lineEnding == .mixed, !readTerminators.isEmpty { return mixedText }
         let sep: String
         switch lineEnding {
         case .crlf: sep = "\r\n"
@@ -83,6 +103,27 @@ public struct TextDocument: Sendable {
         default: sep = "\n"
         }
         return lines.joined(separator: sep) + (endsWithNewline ? sep : "")
+    }
+
+    private var mixedText: String {
+        var counts = [0, 0, 0, 0]
+        for t in readTerminators { counts[Int(t)] += 1 }
+        let common = UInt8((1...3).max { counts[$0] < counts[$1] } ?? 1)
+        var interner = TokenInterner<String>()
+        let read = readLines.map { interner.id($0) }, now = lines.map { interner.id($0) }
+        var terminators = [UInt8](repeating: common, count: lines.count)
+        for run in DiffEngine.matches(read, now) {
+            for k in 0..<run.length where readTerminators[run.aStart + k] != 0 {
+                terminators[run.bStart + k] = readTerminators[run.aStart + k]
+            }
+        }
+        var out = ""
+        out.reserveCapacity(byteCount + lines.count)
+        for (i, line) in lines.enumerated() {
+            out += line
+            if i < lines.count - 1 || endsWithNewline { out += Self.separators[Int(terminators[i])] }
+        }
+        return out
     }
 }
 

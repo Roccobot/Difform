@@ -42,6 +42,7 @@ final class FreeScrollSync {
                 MainActor.assumeIsolated { self?.report() }
             },
         ]
+        paintFind(in: view, side: side)
     }
 
     /// Free editing has closed: the editors go away with it.
@@ -137,11 +138,18 @@ final class FreeScrollSync {
     /// Puts the caret at the start of a line and scrolls it a quarter of the way down; the
     /// other editor follows.
     func show(line: Int, side: Side) {
-        guard let view = views[side], let scroll = view.enclosingScrollView else { return }
+        guard let view = views[side] else { return }
         let ns = view.string as NSString
         let location = line < view.lineStarts.count ? view.lineStarts[line] : ns.length
         view.window?.makeFirstResponder(view)
         view.setSelectedRange(NSRange(location: location, length: 0))
+        reveal(line: line, side: side)
+    }
+
+    /// Scrolls a line a quarter of the way down, the keyboard and the caret where they are (the
+    /// search moves through its results from its own field); the other editor follows.
+    func reveal(line: Int, side: Side) {
+        guard let view = views[side], let scroll = view.enclosingScrollView else { return }
         let clip = scroll.contentView
         let top = (extent(of: line, in: view)?.y ?? view.frame.height) - clip.bounds.height / 4
         let y = min(max(0, top), max(0, view.frame.height - clip.bounds.height))
@@ -150,6 +158,39 @@ final class FreeScrollSync {
             scroll.reflectScrolledClipView(clip)
         } else {
             moved(side)
+        }
+    }
+
+    // MARK: Search
+
+    /// The search as the editors paint it: every match, and those on the current hit's line in
+    /// the stronger color, as in the comparison's rows.
+    private var find: (expression: NSRegularExpression, current: (side: Side, line: Int)?)?
+
+    func paintFind(_ expression: NSRegularExpression?, current: (side: Side, line: Int)?) {
+        find = expression.map { ($0, current) }
+        for (side, view) in views { paintFind(in: view, side: side) }
+    }
+
+    /// Temporary attributes: they color the text without entering it or its undo.
+    private func paintFind(in view: PlainTextEditor.KeyTextView, side: Side) {
+        guard let layout = view.layoutManager else { return }
+        let ns = view.string as NSString
+        let all = NSRange(location: 0, length: ns.length)
+        layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: all)
+        layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: all)
+        guard let find, all.length > 0 else { return }
+        var currentLine: NSRange?
+        if let c = find.current, c.side == side, c.line < view.lineStarts.count {
+            let start = view.lineStarts[c.line]
+            let end = c.line + 1 < view.lineStarts.count ? view.lineStarts[c.line + 1] : ns.length
+            currentLine = NSRange(location: start, length: end - start)
+        }
+        let strong = NSColor(FindPaint.currentColor), soft = NSColor(FindPaint.otherColor)
+        for match in find.expression.matches(in: view.string, range: all) where match.range.length > 0 {
+            let isCurrent = currentLine.map { NSIntersectionRange($0, match.range).length > 0 } ?? false
+            layout.addTemporaryAttributes([.backgroundColor: isCurrent ? strong : soft, .foregroundColor: NSColor.black],
+                                          forCharacterRange: match.range)
         }
     }
 

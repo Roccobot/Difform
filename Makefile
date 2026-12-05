@@ -33,32 +33,31 @@ CONTENTS := $(APP)/Contents
 CONFIG   ?= release
 BIN      = $(shell swift build -c $(CONFIG) --arch arm64 --show-bin-path)
 
-.PHONY: all app appstore appstore-pkg release test install clean icon icon-files glyph doc-icons icon-svg
+.PHONY: all app shared appstore appstore-pkg release test install clean icon icon-files glyph doc-icons icon-svg
 
 all: app
 
-app: icon
-	swift build -c $(CONFIG) --arch arm64
-	rm -rf "$(APP)"
-	mkdir -p "$(CONTENTS)/MacOS" "$(CONTENTS)/Helpers" "$(CONTENTS)/Resources"
-	cp "$(BIN)/Difform" "$(CONTENTS)/MacOS/Difform"
-	cp "$(BIN)/difform-cli" "$(CONTENTS)/Helpers/difform"
-	cp "$(BIN)/difform-mcp" "$(CONTENTS)/Helpers/difform-mcp"
-	cp Resources/Info.plist "$(CONTENTS)/Info.plist"
-	cp -R Resources/en.lproj Resources/it.lproj Resources/Samples Resources/MenuBarIcon.pdf "$(CONTENTS)/Resources/"
-	cp build/AppIcon.icns "$(CONTENTS)/Resources/AppIcon.icns"
+# What the two editions share, assembled once in build/Shared/Contents: Info.plist, texts,
+# samples, privacy manifest, icons. Each edition copies it, then adds its own executable and parts.
+SHARED := build/Shared/Contents
+shared: icon
+	rm -rf build/Shared
+	mkdir -p "$(SHARED)/Resources"
+	cp Resources/Info.plist "$(SHARED)/Info.plist"
+	cp -R Resources/en.lproj Resources/it.lproj Resources/Samples Resources/PrivacyInfo.xcprivacy "$(SHARED)/Resources/"
+	cp build/AppIcon.icns "$(SHARED)/Resources/AppIcon.icns"
 	# The icon of the information panel: the standard light look, as Icon Composer draws it.
-	cp build/icon-1024.png "$(CONTENTS)/Resources/AboutIcon.png"
+	cp build/icon-1024.png "$(SHARED)/Resources/AboutIcon.png"
 	# Its introduction: the base, the glyph's shapes and each stroke's shadow, apart
 	# (Tools/MakeIntroLayers.swift).
-	cp build/intro/intro-*.png "$(CONTENTS)/Resources/"
+	cp build/intro/intro-*.png "$(SHARED)/Resources/"
 	# The two document icons (.dre and .difform), from the PNGs that make doc-icons draws.
 	for d in dre difform; do \
 		mkdir -p build/$$d.iconset && \
 		for s in 16 32 128 256 512; do \
 			sips -z $$s $$s Assets/Icon/Documents/$$d.png --out build/$$d.iconset/icon_$${s}x$${s}.png >/dev/null; \
 			x=$$((s*2)); sips -z $$x $$x Assets/Icon/Documents/$$d.png --out build/$$d.iconset/icon_$${s}x$${s}@2x.png >/dev/null; \
-		done && iconutil -c icns build/$$d.iconset -o "$(CONTENTS)/Resources/$$d-document.icns"; \
+		done && iconutil -c icns build/$$d.iconset -o "$(SHARED)/Resources/$$d-document.icns"; \
 	done
 	# The layered icon (light, dark, clear and tinted, chosen by macOS) and the accent color
 	# that native controls take (AccentColor), compiled by Xcode's actool into Assets.car; the
@@ -69,9 +68,22 @@ app: icon
 			--platform macosx --target-device mac --minimum-deployment-target 26.0 --app-icon Difform --accent-color AccentColor \
 			--output-partial-info-plist "$(CURDIR)/build/icon-car/partial.plist" \
 			--errors --warnings --output-format human-readable-text >/dev/null && \
-		cp build/icon-car/Assets.car "$(CONTENTS)/Resources/Assets.car"; \
+		cp build/icon-car/Assets.car "$(SHARED)/Resources/Assets.car"; \
 	else echo "actool not found: shipping the flat icon only"; fi
-	printf 'APPL????' > "$(CONTENTS)/PkgInfo"
+	printf 'APPL????' > "$(SHARED)/PkgInfo"
+
+# The full version: the shared parts, the app with Sparkle, the command line tool, the agent
+# connector and the agent's menu bar icon.
+app: shared
+	swift build -c $(CONFIG) --arch arm64
+	rm -rf "$(APP)"
+	mkdir -p "$(CONTENTS)"
+	ditto "$(SHARED)" "$(CONTENTS)"
+	mkdir -p "$(CONTENTS)/MacOS" "$(CONTENTS)/Helpers"
+	cp "$(BIN)/Difform" "$(CONTENTS)/MacOS/Difform"
+	cp "$(BIN)/difform-cli" "$(CONTENTS)/Helpers/difform"
+	cp "$(BIN)/difform-mcp" "$(CONTENTS)/Helpers/difform-mcp"
+	cp Resources/MenuBarIcon.pdf "$(CONTENTS)/Resources/"
 	# Sparkle (automatic updates of the full version), from the official binary package SwiftPM
 	# fetched, where the executable's rpath looks. ditto keeps the framework's symlinks; the binaries
 	# stay universal, as Sparkle ships them (ditto --arch doesn't thin signed code).
@@ -162,12 +174,14 @@ glyph:
 # com.roccobot.macos.difform. Signed ad hoc with its entitlements, to try the sandbox here;
 # AppStore.md says how to sign it and send it to Apple.
 APPSTORE_APP := build/AppStore/Difform.app
-appstore: app
+appstore: shared
 	DIFFORM_APPSTORE=1 swift build -c $(CONFIG) --arch arm64 --scratch-path .build-appstore -Xswiftc -DAPPSTORE --product Difform
-	mkdir -p build/AppStore
-	# Everything but the helpers (the command line tool and the agent connector), the agent's menu
-	# bar icon, and Sparkle, which the Store does not allow: it updates the app itself.
-	rsync -a --delete --delete-excluded --exclude Contents/Helpers --exclude Contents/Frameworks --exclude Contents/Resources/MenuBarIcon.pdf "$(APP)/" "$(APPSTORE_APP)/"
+	# The shared parts and the Store's own executable: no helpers (the command line tool and the
+	# agent connector), no agent menu bar icon, no Sparkle, which the Store does not allow.
+	rm -rf "$(APPSTORE_APP)"
+	mkdir -p "$(APPSTORE_APP)/Contents"
+	ditto "$(SHARED)" "$(APPSTORE_APP)/Contents"
+	mkdir -p "$(APPSTORE_APP)/Contents/MacOS"
 	cp "$$(DIFFORM_APPSTORE=1 swift build -c $(CONFIG) --arch arm64 --scratch-path .build-appstore --show-bin-path)/Difform" "$(APPSTORE_APP)/Contents/MacOS/Difform"
 	if otool -L "$(APPSTORE_APP)/Contents/MacOS/Difform" | grep -q Sparkle; then echo "The App Store edition links Sparkle." >&2; exit 1; fi
 	-/usr/libexec/PlistBuddy -c "Delete :SUFeedURL" "$(APPSTORE_APP)/Contents/Info.plist"

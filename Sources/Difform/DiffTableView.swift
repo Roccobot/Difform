@@ -237,8 +237,7 @@ struct DiffTableView: NSViewRepresentable {
                         // Rows on screen corrected after they were drawn: each one is a visible jump.
                         let shown = table.rows(in: table.visibleRect)
                         Self.lateVisibleFixes += rows.filter { $0 >= shown.location && $0 < shown.location + shown.length }.count
-                        self.noteHeights(rows)
-                        self.restoreAnchor()
+                        self.updateMeasuredHeights(rows, keepingTop: true)
                         self.report()
                     }
                 }
@@ -354,10 +353,17 @@ struct DiffTableView: NSViewRepresentable {
         }
 
         @objc func boundsChanged() {
-            if Self.recordsScroll, let scroll { Self.scrollLog.append(scroll.contentView.bounds.minY) }
-            if !movingItself { lastScroll = Date() }
+            guard let scroll else { return }
+            let offset = scroll.contentView.bounds.minY
+            if Self.recordsScroll { Self.scrollLog.append(offset) }
+            let movement = offset - lastOffset
+            lastOffset = offset
+            if !movingItself, abs(movement) > 0.5 {
+                lastScroll = Date()
+                scheduleLookahead(movement: movement)
+                schedulePrefetch()
+            }
             report()
-            schedulePrefetch()
         }
 
         // MARK: Measuring ahead
@@ -365,6 +371,9 @@ struct DiffTableView: NSViewRepresentable {
         /// When the view last moved: rows are measured ahead only once it has been still a moment.
         private var lastScroll = Date.distantPast
         private var prefetchWork: DispatchWorkItem?
+        private var lastOffset: CGFloat = 0
+        private var lookaheadPending = false
+        private var lookaheadMovement: CGFloat = 0
         /// True while measuring ahead puts the top row back: that move is not the person's.
         private var movingItself = false
         /// How many rows above and below the view are measured ahead.
@@ -382,6 +391,58 @@ struct DiffTableView: NSViewRepresentable {
             let work = DispatchWorkItem { [weak self] in self?.prefetch() }
             prefetchWork = work
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        }
+
+        /// Measure a small band on the edge that is about to come into view. The spare work
+        /// runs once per turn and stops after a short budget, even in a very large comparison.
+        private func scheduleLookahead(movement: CGFloat) {
+            lookaheadMovement = movement
+            guard !lookaheadPending else { return }
+            lookaheadPending = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.lookaheadPending = false
+                self.measureAhead(movement: self.lookaheadMovement)
+            }
+        }
+
+        private func measureAhead(movement: CGFloat) {
+            guard let table, let scroll, let parent, !scroll.inLiveResize,
+                  pendingAnchor == nil, !parent.items.isEmpty else { return }
+            let visible = scroll.contentView.bounds
+            let shown = table.rows(in: visible)
+            guard shown.length > 0 else { return }
+            let forward = movement > 0
+            let step = forward ? 1 : -1
+            var row = forward ? NSMaxRange(shown) : shown.location - 1
+            let distance = min(360, max(120, abs(movement) * 3))
+            let deadline = CACurrentMediaTime() + 0.003
+            var changed = IndexSet()
+            while parent.items.indices.contains(row), CACurrentMediaTime() < deadline {
+                let rect = table.rect(ofRow: row)
+                let gap = forward ? rect.minY - visible.maxY : visible.minY - rect.maxY
+                if gap > distance { break }
+                if measured[parent.items[row].id] == nil {
+                    if measureHeight(row: row) { changed.insert(row) }
+                    Self.prefetched += 1
+                }
+                row += step
+            }
+            updateMeasuredHeights(changed, keepingTop: !forward)
+        }
+
+        private func updateMeasuredHeights(_ rows: IndexSet, keepingTop: Bool) {
+            guard !rows.isEmpty else { return }
+            let previousAnchor = pendingAnchor
+            let anchor = keepingTop ? previousAnchor ?? topAnchor() : nil
+            movingItself = true
+            defer { movingItself = false }
+            noteHeights(rows)
+            if let anchor {
+                pendingAnchor = anchor
+                applyAnchor()
+                pendingAnchor = previousAnchor
+            }
         }
 
         private func prefetch() {
@@ -414,23 +475,14 @@ struct DiffTableView: NSViewRepresentable {
             }
             // Rows below change nothing on screen; rows above move it, so the row at the top is
             // put back where it was.
-            if !below.isEmpty { noteHeights(below) }
-            if !above.isEmpty {
-                let anchor = topAnchor()
-                noteHeights(above)
-                if let anchor {
-                    movingItself = true
-                    pendingAnchor = anchor
-                    restoreAnchor()
-                    movingItself = false
-                }
-            }
+            updateMeasuredHeights(below, keepingTop: false)
+            updateMeasuredHeights(above, keepingTop: true)
             if !below.isEmpty || !above.isEmpty { report() }
             if down < last || up >= first { schedulePrefetch(after: 0.01) }
         }
 
         @objc func frameChanged() {
-            guard let scroll, let table else { return }
+            guard let scroll, table != nil else { return }
             let width = scroll.contentView.bounds.width
             if abs(width - lastWidth) > 1 {
                 // The rows wrap again at the new width as it changes, with the row at the top held

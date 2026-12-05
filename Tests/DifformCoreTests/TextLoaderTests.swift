@@ -35,4 +35,18 @@ struct TextLoaderTests {
                             right: LoadedSide.load { try TextLoader.load(url: b) })
         guard case .both = pair else { Issue.record("expected both sides"); return }
     }
+
+    /// The 1.8.0 review: a text with mixed line endings came back all LF, even untouched lines.
+    @Test func mixedLineEndingsStayAsTheyWere() {
+        let read = "uno\r\ndue\ntre\rquattro\r\n"
+        var doc = TextDocument(title: "misto", text: read)
+        #expect(doc.lineEnding == .mixed)
+        #expect(doc.text == read, "an untouched text is written back byte for byte")
+        doc.lines.insert("nuova", at: 2)
+        doc.lines[0] = "UNO"
+        // The new and the changed line take the most common ending (CRLF); the others keep theirs.
+        #expect(doc.text == "UNO\r\ndue\nnuova\r\ntre\rquattro\r\n")
+        doc.lineEnding = .lf
+        #expect(doc.text == "UNO\ndue\nnuova\ntre\nquattro\n", "choosing an ending makes them all the same")
+    }
 }

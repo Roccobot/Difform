@@ -54,8 +54,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         }
     }
 
-    /// Copies the sample files out of the app, to a folder of Difform's own where they can be
-    /// edited, and returns them.
     /// The first time this version runs, makes Difform the app that opens its own files (.dre and
     /// .difform), so a double click on one opens it here. Asked once: a later choice made in the
     /// Finder's Get Info is kept.
@@ -70,18 +68,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         }
     }
 
+    /// Copies the sample files out of the app, as they ship, and returns the copies.
     static func copySamples() -> (URL, URL)? {
         guard let source = Bundle.main.resourceURL?.appendingPathComponent("Samples") else { return nil }
-        let folder = AgentAPI.supportDirectory.appendingPathComponent("Samples", isDirectory: true)
-        let fm = FileManager.default
-        try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
-        let names = ["Sample file 1.txt", "Sample file 2.txt"]
-        for name in names where !fm.fileExists(atPath: folder.appendingPathComponent(name).path) {
-            try? fm.copyItem(at: source.appendingPathComponent(name), to: folder.appendingPathComponent(name))
-        }
-        let urls = names.map { folder.appendingPathComponent($0) }
-        return urls.allSatisfy({ fm.fileExists(atPath: $0.path) }) ? (urls[0], urls[1]) : nil
+        return SampleFiles.refresh(from: source, into: samplesFolder)
     }
+
+    /// Where the sample files are copied: they open from there and are never saved (SampleFiles).
+    static var samplesFolder: URL { AgentAPI.supportDirectory.appendingPathComponent("Samples", isDirectory: true) }
 
     /// Help › Show the tour: on the frontmost comparison (the samples when none is open).
     @objc func showTour(_ sender: Any?) {
@@ -456,6 +450,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         controllers.removeAll { $0 === controller }
         ComparisonSwitcher.shared.forget(controller.model.id)
         AgentPresence.shared.forget(controller.model.id)
+        // The chat is one for every window: it ends with the last window, or with the comparison
+        // Difform's own Claude Code works on.
+        let chat = AgentChat.shared
+        if chat.isOpen, controllers.isEmpty || (chat.interactive.isRunning && chat.interactive.comparisonID == controller.model.id) {
+            chat.close(byPerson: false)
+        }
     }
 
     func controller(id: String?) -> ComparisonWindowController? {

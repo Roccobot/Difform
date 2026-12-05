@@ -40,7 +40,8 @@ enum LineRenderer {
 
     static func attributed(_ line: String, highlights: [Range<Int>], color: Color, tabWidth: Int, invisibles: Bool,
                            syntax: [(range: Range<Int>, kind: SyntaxKind)] = [],
-                           marks: [Range<Int>] = [], markColor: Color = .clear) -> AttributedString {
+                           marks: [Range<Int>] = [], markColor: Color = .clear,
+                           found: [Range<Int>] = [], foundColor: Color = .clear) -> AttributedString {
         var out = AttributedString()
         var offset = 0
         var hl = highlights.makeIterator()
@@ -52,12 +53,17 @@ enum LineRenderer {
         var segmentKind: SyntaxKind? = nil
         // The words a note is about (Bivio-05) take the note's color over the difference's.
         var segmentMarked = false
+        // A search result takes its own color over both, with dark text that reads on it.
+        var segmentFound = false
 
         func flush() {
             guard !segment.isEmpty else { return }
             var part = AttributedString(segment)
-            if segmentMarked { part.backgroundColor = markColor } else if segmentHighlighted { part.backgroundColor = color }
-            if let k = segmentKind {
+            if segmentFound {
+                part.backgroundColor = foundColor
+                part.foregroundColor = .black
+            } else if segmentMarked { part.backgroundColor = markColor } else if segmentHighlighted { part.backgroundColor = color }
+            if let k = segmentKind, !segmentFound {
                 part.foregroundColor = Theme.syntax(k)
                 if k == .heading { part.inlinePresentationIntent = .stronglyEmphasized }
                 if k == .emphasis { part.inlinePresentationIntent = .emphasized }
@@ -72,8 +78,9 @@ enum LineRenderer {
             let isHighlighted = current.map { $0.contains(offset) } ?? false
             let kind = token.flatMap { $0.range.contains(offset) ? $0.kind : nil }
             let isMarked = marks.contains { $0.contains(offset) }
-            if isHighlighted != segmentHighlighted || kind != segmentKind || isMarked != segmentMarked {
-                flush(); segmentHighlighted = isHighlighted; segmentKind = kind; segmentMarked = isMarked
+            let isFound = found.contains { $0.contains(offset) }
+            if isHighlighted != segmentHighlighted || kind != segmentKind || isMarked != segmentMarked || isFound != segmentFound {
+                flush(); segmentHighlighted = isHighlighted; segmentKind = kind; segmentMarked = isMarked; segmentFound = isFound
             }
             if ch == "\t" {
                 segment += invisibles ? "→" + String(repeating: " ", count: max(0, tabWidth - 1)) : String(repeating: " ", count: tabWidth)
@@ -92,6 +99,16 @@ enum LineRenderer {
         }
         return out
     }
+}
+
+/// How a row paints the search hits: where they are in a line, and their color (the current
+/// result stronger than the others).
+struct FindPaint {
+    let ranges: (String) -> [Range<Int>]
+    let color: Color
+    static let none = FindPaint(ranges: { _ in [] }, color: .clear)
+    static let currentColor = Color(red: 1.0, green: 0.62, blue: 0.1)
+    static let otherColor = Color(red: 1.0, green: 0.87, blue: 0.25)
 }
 
 /// Shows its content (the minimap) only while the text is taller than the window, so there is
@@ -134,7 +151,7 @@ struct TextDiffView: View {
     }
 
     private func scrollArea(_ metrics: TextMetrics) -> some View {
-        let renderToken = "\(Theme.paletteKey)|\(model.currentChange ?? -1)|\(model.agentFocus ?? -1)|\(model.findCurrent ?? -1)|\(prefs.viewMode)|\(prefs.wrapLines)|\(prefs.showInvisibles)|\(metrics.font.fontName)|\(metrics.font.pointSize)|\(prefs.tabWidth)|\(model.editing.map { "\($0.rowIndex)\($0.side)" } ?? "-")|\(model.editMode.rawValue)|\(prefs.syntaxColors)"
+        let renderToken = "\(Theme.paletteKey)|\(model.currentChange ?? -1)|\(model.agentFocus ?? -1)|\(model.findCurrent ?? -1)/\(model.findPaintKey)|\(prefs.viewMode)|\(prefs.wrapLines)|\(prefs.showInvisibles)|\(metrics.font.fontName)|\(metrics.font.pointSize)|\(prefs.tabWidth)|\(model.editing.map { "\($0.rowIndex)\($0.side)" } ?? "-")|\(model.editMode.rawValue)|\(prefs.syntaxColors)"
         let itemsToken = "\(model.changeTick)|\(model.displayItems.count)|\(model.notes.map { "\($0.id)\($0.text.hashValue)\($0.marks.count)" }.joined())|\(model.editingNoteID ?? "-")|\(prefs.noteName)|\(model.displayItems.first?.id ?? 0)|\(model.displayItems.last?.id ?? 0)|\(prefs.viewMode)"
         return DiffTableView(
             items: model.displayItems,
@@ -203,8 +220,9 @@ struct TextDiffView: View {
         // owner's 1.7.0 screen test). Not while a difference is edited semi-manually (Bivio-22).
         if model.editing == nil && model.fullDraft == nil {
             Divider()
-            Button(model.noteMenuTitle(rowIndex: rowIndex)) {
-                model.noteFromMenu(rowIndex: rowIndex, side: SelectionNoteMenu.pointerSide(in: NSApp.keyWindow))
+            let side = SelectionNoteMenu.pointerSide(in: NSApp.keyWindow)
+            Button(model.noteMenuTitle(rowIndex: rowIndex, side: side)) {
+                model.noteFromMenu(rowIndex: rowIndex, side: side)
             }
         }
     }
@@ -218,6 +236,9 @@ struct TextDiffView: View {
             let row = comparison.rows[index]
             let selected = row.changeIndex != nil && row.changeIndex == model.currentChange
             let found = model.findCurrent == item.id
+            let paint = model.findMatchSet.contains(item.id)
+                ? FindPaint(ranges: { [model] in model.findRanges(in: $0) }, color: found ? FindPaint.currentColor : FindPaint.otherColor)
+                : .none
             Group {
                 if prefs.viewMode == .blocks {
                     // A block right above or below this one shares a single edge line with it.
@@ -232,21 +253,23 @@ struct TextDiffView: View {
                                   onEditorText: { model.editingText = $0 },
                                   perform: { action in perform(action, rowIndex: index) },
                                   noteMarks: { side, line in model.marks(row: index, side: side == .right ? "right" : "left", line: line + 1) },
-                                  markColor: model.noteAbove[index].map(NoteColors.mark) ?? .clear,
-                                  onAddNote: { side, line in model.addPersonNote(side: side, line: line + 1) })
+                                  markColor: model.noteAbove[index]?.first.map(NoteColors.mark) ?? .clear,
+                                  onAddNote: { side, line in model.addPersonNote(side: side, line: line + 1) },
+                                  found: paint)
                 } else {
                     UnifiedRowView(row: row, comparison: comparison, metrics: metrics, selected: selected, prefs: RowStyle(prefs),
                                    noteMarks: { side, line in model.marks(row: index, side: side == .right ? "right" : "left", line: line + 1) },
-                                   markColor: model.noteAbove[index].map(NoteColors.mark) ?? .clear,
-                                   onAddNote: { side, line in model.addPersonNote(side: side, line: line + 1) })
+                                   markColor: model.noteAbove[index]?.first.map(NoteColors.mark) ?? .clear,
+                                   onAddNote: { side, line in model.addPersonNote(side: side, line: line + 1) },
+                                   found: paint)
                 }
             }
             .overlay(alignment: .leading) {
-                if found { Rectangle().fill(Color.yellow.opacity(0.9)).frame(width: 4) }
+                if found { Rectangle().fill(FindPaint.currentColor).frame(width: 4) }
             }
             .overlay {
                 // The bottom of the frame of the note right above this row (Bivio-05).
-                if let note = model.noteAbove[index] { NoteEmbrace(note: note, blocks: prefs.viewMode == .blocks) }
+                ForEach(model.noteAbove[index] ?? [], id: \.id) { note in NoteEmbrace(note: note, blocks: prefs.viewMode == .blocks, active: model.editingNoteID == note.id) }
             }
             .contentShape(Rectangle())
             .onTapGesture {
@@ -260,7 +283,7 @@ struct TextDiffView: View {
                 .id(item.id)
         case .note(let noteID):
             if let note = model.notes.first(where: { $0.id == noteID }) {
-                NoteCardView(note: note, model: model, metrics: metrics, blocks: prefs.viewMode == .blocks)
+                NoteCardView(note: note, partner: model.partner(of: note), model: model, metrics: metrics, blocks: prefs.viewMode == .blocks)
                     .id(item.id)
             }
         }
@@ -290,13 +313,15 @@ struct BlocksRowView: View {
     var noteMarks: (Side, Int) -> [Range<Int>] = { _, _ in [] }
     var markColor: Color = .clear
     var onAddNote: ((Side, Int) -> Void)? = nil
+    var found: FindPaint = .none
 
     var body: some View {
+        let highlights = comparison.highlights(of: row)
         HalvesLayout(gutter: CenterGutter.width) {
-            side(.left, lines: comparison.left.lines, range: row.left, highlights: row.leftHighlights)
+            side(.left, lines: comparison.left.lines, range: row.left, highlights: highlights.left)
             CenterGutter(kind: row.kind, selected: selected, leftEmpty: row.left.isEmpty, rightEmpty: row.right.isEmpty, editable: editable,
                          firstLineHeight: metrics.lineHeight + 2, perform: perform)
-            side(.right, lines: comparison.right.lines, range: row.right, highlights: row.rightHighlights)
+            side(.right, lines: comparison.right.lines, range: row.right, highlights: highlights.right)
         }
         .fixedSize(horizontal: false, vertical: true)
         .overlay {
@@ -399,7 +424,7 @@ extension BlocksRowView {
                           spacesOnly: row.kind == .change && BlocksRowView.differsOnlyInSpaces(comparison, row),
                           language: SyntaxLanguage.forFile(side == .left ? comparison.left.title : comparison.right.title),
                           marks: { noteMarks(side, $0) }, markColor: markColor,
-                          addNote: onAddNote.map { add in { add(side, $0) } })
+                          addNote: onAddNote.map { add in { add(side, $0) } }, found: found)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
@@ -491,6 +516,8 @@ struct SideBlockView: View {
     var marks: (Int) -> [Range<Int>] = { _ in [] }
     var markColor: Color = .clear
     var addNote: ((Int) -> Void)? = nil
+    /// The search hits, by line index of this side.
+    var found: FindPaint = .none
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -499,10 +526,22 @@ struct SideBlockView: View {
                          highlights: offset < highlights.count ? highlights[offset] : [],
                          kind: kind, selected: selected, metrics: metrics, prefs: prefs, forceInvisibles: spacesOnly, language: language,
                          marks: marks(lineIndex), markColor: markColor,
-                         onAddNote: addNote.map { add in { add(lineIndex) } })
+                         onAddNote: addNote.map { add in { add(lineIndex) } },
+                         found: found.ranges(lines[lineIndex]), foundColor: found.color, markerTip: false)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .overlay(alignment: .leading) {
+            // One tooltip for the signs of the whole block, over their column.
+            if !range.isEmpty && kind != .equal {
+                Color.clear
+                    .frame(width: max(14, metrics.charWidth * 1.6))
+                    .padding(.leading, metrics.digitsWidth)
+                    .tip(Theme.markerMeaning(kind, sign: Theme.marker(kind)))
+                    // Clicks reach the lines; the tooltip is AppKit's, which needs none.
+                    .allowsHitTesting(false)
+            }
+        }
         .background(alignment: .leading) {
             // The line-number column of a block takes a darker tint, or the full accent for
             // the selected difference.
@@ -532,6 +571,12 @@ struct LineView: View {
     var markColor: Color = .clear
     /// A right click on the line number adds a note to this line (Bivio-05).
     var onAddNote: (() -> Void)? = nil
+    /// Where the search hits this line, and their color.
+    var found: [Range<Int>] = []
+    var foundColor: Color = .clear
+    /// Whether this line's sign carries its own tooltip: not on unchanged lines, which have none
+    /// to explain, nor inside a block, which has one for all its lines.
+    var markerTip = true
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
@@ -552,9 +597,13 @@ struct LineView: View {
             }
             Text(markerOverride ?? Theme.marker(kind))
                 .font(Font(metrics.font))
-                .tip(Theme.markerMeaning(kind, sign: markerOverride ?? Theme.marker(kind)))
                 .foregroundStyle(selected && kind != .equal ? Color.white : Theme.accent(kind))
                 .frame(width: max(14, metrics.charWidth * 1.6))
+                // The sign's meaning, on its own lines only: side by side a block has one for all
+                // its lines (SideBlockView), as every line of it has the same sign. A tooltip is
+                // an AppKit view, and one on every line slowed scrolling (the owner's 1.7.0
+                // round, 20).
+                .modifier(OptionalTip(text: markerTip ? Theme.markerMeaning(kind, sign: markerOverride ?? Theme.marker(kind)) : nil))
             content
                 .font(Font(metrics.font))
                 .foregroundStyle(Theme.text)
@@ -572,11 +621,12 @@ struct LineView: View {
     private var content: some View {
         let invisibles = (prefs.showInvisibles && kind != .equal) || forceInvisibles
         let syntax = prefs.syntaxColors ? (language?.tokens(text) ?? []) : []
-        if highlights.isEmpty && !invisibles && syntax.isEmpty && marks.isEmpty {
+        if highlights.isEmpty && !invisibles && syntax.isEmpty && marks.isEmpty && found.isEmpty {
             Text(verbatim: LineRenderer.plain(text, tabWidth: metrics.tabWidth))
         } else {
             Text(LineRenderer.attributed(text, highlights: highlights, color: Theme.word(kind, selected: selected), tabWidth: metrics.tabWidth,
-                                         invisibles: invisibles, syntax: syntax, marks: marks, markColor: markColor))
+                                         invisibles: invisibles, syntax: syntax, marks: marks, markColor: markColor,
+                                         found: found, foundColor: foundColor))
         }
     }
 }
@@ -592,24 +642,30 @@ struct UnifiedRowView: View {
     var noteMarks: (Side, Int) -> [Range<Int>] = { _, _ in [] }
     var markColor: Color = .clear
     var onAddNote: ((Side, Int) -> Void)? = nil
+    var found: FindPaint = .none
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if row.kind == .equal {
-                LineView(text: comparison.left.lines[row.left.lowerBound], number: row.left.lowerBound + 1, highlights: [], kind: .equal, selected: false, metrics: metrics, prefs: prefs, markerOverride: " ", secondNumber: row.right.lowerBound + 1,
+                let text = comparison.left.lines[row.left.lowerBound]
+                LineView(text: text, number: row.left.lowerBound + 1, highlights: [], kind: .equal, selected: false, metrics: metrics, prefs: prefs, markerOverride: " ", secondNumber: row.right.lowerBound + 1,
                          marks: noteMarks(.left, row.left.lowerBound) + noteMarks(.right, row.right.lowerBound), markColor: markColor,
-                         onAddNote: onAddNote.map { add in { add(.right, row.right.lowerBound) } })
+                         onAddNote: onAddNote.map { add in { add(.right, row.right.lowerBound) } },
+                         found: found.ranges(text), foundColor: found.color, markerTip: false)
             } else {
+                let highlights = comparison.highlights(of: row)
                 ForEach(Array(row.left.enumerated()), id: \.offset) { (offset, i) in
-                    LineView(text: comparison.left.lines[i], number: i + 1, highlights: offset < row.leftHighlights.count ? row.leftHighlights[offset] : [], kind: .deletion, selected: selected, metrics: metrics, prefs: prefs, markerOverride: "−", secondNumber: nil,
+                    LineView(text: comparison.left.lines[i], number: i + 1, highlights: offset < highlights.left.count ? highlights.left[offset] : [], kind: .deletion, selected: selected, metrics: metrics, prefs: prefs, markerOverride: "−", secondNumber: nil,
                              marks: noteMarks(.left, i), markColor: markColor,
-                             onAddNote: onAddNote.map { add in { add(.left, i) } })
+                             onAddNote: onAddNote.map { add in { add(.left, i) } },
+                             found: found.ranges(comparison.left.lines[i]), foundColor: found.color)
                         .background(Theme.background(.deletion, selected: selected))
                 }
                 ForEach(Array(row.right.enumerated()), id: \.offset) { (offset, j) in
-                    LineView(text: comparison.right.lines[j], number: nil, highlights: offset < row.rightHighlights.count ? row.rightHighlights[offset] : [], kind: .insertion, selected: selected, metrics: metrics, prefs: prefs, markerOverride: "+", secondNumber: j + 1,
+                    LineView(text: comparison.right.lines[j], number: nil, highlights: offset < highlights.right.count ? highlights.right[offset] : [], kind: .insertion, selected: selected, metrics: metrics, prefs: prefs, markerOverride: "+", secondNumber: j + 1,
                              marks: noteMarks(.right, j), markColor: markColor,
-                             onAddNote: onAddNote.map { add in { add(.right, j) } })
+                             onAddNote: onAddNote.map { add in { add(.right, j) } },
+                             found: found.ranges(comparison.right.lines[j]), foundColor: found.color)
                         .background(Theme.background(.insertion, selected: selected))
                 }
             }

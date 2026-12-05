@@ -15,6 +15,15 @@ struct TooltipModifier: ViewModifier {
     }
 }
 
+/// A tooltip only when there is a text: nil adds no view at all.
+struct OptionalTip: ViewModifier {
+    let text: String?
+
+    func body(content: Content) -> some View {
+        if let text, !text.isEmpty { content.modifier(TooltipModifier(text: text)) } else { content }
+    }
+}
+
 private struct TooltipArea: NSViewRepresentable {
     let text: String
 

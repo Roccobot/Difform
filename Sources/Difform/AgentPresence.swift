@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import DifformCore
+import SwiftUI
 
 /// How the connected agent works (AgentWorkMode, set by its set_agent_mode tool) and what shows
 /// it: the comparisons it keeps off the screen, the menu bar icon while it works out of sight,
@@ -18,7 +19,37 @@ final class AgentPresence: NSObject, ObservableObject, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     /// The person quit and Difform finishes the agent's work (AgentQuit): the icon stays, and its
     /// menu also quits at once.
-    var finishingAfterQuit = false { didSet { refreshIndicator() } }
+    var finishingAfterQuit = false {
+        didSet {
+            refreshIndicator()
+            if finishingAfterQuit, !oldValue { showQuitNotice() } else if !finishingAfterQuit { closeQuitNotice() }
+        }
+    }
+    /// The balloon that points at the icon when the person quits and the agent goes on (owner's
+    /// 1.8.0 screen test, 02): the same notice the icon's menu shows.
+    private var quitPopover: NSPopover?
+
+    private func showQuitNotice() {
+        // A new status item has no place in the menu bar yet: the balloon waits for it.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.presentQuitNotice() }
+    }
+
+    private func presentQuitNotice() {
+        guard finishingAfterQuit, quitPopover == nil, let button = statusItem?.button, button.window != nil else { return }
+        let popover = NSPopover()
+        popover.behavior = .applicationDefined
+        popover.contentViewController = NSHostingController(rootView: QuitNotice().padding(10))
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        quitPopover = popover
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self, weak popover] in
+            if let popover, self?.quitPopover === popover { self?.closeQuitNotice() }
+        }
+    }
+
+    private func closeQuitNotice() {
+        quitPopover?.close()
+        quitPopover = nil
+    }
 
     func set(_ mode: AgentWorkMode) {
         self.mode = mode
@@ -90,6 +121,7 @@ final class AgentPresence: NSObject, ObservableObject, NSMenuDelegate {
 
     /// The menu, built each time it opens: what the agent has open off the screen.
     func menuNeedsUpdate(_ menu: NSMenu) {
+        closeQuitNotice()
         menu.removeAllItems()
         let head = NSMenuItem(title: L("An agent is using Difform out of sight"), action: nil, keyEquivalent: "")
         head.isEnabled = false
@@ -110,12 +142,26 @@ final class AgentPresence: NSObject, ObservableObject, NSMenuDelegate {
         }
         if finishingAfterQuit {
             menu.addItem(.separator())
-            let note = NSMenuItem(title: LF("Difform quits when the agent is done, within %d minutes", Int(AgentQuit.grace / 60)), action: nil, keyEquivalent: "")
-            note.isEnabled = false
+            let note = NSMenuItem()
+            let host = NSHostingView(rootView: QuitNotice().padding(.horizontal, 12).padding(.vertical, 4))
+            host.frame.size = host.fittingSize
+            note.view = host
             menu.addItem(note)
             let quit = NSMenuItem(title: L("Quit Difform now"), action: #selector(AppController.quitFromBackground(_:)), keyEquivalent: "")
             quit.target = AppController.shared
             menu.addItem(quit)
+        }
+    }
+
+    /// The notice of the wait after quitting, in a tinted box: in the balloon and in the icon's menu.
+    struct QuitNotice: View {
+        var body: some View {
+            Text(LF("Difform will quit once the agent finishes its current work (within %d minutes at most).", Int(AgentQuit.grace / 60)))
+                .font(.system(size: 13))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: 290, alignment: .leading)
+                .padding(.horizontal, 14).padding(.vertical, 11)
+                .background(RoundedRectangle(cornerRadius: 9).fill(Color.accentColor.opacity(0.16)))
         }
     }
 

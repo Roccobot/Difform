@@ -377,14 +377,12 @@ extension ComparisonModel {
         if asPackage {
             // The package copies the files as they are on disk; edits not saved yet go into the
             // copies, never into the originals. From here on the window works on the copies.
-            try PackageComparison.create(at: url, left: a, right: b)
-            try PackageComparison.writeNotes(kept.map(\.saved), to: url)
+            let t = textComparison
+            try PackageComparison.create(at: url, left: a, right: b,
+                                         leftText: leftDirty ? t.map { Self.encode($0.left) } : nil,
+                                         rightText: rightDirty ? t.map { Self.encode($0.right) } : nil,
+                                         notes: kept.map(\.saved))
             let contents = try PackageComparison.open(url)
-            if isDirty, let t = textComparison {
-                if leftDirty { try Self.encode(t.left).write(to: contents.left, options: .atomic) }
-                if rightDirty { try Self.encode(t.right).write(to: contents.right, options: .atomic) }
-                try PackageComparison.recordHistory(url, action: "unsaved edits")
-            }
             leftDirty = false
             rightDirty = false
             setSides(left: .file(contents.left), right: .file(contents.right))
@@ -444,6 +442,20 @@ extension ComparisonModel {
         guard requireUnlocked(), let t = textComparison, let re = findExpression else { return }
         let template = findRegex ? replaceText : NSRegularExpression.escapedTemplate(for: replaceText)
         var count = 0
+        // In free editing the replacement goes into the two editors' texts, which Apply writes.
+        if editMode == .free, let draft = fullDraft {
+            func replacedText(_ text: String) -> String {
+                let range = NSRange(location: 0, length: (text as NSString).length)
+                count += re.numberOfMatches(in: text, range: range)
+                return re.stringByReplacingMatches(in: text, range: range, withTemplate: template)
+            }
+            let left = replaceTarget != .right ? replacedText(draft.left) : draft.left
+            let right = replaceTarget != .left ? replacedText(draft.right) : draft.right
+            guard count > 0 else { ToastCenter.shared.show(L("No results"), symbol: "magnifyingglass"); return }
+            fullDraft = FullDraft(left: left, right: right)
+            ToastCenter.shared.show(count == 1 ? L("1 replacement") : LF("%d replacements", count), symbol: "arrow.2.squarepath")
+            return
+        }
         func replaced(_ doc: TextDocument) -> TextDocument {
             var d = doc
             let text = doc.lines.joined(separator: "\n")
@@ -488,10 +500,26 @@ extension ComparisonModel {
         guard let t = textComparison else { return true }
         var ok = true
         let savesLeft = leftDirty && side != .right, savesRight = rightDirty && side != .left
+        // The sample files stay as they ship (owner's 1.8.0 notes, B).
+        if writesSamples(only: side) {
+            let alert = NSAlert()
+            alert.messageText = L("You can't apply changes to the sample files.")
+            if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
+            return false
+        }
         if savesLeft { ok = write(t.left, source: left, side: .left, window: window) && ok }
         if savesRight { ok = write(t.right, source: right, side: .right, window: window) && ok }
         // Each save of a package's files is a step of its history.
-        if ok, savesLeft || savesRight, let package { try? PackageComparison.recordHistory(package, action: "save") }
+        // A history that can't be written is said, never skipped in silence (the 1.8.0 review).
+        if ok, savesLeft || savesRight, let package {
+            do { try PackageComparison.recordHistory(package, action: "save") } catch {
+                ok = false
+                let alert = NSAlert()
+                alert.messageText = L("The files are saved, but the package history couldn't be updated.")
+                alert.informativeText = error.localizedDescription
+                if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
+            }
+        }
         // A package keeps its notes with its files, so saving updates them too (the owner's 1.7.0
         // screen test: the dot after the title stayed after ⌘S).
         var savesNotes = false
@@ -517,6 +545,13 @@ extension ComparisonModel {
             ToastCenter.shared.show(text, symbol: wrote ? "checkmark" : "info.circle")
         }
         return ok
+    }
+
+    /// Whether saving (one side, or both) would write over a sample file.
+    func writesSamples(only side: Side? = nil) -> Bool {
+        let folder = AppController.samplesFolder
+        return (leftDirty && side != .right && SampleFiles.isSample(left?.url, in: folder))
+            || (rightDirty && side != .left && SampleFiles.isSample(right?.url, in: folder))
     }
 
     private func write(_ doc: TextDocument, source: Source?, side: Side, window: NSWindow?) -> Bool {

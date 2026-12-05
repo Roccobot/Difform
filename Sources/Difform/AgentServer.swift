@@ -289,9 +289,10 @@ enum AgentHandler {
                let anchor = NotePlacement.line(ofDifference: t.differenceRows[ci], in: t.rows) {
                 side = anchor.side; line = anchor.line
             }
-            // A row has one note at most (the owner's 1.6.2 round, B).
-            if let row = c.model.noteRow(change: changeIndex, side: side, line: line), let existing = c.model.noteAbove[row] {
-                throw AgentError("That line already has a note (note_id \(existing.id)): a line has one note at most. Remove it with remove_note first, or note another line.")
+            // A row has one note at most on each side (the owner's 1.6.2 round, B, and 1.7.0 round).
+            if let row = c.model.noteRow(change: changeIndex, side: side, line: line),
+               let existing = c.model.note(above: row, side: side) {
+                throw AgentError("That line already has a note on this side (note_id \(existing.id)): a row has one note at most on A and one on B. Remove it with remove_note first, note the other side, or note another line.")
             }
             let note = AgentNote(id: String(UUID().uuidString.prefix(8)).lowercased(), changeIndex: changeIndex, side: side, line: line, text: text, author: author)
             c.model.addNote(note)
@@ -360,6 +361,7 @@ enum AgentHandler {
             let needsFile = (side != .right && c.model.leftDirty && c.model.left?.url == nil)
                 || (side != .left && c.model.rightDirty && c.model.right?.url == nil)
             if needsFile { throw AgentError("A side to save is a text with no file: the person has to choose where to save it.") }
+            if c.model.writesSamples(only: side) { throw AgentError("The sample files can't be changed: they stay as they ship. Save the comparison as a package to keep the edits.") }
             guard c.model.save(in: c.window, only: side) else { throw AgentError("Saving failed.") }
             activity(c, side == nil ? L("Both files updated") : (side == .left ? L("File A updated") : L("File B updated")))
             var out = describe(c.model)

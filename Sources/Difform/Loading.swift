@@ -143,7 +143,7 @@ enum LoadingRecorder {
 enum IntroWebRecorder {
     static let points: CGFloat = 148, scale: CGFloat = 3, fps = 60.0
 
-    static func write(to folder: URL) {
+    @MainActor static func write(to folder: URL) {
         guard let layers = Credits.introLayers() else { return }
         let frames = Int((IconIntro.duration * fps).rounded(.up))
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {

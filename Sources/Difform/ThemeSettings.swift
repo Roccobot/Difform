@@ -99,10 +99,10 @@ struct PalettePreview: View {
         let text = c(dark ? 0xE5E5E5 : 0x1A1C1B)
         VStack(spacing: 0) {
             row("  ", L("Same line"), bg: .clear, sign: .clear, text: text)
-            row("~", L("Changed line"), bg: tint(palette.changeBackground), sign: solid(palette.changeAccent), text: text,
+            row("~", L("Line with differences between A and B"), bg: tint(palette.changeBackground), sign: solid(palette.changeAccent), text: text,
                 word: tint(palette.changeWord))
-            row("+", L("Line added in A"), bg: tint(palette.deletionBackground), sign: solid(palette.deletionAccent), text: text)
-            row("+", L("Line added in B"), bg: tint(palette.insertionBackground), sign: solid(palette.insertionAccent), text: text)
+            row("+", L("Line only in A"), bg: tint(palette.deletionBackground), sign: solid(palette.deletionAccent), text: text)
+            row("+", L("Line only in B"), bg: tint(palette.insertionBackground), sign: solid(palette.insertionAccent), text: text)
         }
         .background(c(fondo))
         .clipShape(RoundedRectangle(cornerRadius: 6))

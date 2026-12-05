@@ -103,12 +103,17 @@ public final class FolderComparison: @unchecked Sendable {
         self.cancel = cancel
         self.report = progress
         self.root = FolderItem(id: "", left: nil, right: nil, status: .equal)
-        let children = compareDirectory(relative: "")
+        let top = FolderItem(id: "", left: Self.info(left), right: Self.info(right), status: .equal)
+        top.children = compareDirectory(relative: "", into: top)
         compareContents()
         wasCancelled = cancel.isCancelled
-        settle(children)
-        let status: ItemStatus = children.allSatisfy { $0.status == .equal } ? .equal : .different
-        root = FolderItem(id: "", left: Self.info(left), right: Self.info(right), status: status, children: children)
+        settle(top.children)
+        if top.status == .error {
+            summary.errors += 1
+        } else {
+            top.status = top.children.allSatisfy { $0.status == .equal } ? .equal : .different
+        }
+        root = top
         pending = []
     }
 
@@ -131,10 +136,13 @@ public final class FolderComparison: @unchecked Sendable {
         if due { report?(snapshot) }
     }
 
-    /// One directory's entries with their metadata, read in one go.
-    private func list(_ url: URL) -> [String: FileInfo] {
+    /// One directory's entries with their metadata, read in one go. A directory that can't be
+    /// listed is an error, never an empty directory (the 1.8.0 review: an unreadable folder
+    /// compared with an empty one came out equal, with no errors).
+    private func list(_ url: URL) -> Result<[String: FileInfo], Error> {
         autoreleasepool {
-            guard let items = try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: Self.keys, options: []) else { return [:] }
+            let items: [URL]
+            do { items = try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: Self.keys, options: []) } catch { return .failure(error) }
             var out: [String: FileInfo] = [:]
             out.reserveCapacity(items.count)
             for item in items {
@@ -145,7 +153,18 @@ public final class FolderComparison: @unchecked Sendable {
                 }
                 if let info = Self.info(item) { out[name] = info }
             }
-            return out
+            return .success(out)
+        }
+    }
+
+    /// The entries of a directory, or nothing with the directory's item marked as an error.
+    private func entries(_ url: URL, of item: FolderItem) -> [String: FileInfo]? {
+        switch list(url) {
+        case .success(let entries): return entries
+        case .failure(let error):
+            item.status = .error
+            item.errorMessage = error.localizedDescription
+            return nil
         }
     }
 
@@ -153,10 +172,10 @@ public final class FolderComparison: @unchecked Sendable {
         names.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
-    private func compareDirectory(relative: String) -> [FolderItem] {
+    private func compareDirectory(relative: String, into parent: FolderItem) -> [FolderItem] {
         if cancel.isCancelled { return [] }
-        let l = list(relative.isEmpty ? leftURL : leftURL.appendingPathComponent(relative))
-        let r = list(relative.isEmpty ? rightURL : rightURL.appendingPathComponent(relative))
+        guard let l = entries(relative.isEmpty ? leftURL : leftURL.appendingPathComponent(relative), of: parent),
+              let r = entries(relative.isEmpty ? rightURL : rightURL.appendingPathComponent(relative), of: parent) else { return [] }
         var items: [FolderItem] = []
         items.reserveCapacity(max(l.count, r.count))
         for name in Self.sorted(Set(l.keys).union(r.keys)) {
@@ -166,19 +185,21 @@ public final class FolderComparison: @unchecked Sendable {
             switch (l[name], r[name]) {
             case (let a?, nil):
                 let item = FolderItem(id: rel, left: a, right: nil, status: .onlyLeft)
-                if a.isDirectory { item.children = oneSided(rel: rel, left: true) }
+                if a.isDirectory { item.children = oneSided(rel: rel, left: true, item: item) }
                 summary.unmatched += 1
                 items.append(item)
             case (nil, let b?):
                 let item = FolderItem(id: rel, left: nil, right: b, status: .onlyRight)
-                if b.isDirectory { item.children = oneSided(rel: rel, left: false) }
+                if b.isDirectory { item.children = oneSided(rel: rel, left: false, item: item) }
                 summary.unmatched += 1
                 items.append(item)
             case (let a?, let b?):
                 if a.isDirectory != b.isDirectory {
                     items.append(FolderItem(id: rel, left: a, right: b, status: .kindMismatch))
                 } else if a.isDirectory {
-                    items.append(FolderItem(id: rel, left: a, right: b, status: .equal, children: compareDirectory(relative: rel)))
+                    let item = FolderItem(id: rel, left: a, right: b, status: .equal)
+                    item.children = compareDirectory(relative: rel, into: item)
+                    items.append(item)
                 } else {
                     let item = FolderItem(id: rel, left: a, right: b, status: .equal)
                     classify(rel, a, b, item)
@@ -191,15 +212,24 @@ public final class FolderComparison: @unchecked Sendable {
         return items
     }
 
-    private func oneSided(rel: String, left: Bool) -> [FolderItem] {
+    /// The contents of a folder on one side only. One that can't be listed keeps its status (it
+    /// is still only on that side) and says why its contents are missing, counted as an error.
+    private func oneSided(rel: String, left: Bool, item parent: FolderItem) -> [FolderItem] {
         if cancel.isCancelled { return [] }
-        let entries = list((left ? leftURL : rightURL).appendingPathComponent(rel))
+        let entries: [String: FileInfo]
+        switch list((left ? leftURL : rightURL).appendingPathComponent(rel)) {
+        case .success(let found): entries = found
+        case .failure(let error):
+            parent.errorMessage = error.localizedDescription
+            summary.errors += 1
+            return []
+        }
         return Self.sorted(entries.keys).map { name in
             tick { $0.listed += 1 }
             let info = entries[name]!
             let r = rel + "/" + name
             let item = FolderItem(id: r, left: left ? info : nil, right: left ? nil : info, status: left ? .onlyLeft : .onlyRight)
-            if info.isDirectory { item.children = oneSided(rel: r, left: left) }
+            if info.isDirectory { item.children = oneSided(rel: r, left: left, item: item) }
             return item
         }
     }
@@ -251,16 +281,15 @@ public final class FolderComparison: @unchecked Sendable {
             switch item.status {
             case .onlyLeft, .onlyRight: continue
             case .kindMismatch: summary.different += 1
+            case .error: summary.errors += 1
             default:
                 if item.isDirectory {
                     settle(item.children)
                     item.status = item.children.allSatisfy { $0.status == .equal } ? .equal : .different
+                } else if item.status == .equal {
+                    summary.equal += 1
                 } else {
-                    switch item.status {
-                    case .equal: summary.equal += 1
-                    case .error: summary.errors += 1
-                    default: summary.different += 1
-                    }
+                    summary.different += 1
                 }
             }
         }
@@ -305,6 +334,7 @@ public final class FolderComparison: @unchecked Sendable {
         parts.append("\(summary.equal) equal")
         parts.append("\(summary.unmatched) unmatched")
         if summary.ignored > 0 { parts.append("\(summary.ignored) ignored") }
+        if summary.errors > 0 { parts.append(summary.errors == 1 ? "1 error" : "\(summary.errors) errors") }
         return parts.joined(separator: ", ")
     }
 

@@ -26,7 +26,8 @@ let package = Package(
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"),
     ],
     targets: [
-        .target(name: "DifformCore", path: "Sources/DifformCore"),
+        // The core is in the Swift 6 language mode, with its data-race checks; the app follows.
+        .target(name: "DifformCore", path: "Sources/DifformCore", swiftSettings: [.swiftLanguageMode(.v6)]),
         .executableTarget(
             name: "Difform",
             dependencies: appDependencies,

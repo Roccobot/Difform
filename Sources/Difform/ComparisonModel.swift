@@ -124,7 +124,19 @@ final class ComparisonModel: ObservableObject, Identifiable {
     var notesUnsaved: Bool { !SavedNote.same(notes.map(\.saved), savedNotes) }
     func markNotesSaved() { savedNotes = notes.map(\.saved) }
     /// The note right above each row that has one, by row index: the row is drawn inside its frame.
-    @Published private(set) var noteAbove: [Int: AgentNote] = [:]
+    @Published private(set) var noteAbove: [Int: [AgentNote]] = [:]
+    private var notePartners: [String: AgentNote] = [:]
+
+    /// The note above a row on one side (a note with no side counts as A).
+    func note(above row: Int, side: String?) -> AgentNote? {
+        let right = side == "right"
+        return noteAbove[row]?.first { ($0.side == "right") == right }
+    }
+
+    /// The note sharing a line of cards with this one: the note on B of the same row, side by side.
+    func partner(of note: AgentNote) -> AgentNote? {
+        notePartners[note.id]
+    }
     /// The note whose text is being written (a new one, or one double-clicked).
     @Published var editingNoteID: String?
     /// A note is being written now: its id is set and the note is still there (notes can be
@@ -184,8 +196,11 @@ final class ComparisonModel: ObservableObject, Identifiable {
         case .next: advanceTour()
         }
     }
-    /// Agent mode: the chat panel under the comparison.
-    let agentChat = AgentChat()
+    /// Agent mode: the chat panel at the side, the same conversation in every window.
+    var agentChat: AgentChat { AgentChat.shared }
+    /// True while this window's chat field has the keyboard: then ⌘↩ and ⇧⌘↩ don't open the
+    /// editors, and ⇧↩ starts a new line (the owner's 1.7.0 screen test).
+    var chatTyping = false
     var agentLiveUntil = Date.distantPast
     func keepAgentLive() {
         agentLiveUntil = Date().addingTimeInterval(5 * 60)
@@ -209,6 +224,8 @@ final class ComparisonModel: ObservableObject, Identifiable {
     @Published var findVisible = false
     @Published var findMatches: [Int] = []      // display item ids
     @Published var findCurrent: Int?
+    /// The same rows as findMatches, for the rows that ask while they draw.
+    private(set) var findMatchSet: Set<Int> = []
     @Published var label: String?
     /// Sides changed in Difform and not saved yet.
     @Published var leftDirty = false
@@ -229,7 +246,10 @@ final class ComparisonModel: ObservableObject, Identifiable {
                              : draft.right != t.right.lines.joined(separator: "\n")
     }
     /// Files open read-only; the lock in the toolbar allows editing them.
-    @Published var editMode: EditMode = .locked
+    @Published var editMode: EditMode = .locked {
+        // Into free editing or out of it, the search moves between the editors and the rows.
+        didSet { if editMode != oldValue, findVisible, !findText.isEmpty { findCurrent = nil; updateFind() } }
+    }
     /// The mode to go back to after an edit opened from the keyboard.
     var returnMode: EditMode?
     /// Where the whole-file editors put the caret (line of A, line of B).
@@ -237,7 +257,17 @@ final class ComparisonModel: ObservableObject, Identifiable {
     /// The block editor's text as typed, written by Apply in the status bar.
     var editingText = ""
     /// The two whole texts while they are edited in full (the third editing mode).
-    @Published var fullDraft: FullDraft? { didSet { if fullDraft != oldValue { refreshFullKinds() } } }
+    @Published var fullDraft: FullDraft? {
+        didSet {
+            guard fullDraft != oldValue else { return }
+            refreshFullKinds()
+            // The search follows the typing in free editing, and goes back to the rows after it.
+            if findVisible && !findText.isEmpty {
+                if (fullDraft == nil) != (oldValue == nil) { findCurrent = nil }
+                updateFind()
+            }
+        }
+    }
     /// The comparison of the whole-file editors, a moment after the typing stops: each line's
     /// kind (G), the differences, the counts and the scale the two editors share.
     @Published var fullSnapshot = FreeEditing.Snapshot() { didSet { freeScroll.snapshot = fullSnapshot; updateFullCurrent() } }
@@ -332,6 +362,9 @@ final class ComparisonModel: ObservableObject, Identifiable {
         case .folder(let f):
             var parts = [LF("%d different", f.summary.different), LF("%d equal", f.summary.equal), LF("%d unmatched", f.summary.unmatched)]
             if f.summary.ignored > 0 { parts.append(LF("%d ignored", f.summary.ignored)) }
+            // A folder or file that couldn't be read makes the comparison incomplete, and says so.
+            if f.summary.errors > 0 { parts.append(f.summary.errors == 1 ? L("1 couldn't be read") : LF("%d couldn't be read", f.summary.errors)) }
+            if f.root.status == .error, let message = f.root.errorMessage { return message }
             return parts.joined(separator: ", ")
         }
     }
@@ -521,11 +554,12 @@ final class ComparisonModel: ObservableObject, Identifiable {
 
     // MARK: Display list
 
-    /// One note per row (the owner's 1.6.2 round, B): notes that land on the same row (saved by an
-    /// earlier version, or brought together by an edit) become the first one, the texts one after
-    /// the other and the highlighted words of all.
+    /// One note per side of a row (the owner's 1.6.2 round, B, and 1.7.0 round): notes that land on
+    /// the same side of a row (saved by an earlier version, or brought together by an edit) become
+    /// the first one, the texts one after the other and the highlighted words of all.
     private func mergeNotesSharingRows(_ t: TextComparison) {
-        let groups = NotePlacement.sharedRows(notes.map { NotePlacement.row(change: $0.changeIndex, side: $0.side, line: $0.line, in: t.rows) })
+        let groups = NotePlacement.sharedRows(notes.map { NotePlacement.row(change: $0.changeIndex, side: $0.side, line: $0.line, in: t.rows) },
+                                              sides: notes.map(\.side))
         guard !groups.isEmpty else { return }
         var merged = notes
         var gone = Set<Int>()
@@ -542,6 +576,7 @@ final class ComparisonModel: ObservableObject, Identifiable {
     }
 
     func rebuildDisplay() {
+        notePartners.removeAll(keepingCapacity: true)
         guard let t = textComparison else { displayItems = []; noteAbove = [:]; findMatches = []; return }
         mergeNotesSharingRows(t)
         var items: [DisplayItem] = []
@@ -559,9 +594,18 @@ final class ComparisonModel: ObservableObject, Identifiable {
                 items.append(DisplayItem(id: Self.noteID(note.id), kind: .note(note.id)))
             }
         }
-        noteAbove = notesByRow.compactMapValues(\.last)
+        // A then B, so the cards stand over their halves in that order.
+        noteAbove = notesByRow.mapValues { list in list.sorted { $0.side != "right" && $1.side == "right" } }
         func appendRow(_ k: Int) {
-            for note in notesByRow[k] ?? [] { items.append(DisplayItem(id: Self.noteID(note.id), kind: .note(note.id))) }
+            let above = noteAbove[k] ?? []
+            // Side by side, a note on A and one on B share one line of cards, each over its half;
+            // one item holds both, named after the note on A.
+            if prefs.viewMode == .blocks, above.count == 2, above[0].side == "left", above[1].side == "right" {
+                notePartners[above[0].id] = above[1]
+                items.append(DisplayItem(id: Self.noteID(above[0].id), kind: .note(above[0].id)))
+            } else {
+                for note in above { items.append(DisplayItem(id: Self.noteID(note.id), kind: .note(note.id))) }
+            }
             items.append(DisplayItem(id: k, kind: .row(k)))
         }
 
@@ -666,7 +710,11 @@ final class ComparisonModel: ObservableObject, Identifiable {
 
     /// The notes in the order they show, top to bottom.
     var notesInOrder: [String] {
-        displayItems.compactMap { item in if case .note(let id) = item.kind { return id } else { return nil } }
+        displayItems.flatMap { item -> [String] in
+            guard case .note(let id) = item.kind else { return [] }
+            if let partner = notePartners[id] { return [id, partner.id] }
+            return [id]
+        }
     }
 
     /// Previous note and Next note (the owner's 1.6.2 round, C): like the differences, wrapping
@@ -680,8 +728,10 @@ final class ComparisonModel: ObservableObject, Identifiable {
             guard prefs.wrapAround else { NSSound.beep(); return }
             i = (i + order.count) % order.count
         }
-        currentNoteID = order[i]
-        scrollRequests.send((Self.noteID(order[i]), UnitPoint(x: 0, y: 0.3)))
+        let id = order[i]
+        currentNoteID = id
+        let displayID = notePartners.first { $0.value.id == id }?.key ?? id
+        scrollRequests.send((Self.noteID(displayID), UnitPoint(x: 0, y: 0.3)))
     }
 
     func swap() {
@@ -745,12 +795,45 @@ final class ComparisonModel: ObservableObject, Identifiable {
     /// while the pattern is incomplete.
     var findExpression: NSRegularExpression? {
         guard !findText.isEmpty else { return nil }
+        let key = "\(findRegex)|\(findCaseSensitive)|\(findText)"
+        if let cached = findCache, cached.key == key { return cached.expression }
         let pattern = findRegex ? findText : NSRegularExpression.escapedPattern(for: findText)
-        return try? NSRegularExpression(pattern: pattern, options: findCaseSensitive ? [] : [.caseInsensitive])
+        let expression = try? NSRegularExpression(pattern: pattern, options: findCaseSensitive ? [] : [.caseInsensitive])
+        findCache = (key, expression)
+        return expression
+    }
+    /// What the rows paint of the search, as one number: when it changes they draw again (no
+    /// separator inside, as it goes in the table's render token).
+    var findPaintKey: Int {
+        guard findVisible, !findText.isEmpty else { return 0 }
+        var h = Hasher()
+        h.combine(findText); h.combine(findRegex); h.combine(findCaseSensitive); h.combine(findMatches.count)
+        return h.finalize()
+    }
+    /// The last search compiled: rows ask for it while they draw.
+    private var findCache: (key: String, expression: NSRegularExpression?)?
+
+    /// Where the search hits in one line, in characters (as LineRenderer counts them): the rows
+    /// paint these, so the results stand out in the text (owner's 1.8.0 notes, C).
+    func findRanges(in line: String) -> [Range<Int>] {
+        guard findVisible, let re = findExpression, !line.isEmpty else { return [] }
+        let ns = line as NSString
+        return re.matches(in: line, range: NSRange(location: 0, length: ns.length)).compactMap { m in
+            guard m.range.length > 0, let r = Range(m.range, in: line) else { return nil }
+            let start = line.distance(from: line.startIndex, to: r.lowerBound)
+            return start..<(start + line.distance(from: r.lowerBound, to: r.upperBound))
+        }
     }
 
+    /// In free editing the search runs on the two editors' texts (owner's 1.8.0 notes, C): one
+    /// hit for each line with a match, in line order, A before B on the same line.
+    private(set) var freeFindHits: [(side: Side, line: Int)] = []
+
+    private var inFreeEditing: Bool { editMode == .free && fullDraft != nil }
+
     func updateFind() {
-        guard let t = textComparison, let re = findExpression else { findMatches = []; findCurrent = nil; return }
+        if inFreeEditing, let draft = fullDraft { updateFreeFind(draft); return }
+        guard let t = textComparison, let re = findExpression else { findMatches = []; findMatchSet = []; findCurrent = nil; return }
         var matches: [Int] = []
         func hit(_ s: String) -> Bool { re.firstMatch(in: s, range: NSRange(location: 0, length: (s as NSString).length)) != nil }
         for item in displayItems {
@@ -759,6 +842,7 @@ final class ComparisonModel: ObservableObject, Identifiable {
             if t.left.lines[row.left].contains(where: hit) || t.right.lines[row.right].contains(where: hit) { matches.append(item.id) }
         }
         findMatches = matches
+        findMatchSet = Set(matches)
         if let c = findCurrent, !matches.contains(c) { findCurrent = nil }
     }
 
@@ -772,7 +856,34 @@ final class ComparisonModel: ObservableObject, Identifiable {
             next = backwards ? findMatches.count - 1 : 0
         }
         findCurrent = findMatches[next]
-        scrollRequests.send((findMatches[next], UnitPoint(x: 0, y: 0.3)))
+        if inFreeEditing {
+            let hit = freeFindHits[next]
+            freeScroll.reveal(line: hit.line, side: hit.side)
+            freeScroll.paintFind(findExpression, current: hit)
+        } else {
+            scrollRequests.send((findMatches[next], UnitPoint(x: 0, y: 0.3)))
+        }
+    }
+
+    private func updateFreeFind(_ draft: FullDraft) {
+        findMatchSet = []
+        guard findVisible, let re = findExpression else {
+            freeFindHits = []; findMatches = []; findCurrent = nil
+            freeScroll.paintFind(nil, current: nil)
+            return
+        }
+        func hit(_ s: String) -> Bool { re.firstMatch(in: s, range: NSRange(location: 0, length: (s as NSString).length)) != nil }
+        var hits: [(side: Side, line: Int)] = []
+        for (side, text) in [(Side.left, draft.left), (Side.right, draft.right)] {
+            for (i, line) in text.components(separatedBy: "\n").enumerated() where hit(line) { hits.append((side, i)) }
+        }
+        hits.sort { $0.line != $1.line ? $0.line < $1.line : ($0.side == .left && $1.side == .right) }
+        let previous = findCurrent.flatMap { $0 < freeFindHits.count ? freeFindHits[$0] : nil }
+        freeFindHits = hits
+        findMatches = Array(hits.indices)
+        // The current hit stays the same line while it still has a match.
+        findCurrent = previous.flatMap { p in hits.firstIndex { $0.side == p.side && $0.line == p.line } }
+        freeScroll.paintFind(re, current: findCurrent.map { hits[$0] })
     }
 
     // MARK: Agent
@@ -799,9 +910,9 @@ final class ComparisonModel: ObservableObject, Identifiable {
         addPersonNote(side: place.side == "right" ? .right : .left, line: place.line, change: row.changeIndex)
     }
 
-    /// The title of that item: Add a note, or Edit the note when the row has one.
-    func noteMenuTitle(rowIndex: Int) -> String {
-        noteAbove[rowIndex] != nil ? L("Edit the note") : L("Add a note")
+    /// The title of that item: Add a note, or Edit the note when that side of the row has one.
+    func noteMenuTitle(rowIndex: Int, side: String?) -> String {
+        note(above: rowIndex, side: side ?? "left") != nil ? L("Edit the note") : L("Add a note")
     }
 
     /// The row a note sits above, nil when it has none (it goes on top).
@@ -809,11 +920,12 @@ final class ComparisonModel: ObservableObject, Identifiable {
         textComparison.flatMap { NotePlacement.row(change: change, side: side, line: line, in: $0.rows) }
     }
 
-    /// A note of the person; on a row that has a note already, that note opens to be written in
-    /// instead, as a row has one note at most (the owner's 1.6.2 round, B, and his choice Note-01).
+    /// A note of the person; on a side of a row that has a note already, that note opens to be
+    /// written in, as a row has one note at most on each side (the owner's 1.6.2 round, B, his
+    /// choice Note-01 and his 1.7.0 round).
     func addPersonNote(side: Side, line: Int, change: Int? = nil) {
         let sideName = side == .right ? "right" : "left"
-        if let row = noteRow(change: change, side: sideName, line: line), let existing = noteAbove[row] {
+        if let row = noteRow(change: change, side: sideName, line: line), let existing = note(above: row, side: sideName) {
             editingNoteID = existing.id
             return
         }
@@ -834,8 +946,7 @@ final class ComparisonModel: ObservableObject, Identifiable {
 
     /// The marks of the notes above a row, for one side and line (1-based).
     func marks(row: Int, side: String, line: Int) -> [Range<Int>] {
-        guard let note = noteAbove[row] else { return [] }
-        return note.marks.filter { $0.side == side && $0.line == line }.map(\.range)
+        (noteAbove[row] ?? []).flatMap { note in note.marks.filter { $0.side == side && $0.line == line }.map(\.range) }
     }
 
     func removeNote(_ id: String) {
