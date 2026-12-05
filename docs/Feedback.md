@@ -60,7 +60,7 @@ Le prove 24-30 vogliono un agente collegato a Difform col connettore `difform`, 
 
 Apri un confronto di due file lunghi, scorri fino a metà e allarga e stringi la finestra trascinandone il bordo. Le righe vanno a capo subito, senza animazione, e la riga in cima resta al suo posto. Passa dalla modifica guidata alla modifica libera e torna indietro: le altezze delle righe non si animano.
 
-## 2. ⌘↩ e ⇧⌘↩
+## 2. ⌘⏎ e ⇧⌘⏎
 
 Seleziona una differenza e premi `⌘↩`: si apre la modifica guidata di quel blocco. Esci, poi premi `⇧⌘↩`: si apre la modifica libera dei due file interi. Le due scorciatoie sono scambiate rispetto alla 1.6.2.
 

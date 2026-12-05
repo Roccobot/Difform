@@ -208,6 +208,13 @@ del collaudo': una divergenza funzionale non deve esistere).
   un tasto, un'etichetta di UI o un nome in codice si scrivono in chiaro o fra apici (`## 1. ⌘⇧L e
   lo stile nel Finder`, `## 2. Le versioni nuove di Compose ('Linfa')`). Il generatore si ferma su
   ognuno di quei caratteri (`check_title`, `TITLE_QUOTES`).
+- ⚠️ **Nei titoli di prove, domande ed etichette non c'è nessuna emoji** (regola di Rocco del
+  2026-12-05, sulla prova 1.7.0-02 di Difform: il titolo `⌘↩ e ⇧⌘↩` mostrava il tasto Invio come
+  emoji a colori, e *doveva esserci ⏎*). Un carattere che Unicode segna come emoji, come `↩`
+  (`U+21A9`), la pagina lo disegna col font delle emoji, e lo stesso vale per ogni simbolo seguito
+  da `U+FE0F`. I tasti di macOS si scrivono coi loro segni testuali: `⌘` `⇧` `⌥` `⌃` `⏎` `⌫` `⎋`
+  `⇥`. Il generatore si ferma su ognuno di quegli emoji (`check_title`, `TITLE_EMOJI`). La regola
+  è dei soli titoli: i paragrafi e i codici dei passi restano come sono.
 - ⚠️⚠️ **Le Domande: quelle ferme nel brief da più di dieci giri, e ogni scelta che spetta a
   Rocco** (regola completa in `Roccobot.md` § '⏳ Dopo dieci giri, una voce ferma nel brief
   torna nel documento di feedback'). Solo quelle di Difform, dei file di regole, delle convenzioni,
