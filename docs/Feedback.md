@@ -73,7 +73,11 @@ Con tre note in pagina, clicca in una: ha il riempimento più intenso e il conto
 
 ## 8. Le righe nelle diciture
 
-Passa il puntatore sul segno `+` di una riga che c'è solo in A: il suggerimento dice `riga presente solo in A` (in B il contrario); sul segno `~` di una riga diversa dice `riga con differenze tra A e B`. In `Impostazioni` › `Colori` le righe dei colori dicono `Riga con differenze tra A e B`, `Riga presente solo in A` e `Riga presente solo in B`, e le descrizioni dei temi parlano di righe presenti solo in A e solo in B. La voce del menu dice `Cambia modalità (ora: Lettura)` coi due pulsanti spenti.
+Passa il puntatore sul segno `+` di una riga presente soltanto nel file A. Il suggerimento dice `riga presente solo in A`. Ripeti sul file B e controlla che il suggerimento indichi il lato corretto. Sul segno `~` di una riga modificata compare `riga con differenze tra A e B`.
+
+Apri `Impostazioni` › `Colori` e controlla le tre etichette: `Riga con differenze tra A e B`, `Riga presente solo in A`, `Riga presente solo in B`.
+
+Le descrizioni dei temi distinguono le righe presenti solo nel file A da quelle presenti solo nel file B. Spegni entrambi i pulsanti di modifica e controlla la voce del menu `Cambia modalità (ora: Lettura)`.
 
 ## 9. La chiusura con note e modifiche
 
