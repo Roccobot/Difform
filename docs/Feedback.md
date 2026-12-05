@@ -1,12 +1,13 @@
 # Feedback Difform
 
-Versione **1.7.0**: tre modalità (lettura, modifica guidata, modifica libera), le differenze a blocchi coi segni rossi e verdi, la modifica libera coi numeri e i colori, il salvataggio col pallino e gli avvisi, una nota per riga con la navigazione fra le note, i recenti coi pacchetti, le righe ferme e lo scorrimento fluido.
+Versione **1.8.0**, cumulativa come hai chiesto: il giro 1.7.0 continua qui, e la 1.8.0 aggiunge il doppio clic su ogni riga in Modalità lettura e l'uscita quando un agente sta ancora lavorando.
+Prosegue il giro **1.7.0**.
 [il DF](https://difform-feedback.roccobot-b90.workers.dev/feedback).
-Commit prodotto su `main`: `2a6cb31` (1.7.0, build 15).
+Commit prodotto su `main`: `8509ab2` (1.8.0, build 16).
 
 Questo è il documento condiviso da tutti gli agenti e le piattaforme.
 La [guida di manutenzione](Feedback-maintenance.md) spiega come prenderlo in carico e aggiornarlo.
-Giro **1.7.0**, nuovo: le ventidue prove della 1.7.0, nella versione completa scaricata dall'ultima release di GitHub (o arrivata da sola con `Controlla aggiornamenti…`). Del giro 1.6.2 le prove 2, 4, 5 e 6 sono superate; la 1, coi salti che restavano, torna nelle prove 1, 18 e 20, e la 3 nella 15; le etichette di quel giro sono approvate. Le prove 3, 6, 8, 16 e 18 le hai già viste a schermo il 2 dicembre: qui le ritrovi nella versione pubblicata.
+Giro **1.7.0** e **1.8.0**: le ventidue prove della 1.7.0 e le nove della 1.8.0, nella versione completa 1.8.0 scaricata dall'ultima release di GitHub (o arrivata da sola con `Controlla aggiornamenti…`). La 1.8.0 contiene la 1.7.0: le prove della 1.7.0 si fanno nella 1.8.0. Del giro 1.6.2 le prove 2, 4, 5 e 6 sono superate; la 1, coi salti che restavano, torna nelle prove 1, 18 e 20, e la 3 nella 15; le etichette di quel giro sono approvate. Le prove 3, 6, 8, 16 e 18 le hai già viste a schermo il 2 dicembre: qui le ritrovi nella versione pubblicata.
 
 Nel documento interattivo scegli **Tutto OK**, **Accettabile** o **Non approvato**;
 nessuna scelta significa **Non provato**. Un secondo clic sulla scelta la cancella.
@@ -17,7 +18,9 @@ appunti), Esporta e Importa (uno ZIP con risposte e allegati), Salva, Invia. **E
 Il campo del dispositivo resta come l'hai compilato; Altro e allegati liberi si azzerano, salvo in un documento cumulativo, dove restano quelli del giro che prosegue, e le risposte alle prove chiuse escono dalla bozza.
 `Invia` rende leggibile il giro senza avviare lavori.
 
-Le etichette testuali di questo giro sono i nomi delle modalità, gli avvisi del salvataggio, i conteggi, le voci e i testi delle note, i segni e i colori, e il passo del tour sulla modifica.
+Le etichette testuali di questo giro sono i nomi delle modalità, gli avvisi del salvataggio, i conteggi, le voci e i testi delle note, i segni e i colori, il passo del tour sulla modifica e, nuovi della 1.8.0, i testi dell'uscita con un agente al lavoro.
+
+Le prove 24-30 vogliono un agente collegato a Difform col connettore `difform`, per esempio Claude Code. Dopo l'aggiornamento ricollegalo (in Claude Code: `/mcp`, `difform`, `Reconnect`).
 
 | Voce | Stato | Commento dell'utente | Azione successiva |
 |---|---|---|---|
@@ -43,6 +46,15 @@ Le etichette testuali di questo giro sono i nomi delle modalità, gli avvisi del
 | 1.7.0-20 | Non provato | | Attendere il collaudo. |
 | 1.7.0-21 | Non provato | | Attendere il collaudo. |
 | 1.7.0-22 | Non provato | | Attendere il collaudo. |
+| 1.8.0-01 | Non provato | | Attendere il collaudo. |
+| 1.8.0-02 | Non provato | | Attendere il collaudo. |
+| 1.8.0-03 | Non provato | | Attendere il collaudo. |
+| 1.8.0-04 | Non provato | | Attendere il collaudo. |
+| 1.8.0-05 | Non provato | | Attendere il collaudo. |
+| 1.8.0-06 | Non provato | | Attendere il collaudo. |
+| 1.8.0-07 | Non provato | | Attendere il collaudo. |
+| 1.8.0-08 | Non provato | | Attendere il collaudo. |
+| 1.8.0-09 | Non provato | | Attendere il collaudo. |
 
 ## 1. Il ridimensionamento
 
@@ -131,6 +143,42 @@ Apri il tour fino al terzo passo: dice che all'inizio i file sono in modalità l
 ## 22. L'aggiornamento
 
 Nella 1.6.2 scegli `Difform` › `Controlla aggiornamenti…`: la finestra propone la 1.7.0, e le note sono una pagina pulita nella lingua del Mac, senza il piè di pagina di GitHub e senza l'elenco dei file. Installa l'aggiornamento: Difform si riapre nella 1.7.0.
+
+## 23. Il doppio clic su una riga uguale
+
+In `Modalità lettura`, col lucchetto e la matita spenti, fai doppio clic su una riga uguale nei due file: il lucchetto si apre e la riga è modificabile, come succede con una riga diversa. Fai clic fuori: la modifica è applicata e il lucchetto si richiude.
+
+## 24. L'uscita con un agente al lavoro
+
+Chiedi all'agente di lavorare senza finestre (modalità senza finestre) o di aprire un confronto fuori dallo schermo, poi premi `⌘Q`. Le finestre spariscono, l'icona nel Dock se ne va e resta l'icona nella barra dei menu: il suo menu dice `Difform si chiude quando l'agente ha finito, entro 15 minuti` e ha `Esci adesso da Difform`. Chiedi all'agente di chiudere il confronto o di uscire dalla modalità senza finestre: entro pochi secondi Difform si chiude da solo e l'icona nella barra dei menu sparisce.
+
+## 25. Esci adesso da Difform
+
+Ripeti l'uscita della prova 24 e scegli `Esci adesso da Difform` dal menu dell'icona nella barra dei menu: Difform si chiude subito.
+
+## 26. I 15 minuti
+
+Ripeti l'uscita della prova 24 e lascia l'agente al lavoro: dopo 15 minuti Difform si chiude da solo, senza chiedere niente.
+
+## 27. I 15 minuti con la chat aperta
+
+Apri la chat dell'agente, dagli un lavoro lungo e premi `⌘Q`. Dopo 15 minuti, se la chat è ancora aperta, l'icona torna nel Dock e rimbalza, e compare `Vuoi lasciar lavorare l'agente per altri 15 minuti?`, col testo sotto e i pulsanti `Lascialo continuare` e `Esci da Difform`. `Lascialo continuare` fa sparire di nuovo l'icona dal Dock e dà all'agente altri 15 minuti; `Esci da Difform` chiude subito. Se non rispondi, Difform si chiude dopo altri 15 minuti.
+
+## 28. Riaprire Difform durante l'attesa
+
+Ripeti l'uscita della prova 24, poi riapri Difform dal Finder o dal Launchpad prima che si chiuda: torna com'era prima dell'uscita, con l'icona nel Dock e le finestre, e non si chiude più da solo.
+
+## 29. Niente riaperture dopo l'uscita
+
+Esci da Difform con `⌘Q`, senza agenti al lavoro. Chiedi all'agente di aprire un confronto: Difform resta chiuso, e l'agente ti dice che l'hai chiuso tu e ti chiede se riaprirlo. Rispondi di sì: l'agente avvia una sessione (`start_session`) e Difform si riapre. Anche il comando `difform` nel Terminale e il Finder lo riaprono come sempre.
+
+## 30. Il collegamento non apre Difform
+
+Con Difform chiuso, ricollega il connettore nell'agente (in Claude Code: `/mcp`, `difform`, `Reconnect`): il collegamento riesce e Difform resta chiuso.
+
+## 31. La chat su Sonnet
+
+Apri la chat dell'agente e chiedigli quale modello usa: risponde Sonnet.
 
 ## Etichette testuali
 
@@ -267,7 +315,21 @@ Unsaved changes
 -->
 Modifiche non salvate
 
+### e-uscita · L'uscita con un agente al lavoro
+<!-- chiavi:
+Let the agent work for another %d minutes?
+You quit Difform %d minutes ago, and the agent in the chat hasn't finished. If you quit now, its work stops.
+Let it go on
+Difform quits when the agent is done, within %d minutes
+Quit Difform now
+-->
+Vuoi lasciar lavorare l'agente per altri %d minuti?
+Hai chiuso Difform %d minuti fa e l'agente della chat non ha ancora finito. Se esci adesso, il suo lavoro si interrompe.
+Lascialo continuare
+Difform si chiude quando l'agente ha finito, entro %d minuti
+Esci adesso da Difform
+
 ## Prossimi passi
 
-- **Adesso**: le ventidue prove della 1.7.0, nella versione completa 1.7.0, e le etichette testuali.
+- **Adesso**: le ventidue prove della 1.7.0 e le nove della 1.8.0, nella versione completa 1.8.0, e le etichette testuali.
 - **Dopo**: le versioni nuove di Difform passano da qui, una prova per ogni funzione nuova o cambiata, e le etichette dei testi italiani nuovi.
