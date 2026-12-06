@@ -36,11 +36,17 @@ session = body+'.'+encoded(hmac.new(b'development-test-secret',body.encode(),has
 with sync_playwright() as pw, tempfile.TemporaryDirectory() as temporary:
     browser = pw.chromium.launch(executable_path=_browser.percorso(pw),args=['--no-sandbox'])
     errors=[]
-    def context():
+    def context(*, lose_if_match=False):
         ctx = browser.new_context(permissions=['clipboard-read','clipboard-write'])
         # Emulate the weak ETags produced by edge compression; HEAD can stay strong.
         def compressed(route):
-            response=route.fetch()
+            if lose_if_match and route.request.method == 'PUT':
+                # Reproduce a save reaching the Worker with its standard header missing.
+                headers = route.request.all_headers()
+                del headers['if-match']
+                response = route.fetch(headers=headers)
+            else:
+                response = route.fetch()
             headers=dict(response.headers)
             if route.request.method in ['GET','PUT'] and headers.get('etag'):
                 headers['etag']='W/'+headers['etag']
@@ -98,7 +104,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as temporary:
     def save(page):
         page.locator('#floating-save').click()
         expect(page.locator('#saved')).to_contain_text('Salvato nel cloud')
-    first_context=context()
+    first_context=context(lose_if_match=True)
     first=page(first_context)
     # A new test run starts with the current draft, then explicitly resets its test namespace.
     first.once('dialog',lambda dialog:dialog.accept())

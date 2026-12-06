@@ -84,7 +84,12 @@ try {
   const created=await put('"empty"');assert.equal(created.status,200);
   const firstTag=created.headers.get('ETag');
   assert.equal((await put('"empty"')).status,412);
-  assert.equal((await put(firstTag,{...draft,notes:'**nuove note**'})).status,200);
+  // The write must keep its precondition even if the request arrives without If-Match.
+  const putWithoutIfMatch=etag=>worker.fetch(authenticated('/api/feedback',{method:'PUT',
+    headers:{'X-Feedback-Revision':etag,'Content-Type':'application/json'},
+    body:JSON.stringify({...draft,notes:'**nuove note**'})}),env);
+  assert.equal((await putWithoutIfMatch(firstTag)).status,200);
+  assert.equal((await putWithoutIfMatch(firstTag)).status,412);
   assert.equal((await put(firstTag)).status,412);
   // 6.29 (H5): containers that are not objects, keys of another shape and a choice past its cap.
   for (const broken of [{...draft,entries:5},{...draft,decisions:true},{...draft,entries:{x:draft.entries['3.14-03']}},
