@@ -222,6 +222,13 @@ final class ComparisonModel: ObservableObject, Identifiable {
     @Published var findCaseSensitive = false
     @Published var replaceTarget: ReplaceTarget = .both
     @Published var findVisible = false
+    /// ⌘F: the search field takes the keyboard, also when the bar is already open or an editor
+    /// has it (the owner's 1.9.0 notes, 03).
+    let findFocusRequests = PassthroughSubject<Void, Never>()
+    /// True while a field of the search bar has the keyboard (KeyRouter: Return and Esc there).
+    var findTyping = false
+    /// The search closes (Done, or Esc in its fields): the keyboard goes back to the document.
+    let documentFocusRequests = PassthroughSubject<Void, Never>()
     @Published var findMatches: [Int] = []      // display item ids
     @Published var findCurrent: Int?
     /// The same rows as findMatches, for the rows that ask while they draw.
@@ -846,6 +853,21 @@ final class ComparisonModel: ObservableObject, Identifiable {
         if let c = findCurrent, !matches.contains(c) { findCurrent = nil }
     }
 
+    /// Opens the search with its field ready to type in.
+    func openFind() {
+        findVisible = true
+        findFocusRequests.send(())
+    }
+
+    /// Done, or Esc in the search: the bar closes and the document has the keyboard again.
+    func closeFind() {
+        findVisible = false
+        findText = ""
+        findTyping = false
+        updateFind()
+        documentFocusRequests.send(())
+    }
+
     func findNext(backwards: Bool = false) {
         updateFind()
         guard !findMatches.isEmpty else { NSSound.beep(); return }
@@ -910,9 +932,10 @@ final class ComparisonModel: ObservableObject, Identifiable {
         addPersonNote(side: place.side == "right" ? .right : .left, line: place.line, change: row.changeIndex)
     }
 
-    /// The title of that item: Add a note, or Edit the note when that side of the row has one.
-    func noteMenuTitle(rowIndex: Int, side: String?) -> String {
-        note(above: rowIndex, side: side ?? "left") != nil ? L("Edit the note") : L("Add a note")
+    /// Whether a row's menu offers 'Add a note' there: not when that side of the row has one,
+    /// which its own menu edits (the owner's 1.9.0 round, 10).
+    func offersNote(rowIndex: Int, side: String?) -> Bool {
+        note(above: rowIndex, side: side ?? "left") == nil
     }
 
     /// The row a note sits above, nil when it has none (it goes on top).

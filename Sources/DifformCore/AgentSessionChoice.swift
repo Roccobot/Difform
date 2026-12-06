@@ -13,7 +13,8 @@ public struct AgentSessionChoice: Equatable, Sendable, Codable {
     /// The chat panel in the window.
     public var chat: Bool
     /// Who answers in the chat: the agent of the conversation that opened Difform, or a new
-    /// Claude Code session that Difform starts (the owner's request of 2026-12-01).
+    /// session of that same agent that Difform starts (the owner's request of 2026-12-01; the
+    /// agent that called, not always Claude Code, since the 1.9.0 notes, B).
     public enum Conversation: String, CaseIterable, Sendable, Codable { case current, new }
     public var conversation: Conversation
 
@@ -24,7 +25,16 @@ public struct AgentSessionChoice: Equatable, Sendable, Codable {
         self.conversation = conversation
     }
 
-    /// The choice the window opens with: the last one, changed where the agent passed what the
+    /// The window opens with the chat on, in this conversation, every time (the owner's 1.9.0
+    /// notes, B, and his choice of 2026-12-06): only the copy and the mode are the last ones.
+    public var opening: AgentSessionChoice {
+        var choice = self
+        choice.chat = true
+        choice.conversation = .current
+        return choice
+    }
+
+    /// The choice the window opens with: `opening`, changed where the agent passed what the
     /// person asked for (Bivio-10: 'open Difform out of sight in a separate copy'). Values it
     /// doesn't know are left as they were.
     public func preselected(copy: String?, mode: String?, chat: Bool?, conversation: String?) -> AgentSessionChoice {

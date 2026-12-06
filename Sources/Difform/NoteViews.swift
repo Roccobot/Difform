@@ -90,6 +90,9 @@ private struct NoteCard: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                         .onTapGesture(count: 2) { model.editingNoteID = note.id }
+                        // The closed note's own menu edits it; while it is written there is none
+                        // (the owner's 1.9.0 round, 10).
+                        .contextMenu { Button(L("Edit the note")) { model.editingNoteID = note.id } }
                 }
             }
             .font(.system(size: max(11, metrics.font.pointSize - 1)))
@@ -258,8 +261,9 @@ private struct IntroPlacement: ViewModifier {
 
 /// Bivio-13: a right click on selected text opens macOS's own menu for it (Look up, Translate,
 /// Copy...), not the row's. When it opens in a comparison window it keeps only the web search and
-/// Copy, with no separators, and gets the note item at the bottom: 'Add a note' on the row under
-/// the pointer, or 'Edit the note' when it has one (the owner's 1.7.0 screen test). The item goes away with the menu.
+/// Copy, with no separators, and gets 'Add a note' at the bottom, for the row under the pointer
+/// when that side has none (the owner's 1.7.0 screen test). Never in a text being typed, a note
+/// above all: a note is edited from its own menu (1.9.0 round, 10). The item goes away with the menu.
 @MainActor
 final class SelectionNoteMenu: NSObject {
     static let shared = SelectionNoteMenu()
@@ -289,10 +293,12 @@ final class SelectionNoteMenu: NSObject {
         guard controller.model.textComparison != nil, let row = controller.model.pointerRow,
               // While a difference is edited semi-manually the highlights are off, so a note
               // about the words would make no sense there (Bivio-22).
-              controller.model.editing == nil, controller.model.fullDraft == nil
+              controller.model.editing == nil, controller.model.fullDraft == nil,
+              !editable, controller.model.editingNoteID == nil
         else { return }
         let side = Self.pointerSide(in: controller.window)
-        let item = NSMenuItem(title: controller.model.noteMenuTitle(rowIndex: row, side: side), action: #selector(addNote(_:)), keyEquivalent: "")
+        guard controller.model.offersNote(rowIndex: row, side: side) else { return }
+        let item = NSMenuItem(title: L("Add a note"), action: #selector(addNote(_:)), keyEquivalent: "")
         item.target = self
         item.representedObject = [row, side == "left" ? 0 : 1]
         menu.addItem(item)

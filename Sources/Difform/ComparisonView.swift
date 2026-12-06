@@ -12,6 +12,7 @@ struct ComparisonView: View {
     /// The window content's width, to tell on which side a file was dropped.
     @State private var contentWidth: CGFloat = 0
     @FocusState private var findFocused: Bool
+    @FocusState private var replaceFocused: Bool
 
     /// The side chat goes opposite the minimap, or to the left when the minimap is hidden.
     private var chatOnLeft: Bool { prefs.minimapPosition != .left }
@@ -161,7 +162,6 @@ struct ComparisonView: View {
                 .textFieldStyle(.roundedBorder)
                 .frame(maxWidth: 260)
                 .focused($findFocused)
-                .onSubmit { model.findNext() }
                 .onChange(of: model.findText) { model.findCurrent = nil; model.updateFind() }
             Toggle(isOn: $model.findRegex) { Text(".*").font(.system(size: 11, weight: .semibold, design: .monospaced)) }
                 .toggleStyle(FindOptionStyle())
@@ -174,6 +174,7 @@ struct ComparisonView: View {
             if model.editingUnlocked {
                 TextField(model.findRegex ? L("Replace ($1 for groups)") : L("Replace"), text: $model.replaceText)
                     .textFieldStyle(.roundedBorder)
+                    .focused($replaceFocused)
                     .frame(maxWidth: 200)
                 Picker("", selection: $model.replaceTarget) {
                     ForEach(ReplaceTarget.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -201,13 +202,20 @@ struct ComparisonView: View {
             Button { model.findNext() } label: { Image(systemName: "chevron.down") }
                 .tip(.findNext)
             Spacer()
-            Button(L("Done")) { model.findVisible = false; model.findText = ""; model.updateFind() }
+            Button(L("Done")) { model.closeFind() }
         }
         .buttonStyle(.app)
         .controlSize(.small)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .onAppear { findFocused = true }
+        // On the next turn, once the field is in the window: set while it is still being added,
+        // the focus was lost, and the keys went to the document (the owner's 1.9.0 notes, 03).
+        .onAppear { DispatchQueue.main.async { findFocused = true } }
+        .onReceive(model.findFocusRequests) { DispatchQueue.main.async { findFocused = true } }
+        // Return and Esc in these fields are KeyRouter's: it asks here which one has the keyboard.
+        .onChange(of: findFocused) { model.findTyping = findFocused || replaceFocused }
+        .onChange(of: replaceFocused) { model.findTyping = findFocused || replaceFocused }
+        .onDisappear { model.findTyping = false }
     }
 }
 

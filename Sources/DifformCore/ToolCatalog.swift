@@ -116,12 +116,12 @@ public enum ToolCatalog {
      "description": "Save the edited sides to their files: both (default), or only left (A) or right (B). In a .difform package edits wait for this call like in any document: it writes the copies inside the package and, saving both, its notes; each save is a step of the package's history.",
      "inputSchema": schema(["comparison_id": idProp, "side": ["type": "string", "enum": ["both", "left", "right"]]])],
     ["name": "start_session",
-     "description": "Call this first whenever the person asks you to open or use Difform, in any words. Difform shows them a window where they choose which copy of Difform you work in (theirs, or a separate one started with a copy of their settings), the mode (normal, live or out of sight) and the integrated chat (this conversation, or a new Claude Code session that Difform starts). It returns their choice, already applied: with a separate copy every following tool works on that copy. If they cancel, ask them what they want instead. Pass what the person already said they want (for example 'out of sight in a separate copy'): it is selected in the window, the rest as they chose last time, and they confirm or change it.",
+     "description": "Call this first whenever the person asks you to open or use Difform, in any words. Difform shows them a window where they choose which copy of Difform you work in (theirs, or a separate one started with a copy of their settings), the mode (normal, live or out of sight) and the integrated chat, on every time it opens (this conversation, or a new session of your own agent that Difform starts: Claude Code, Codex, Gemini CLI or Cursor). It returns their choice, already applied: with a separate copy every following tool works on that copy. If they cancel, ask them what they want instead. Pass what the person already said they want (for example 'out of sight in a separate copy'): it is selected in the window, the rest as they chose last time, and they confirm or change it.",
      "inputSchema": schema([
         "copy": ["type": "string", "enum": ["same", "separate"], "description": "Their own copy, or a separate one."],
         "mode": ["type": "string", "enum": ["visible", "live", "headless"], "description": "Normal (visible), live, or out of sight (headless)."],
         "chat": ["type": "boolean", "description": "The integrated chat on or off."],
-        "conversation": ["type": "string", "enum": ["current", "new"], "description": "The chat with this conversation, or a new Claude Code session."]])],
+        "conversation": ["type": "string", "enum": ["current", "new"], "description": "The chat with this conversation, or a new session of your agent (Claude Code, Codex, Gemini CLI or Cursor)."]])],
     ["name": "set_agent_mode",
      "description": "How you work with Difform, as the person chose (see the server instructions): headless keeps the comparisons you open in windows off the screen, which every tool and screenshot still reach, with an icon in the menu bar telling the person Difform is in use; live brings the window of each comparison you act on to the front, with 'An agent is at work: don't edit by hand.' in its bottom bar; visible, when you are done, puts any hidden comparison on the screen and removes the icon.",
      "inputSchema": schema(["mode": ["type": "string", "enum": ["headless", "live", "visible"]]], required: ["mode"])],
@@ -135,7 +135,7 @@ public enum ToolCatalog {
      "description": "Open (on true) or close the chat panel at the side of the Difform window (opposite the minimap), so the person can give you instructions and read your answers there. message is shown as your first message. Opens an empty window if no comparison is open.",
      "inputSchema": schema(["comparison_id": idProp, "on": ["type": "boolean"], "message": ["type": "string"]], required: ["on"])],
     ["name": "interactive_agent_mode",
-     "description": "Interactive agent mode: Difform starts its own Claude Code session in the background, connected to a chat panel in its window, so the person talks to an agent right there for as long as the panel is open. It is a NEW session, separate from yours: the person chooses it in start_session's window, which starts it; call this yourself only when they ask for it later. context hands over what you know so far; message is the first line shown in the panel.",
+     "description": "Interactive agent mode: Difform starts its own session of your agent (Claude Code, Codex, Gemini CLI or Cursor; any other agent gets an error) in the background, connected to a chat panel in its window, so the person talks to an agent right there for as long as the panel is open. It is a NEW session, separate from yours: the person chooses it in start_session's window, which starts it; call this yourself only when they ask for it later. context hands over what you know so far; message is the first line shown in the panel.",
      "inputSchema": schema(["comparison_id": idProp, "on": ["type": "boolean"], "context": ["type": "string"],
                             "message": ["type": "string"]], required: ["on"])],
     ["name": "wait_for_message",
@@ -251,7 +251,7 @@ public enum ToolCatalog {
     <channel source="difform"> messages when this session was started with \
     claude --dangerously-load-development-channels server:difform, otherwise only while you loop \
     on wait_for_message; answer with send_message.
-    Chat in a new conversation: Difform has started a Claude Code session of its own, connected \
+    Chat in a new conversation: Difform has started a session of your agent of its own, connected \
     to the panel (interactive_agent_mode); tell the person it is there, and stop.
     To change files: set_edit_mode semi_manual, apply_difference for each difference, then save.
     To test Difform without touching the person's own copy, start a second one with \

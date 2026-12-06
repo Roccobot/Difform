@@ -455,7 +455,12 @@
 "Continue this conversation" = "Continua questa conversazione";
 "New conversation" = "Nuova conversazione";
 "In the chat you answer the agent you're already talking to." = "Nella chat rispondi all'agente con cui stai già parlando.";
-"Difform starts a new Claude Code session, connected to the chat." = "Difform avvia una nuova sessione di Claude Code, collegata alla chat.";
+"Difform starts a new %@ session, connected to the chat." = "Difform avvia una nuova sessione di %@, collegata alla chat.";
+"Difform can't start %@ on its own: a new conversation works with Claude Code, Codex, Gemini CLI and Cursor." = "Difform non può avviare %@ da solo: una nuova conversazione funziona con Claude Code, Codex, Gemini CLI e Cursor.";
+"%@ is not installed on this Mac." = "%@ non è installato su questo Mac.";
+"%@ ended without answering." = "%@ si è chiuso senza rispondere.";
+"The interactive session has stopped: %@" = "La sessione interattiva si è fermata: %@";
+"The agent couldn't answer: %@" = "L'agente non è riuscito a rispondere: %@";
 "Not available out of sight: the chat needs a window visible on the screen." = "Non disponibile senza finestre: la chat ha bisogno di una finestra visibile sullo schermo.";
 "Start" = "Inizia";
 

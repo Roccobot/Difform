@@ -9,6 +9,9 @@ import SwiftUI
 struct AgentSessionChooserView: View {
     let agentName: String
     @Binding var choice: AgentSessionChoice
+    /// Whether Difform can start a new conversation with this agent; when not, the option is
+    /// there but off, with the reason (the owner's choice of 2026-12-06).
+    var newConversation: InteractiveAgent.Availability = .available(.claudeCode)
     var onCancel: () -> Void = {}
     var onStart: () -> Void = {}
 
@@ -68,14 +71,10 @@ struct AgentSessionChooserView: View {
                         .disabled(!choice.chatAvailable)
                 }
                 if choice.effective.chat {
-                    Picker("", selection: $choice.conversation) {
-                        Text(L("Continue this conversation")).tag(AgentSessionChoice.Conversation.current)
-                        Text(L("New conversation")).tag(AgentSessionChoice.Conversation.new)
-                    }
-                    .pickerStyle(.segmented).labelsHidden()
-                    Text(Self.keepingLastWords(choice.conversation == .current
-                         ? L("In the chat you answer the agent you're already talking to.")
-                         : L("Difform starts a new Claude Code session, connected to the chat.")))
+                    ConversationPicker(selection: $choice.conversation, newEnabled: newConversationKind != nil)
+                        .frame(maxWidth: .infinity)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(Self.keepingLastWords(conversationText))
                         .font(.system(size: 12)).foregroundStyle(Theme.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -95,6 +94,23 @@ struct AgentSessionChooserView: View {
         .padding(22)
         .frame(width: 600)
         .background(Theme.background)
+    }
+
+    private var newConversationKind: InteractiveAgentKind? {
+        if case .available(let kind) = newConversation { return kind }
+        return nil
+    }
+
+    /// What the chosen conversation means, and why a new one can't start when it can't.
+    private var conversationText: String {
+        switch (choice.conversation, newConversation) {
+        case (.new, .available(let kind)):
+            return LF("Difform starts a new %@ session, connected to the chat.", kind.displayName)
+        case (_, .unavailable(let reason)):
+            return L("In the chat you answer the agent you're already talking to.") + " " + reason
+        default:
+            return L("In the chat you answer the agent you're already talking to.")
+        }
     }
 
     /// The last two words held together, so no line is a lone word (the house rule on paragraphs
@@ -130,6 +146,38 @@ struct AgentSessionChooserView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// The two conversations, as macOS draws a segmented control, with 'New conversation' off when
+/// Difform can't start the agent (SwiftUI's segmented picker can't turn off one segment).
+private struct ConversationPicker: NSViewRepresentable {
+    @Binding var selection: AgentSessionChoice.Conversation
+    let newEnabled: Bool
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let control = NSSegmentedControl(labels: [L("Continue this conversation"), L("New conversation")],
+                                         trackingMode: .selectOne, target: context.coordinator,
+                                         action: #selector(Coordinator.changed(_:)))
+        control.segmentDistribution = .fillEqually
+        return control
+    }
+
+    func updateNSView(_ control: NSSegmentedControl, context: Context) {
+        context.coordinator.selection = $selection
+        control.setEnabled(newEnabled, forSegment: 1)
+        control.selectedSegment = selection == .new && newEnabled ? 1 : 0
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(selection: $selection) }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var selection: Binding<AgentSessionChoice.Conversation>
+        init(selection: Binding<AgentSessionChoice.Conversation>) { self.selection = selection }
+        @objc func changed(_ sender: NSSegmentedControl) {
+            selection.wrappedValue = sender.selectedSegment == 1 ? .new : .current
+        }
     }
 }
 
@@ -179,7 +227,12 @@ final class SessionChooser: NSObject, ObservableObject, NSWindowDelegate {
         set { AppDefaults.store.set(try? JSONEncoder().encode(newValue), forKey: key) }
     }
 
-    private init(choice: AgentSessionChoice) { self.choice = choice }
+    private let newConversation: InteractiveAgent.Availability
+
+    private init(choice: AgentSessionChoice, newConversation: InteractiveAgent.Availability) {
+        self.choice = choice
+        self.newConversation = newConversation
+    }
 
     /// Whether a window is the chooser on the screen: choosing how the agent works is not using
     /// Difform yet (AgentLoss).
@@ -188,7 +241,10 @@ final class SessionChooser: NSObject, ObservableObject, NSWindowDelegate {
     /// Shows the window in front and waits: the person's choice, or nil when they cancel or close it.
     static func ask(agent: String, preset: AgentSessionChoice? = nil) async -> AgentSessionChoice? {
         current?.finish(nil)
-        let chooser = SessionChooser(choice: preset ?? lastChoice)
+        var choice = preset ?? lastChoice.opening
+        let availability = InteractiveAgent.availability(for: agent)
+        if case .unavailable = availability { choice.conversation = .current }
+        let chooser = SessionChooser(choice: choice, newConversation: availability)
         current = chooser
         return await withCheckedContinuation { continuation in
             chooser.continuation = continuation
@@ -247,7 +303,7 @@ final class SessionChooser: NSObject, ObservableObject, NSWindowDelegate {
         @ObservedObject var chooser: SessionChooser
         let agentName: String
         var body: some View {
-            AgentSessionChooserView(agentName: agentName, choice: $chooser.choice,
+            AgentSessionChooserView(agentName: agentName, choice: $chooser.choice, newConversation: chooser.newConversation,
                                     onCancel: { chooser.finish(nil) },
                                     onStart: { chooser.finish(chooser.choice.effective) })
         }

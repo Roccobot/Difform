@@ -394,16 +394,25 @@ enum AgentHandler {
             return ["agent_mode": c.model.agentChat.isOpen, "comparison_id": c.model.id]
 
         case "interactive_agent_mode":
-            // Starts (or stops) Difform's own Claude Code session behind the chat panel. The
-            // agent calling this has asked the person first: it is a separate session.
+            // Starts (or stops) Difform's own session of the calling agent behind the chat panel
+            // (InteractiveAgentKind: not always Claude Code since the 1.9.0 notes, B). The agent
+            // calling this has asked the person first: it is a separate session.
+            let on = params["on"] as? Bool ?? true
+            var kind: InteractiveAgentKind?
+            if on {
+                switch InteractiveAgent.availability(for: author) {
+                case .available(let found): kind = found
+                case .unavailable(let reason): throw AgentError(reason)
+                }
+            }
             let c: ComparisonWindowController
             if let found = app.controller(id: params["comparison_id"] as? String) { c = found }
             else { c = app.openComparison(left: nil, right: nil, activate: true, byAgent: true) }
-            if params["on"] as? Bool ?? true {
+            if let kind {
                 NSApp.activate()
                 c.window?.makeKeyAndOrderFront(nil)
-                c.model.agentChat.open(agent: "Claude Code")
-                try c.model.agentChat.interactive.start(chat: c.model.agentChat, comparisonID: c.model.id,
+                c.model.agentChat.open(agent: kind.displayName)
+                try c.model.agentChat.interactive.start(kind, chat: c.model.agentChat, comparisonID: c.model.id,
                                                         left: c.model.left?.url, right: c.model.right?.url,
                                                         context: params["context"] as? String)
                 c.model.agentChat.agentSays(params["message"] as? String ?? L("Interactive agent mode is on: write here what to do with these files."))
@@ -433,7 +442,7 @@ enum AgentHandler {
 
         case "start_session":
             // Bivio: the person chooses the copy, the mode and the chat in a window of its own.
-            let preset = SessionChooser.lastChoice.preselected(copy: params["copy"] as? String, mode: params["mode"] as? String,
+            let preset = SessionChooser.lastChoice.opening.preselected(copy: params["copy"] as? String, mode: params["mode"] as? String,
                                                                chat: params["chat"] as? Bool, conversation: params["conversation"] as? String)
             // The person asked for Difform: if it was finishing an agent's work after they quit,
             // it comes back as it was before (AgentQuit).

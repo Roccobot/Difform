@@ -25,6 +25,14 @@ struct AgentSessionChoiceTests {
         #expect(AgentSessionChoice().preselected(copy: nil, mode: nil, chat: nil, conversation: "new").chat)
     }
 
+    /// 1.9.0 notes, B: the window opens with the chat on, in this conversation, every time;
+    /// the copy and the mode stay the last ones.
+    @Test func theWindowOpensWithTheChatOnInThisConversation() {
+        let last = AgentSessionChoice(copy: .separate, mode: .live, chat: false, conversation: .new)
+        #expect(last.opening == AgentSessionChoice(copy: .separate, mode: .live, chat: true, conversation: .current))
+        #expect(!AgentSessionChoice(mode: .headless).opening.effective.chat)
+    }
+
     @Test func onTheScreenTheChatStaysAsChosen() {
         #expect(AgentSessionChoice(mode: .live, chat: true).effective.chat)
         #expect(!AgentSessionChoice(mode: .visible, chat: false).effective.chat)

@@ -44,6 +44,9 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
             .sink { [weak self] in self?.updateTitle() }
             .store(in: &cancellables)
         updateTitle()
+        model.documentFocusRequests
+            .sink { [weak self] in self?.focusDocument() }
+            .store(in: &cancellables)
         model.undoManager = window.undoManager
         NotesIntro.shared.$visible
             .receive(on: DispatchQueue.main)
@@ -52,6 +55,22 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// After the search: the editor that is open takes the keyboard back (in free editing the side
+    /// of the caret), otherwise the window itself, where the shortcuts of the comparison work.
+    private func focusDocument() {
+        guard let window else { return }
+        var editor: NSView?
+        if model.fullDraft != nil {
+            editor = model.freeScroll.editor(model.fullCaret?.side ?? .left)
+        } else if model.editing != nil, let content = window.contentView {
+            func find(_ view: NSView) -> NSView? {
+                view is PlainTextEditor.KeyTextView ? view : view.subviews.lazy.compactMap(find).first
+            }
+            editor = find(content)
+        }
+        window.makeFirstResponder(editor)
+    }
 
     func languageChanged() {
         installToolbar()
@@ -217,7 +236,7 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
         let place = NotePlacement.shortcut(asked: side, in: row)
         model.addPersonNote(side: place.side == "left" ? .left : .right, line: place.line, change: ci)
     }
-    @objc func showFind(_ sender: Any?) { model.findVisible = true }
+    @objc func showFind(_ sender: Any?) { model.openFind() }
     @objc func findNextMatch(_ sender: Any?) { model.findVisible = true; model.findNext() }
     @objc func findPreviousMatch(_ sender: Any?) { model.findVisible = true; model.findNext(backwards: true) }
 

@@ -135,6 +135,9 @@ final class FreeScrollSync {
         report()
     }
 
+    /// The editor of one side, while free editing is open.
+    func editor(_ side: Side) -> NSView? { views[side] }
+
     /// Puts the caret at the start of a line and scrolls it a quarter of the way down; the
     /// other editor follows.
     func show(line: Int, side: Side) {

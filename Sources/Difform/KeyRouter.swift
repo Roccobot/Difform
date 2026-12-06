@@ -44,6 +44,23 @@ enum KeyRouter {
                 return true
             }
         }
+        // In the search bar's fields (the owner's 1.9.0 notes, 03): Return and Enter go to the
+        // next result, ⇧ to the previous one, without the field ending its editing, which made it
+        // blink at every press; Esc closes the search and gives the keyboard back to the document,
+        // in every mode.
+        if let c = (event.window ?? NSApp.keyWindow)?.windowController as? ComparisonWindowController,
+           c.model.findVisible, c.model.findTyping,
+           (event.window ?? NSApp.keyWindow)?.firstResponder is NSTextView {
+            let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            if [36, 76].contains(event.keyCode), mods.isEmpty || mods == .shift {
+                c.model.findNext(backwards: mods == .shift)
+                return true
+            }
+            if event.keyCode == 53, mods.isEmpty {
+                c.model.closeFind()
+                return true
+            }
+        }
         // In the agent chat's field ⇧↩ starts a new line where the caret is (↩ sends), and ⌘↩
         // and ⇧⌘↩ do nothing: the editors they open would take the keyboard away mid-sentence.
         if let c = (event.window ?? NSApp.keyWindow)?.windowController as? ComparisonWindowController,

@@ -216,14 +216,13 @@ struct TextDiffView: View {
         }
         Button(L("Edit A")) { model.beginEditing(side: .left, rowIndex: rowIndex) }
         Button(L("Edit B")) { model.beginEditing(side: .right, rowIndex: rowIndex) }
-        // A note on this row, on the side under the pointer, or the row's note to edit (the
-        // owner's 1.7.0 screen test). Not while a difference is edited semi-manually (Bivio-22).
-        if model.editing == nil && model.fullDraft == nil {
+        // A note on this row, on the side under the pointer (the owner's 1.7.0 screen test); a
+        // note already there is edited from its own menu (1.9.0 round, 10). Not while a
+        // difference is edited semi-manually (Bivio-22).
+        let side = SelectionNoteMenu.pointerSide(in: NSApp.keyWindow)
+        if model.editing == nil && model.fullDraft == nil && model.offersNote(rowIndex: rowIndex, side: side) {
             Divider()
-            let side = SelectionNoteMenu.pointerSide(in: NSApp.keyWindow)
-            Button(model.noteMenuTitle(rowIndex: rowIndex, side: side)) {
-                model.noteFromMenu(rowIndex: rowIndex, side: side)
-            }
+            Button(L("Add a note")) { model.noteFromMenu(rowIndex: rowIndex, side: side) }
         }
     }
 
