@@ -115,7 +115,9 @@
       delete file.blob;
     });
     const body = JSON.stringify(wire);
-    const put = () => request(config.endpoint,{method:'PUT',headers:{'Content-Type':'application/json','If-Match':etag},body});
+    const put = () => request(config.endpoint,{method:'PUT',headers:{
+      'Content-Type':'application/json','If-Match':etag,'X-Feedback-Revision':etag
+    },body});
     let result;
     try {
       const response = await put();

@@ -145,7 +145,8 @@ async function handle(request, env) {
       const files = draftFiles(draft), keys = [...new Set(files.map(file => root(env)+'files/'+file.storageKey))];
       const sizes = await store.sizes(keys);
       if (files.some(file => sizes.get(root(env)+'files/'+file.storageKey) !== file.size)) return json({error:'Allegato non ancora salvato.'},400);
-      const match = request.headers.get('If-Match');
+      // The app also sends its revision in a header that intermediaries can pass through unchanged.
+      const match = request.headers.get('If-Match') || request.headers.get('X-Feedback-Revision');
       if (!match) return json({error:'Versione del documento obbligatoria.'},428);
       // Compression may weaken an HTTP ETag without changing the database revision.
       const revisionTag = match.replace(/^W\//,'');
