@@ -58,7 +58,7 @@ jobs:
         run: |
           node cloud/feedback/supabase-test-server.mjs 8790 > /tmp/difform-feedback-postgres.log 2>&1 &
           postgres_pid=$!
-          cloud/feedback/node_modules/.bin/wrangler dev --config cloud/feedback/wrangler.toml --local --port 8787 --var SUPABASE_URL:http://127.0.0.1:8790 --var SUPABASE_SECRET_KEY:development-supabase-test-key --var GITHUB_CLIENT_ID:local-test-id --var GITHUB_CLIENT_SECRET:local-test-secret --var SESSION_SECRET:development-test-secret > /tmp/difform-feedback-local.log 2>&1 &
+          cloud/feedback/node_modules/.bin/wrangler dev --config cloud/feedback/wrangler.toml --local --port 8787 --var OWNER_ID:0 --var SUPABASE_URL:http://127.0.0.1:8790 --var SUPABASE_SECRET_KEY:development-supabase-test-key --var GITHUB_CLIENT_ID:local-test-id --var GITHUB_CLIENT_SECRET:local-test-secret --var SESSION_SECRET:development-test-secret > /tmp/difform-feedback-local.log 2>&1 &
           feedback_pid=$!
           trap 'kill "$feedback_pid" "$postgres_pid" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 30); do
@@ -66,6 +66,7 @@ jobs:
             sleep 1
           done
           /tmp/difform-cloud-tests/bin/python scripts/feedback-cloud-check.py
+          FEEDBACK_RELEASE_SESSION=development-test-secret /tmp/difform-cloud-tests/bin/python scripts/feedback-release-check.py http://127.0.0.1:8787/feedback
       # Since 6.29 (H33 of the 6.25 review) the check of the page is part of the gate of its
       # deploy: before, it ran only when whoever published remembered step 4 of the guide.
       # The generator checks the page against its sources too: a page not rebuilt, or an Italian
@@ -91,7 +92,12 @@ jobs:
           cache: npm
           cache-dependency-path: cloud/feedback/package-lock.json
       - run: npm ci --prefix cloud/feedback
-      - name: Pubblica e verifica il servizio privato
+      - name: Prepara Chromium per la verifica del candidato
+        run: |
+          python3 -m venv /tmp/difform-release-tests
+          /tmp/difform-release-tests/bin/pip install playwright==1.64.0
+          /tmp/difform-release-tests/bin/python -m playwright install --with-deps --only-shell chromium
+      - name: Verifica il candidato e pubblica il servizio privato
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -107,6 +113,7 @@ jobs:
           node cloud/feedback/github-preflight.mjs
           node cloud/feedback/supabase-preflight.mjs
           node cloud/feedback/supabase-usage.mjs
+          node cloud/feedback/release-check.mjs /tmp/difform-release-tests/bin/python
           cloud/feedback/node_modules/.bin/wrangler deploy --config cloud/feedback/wrangler.toml
           cloud/feedback/node_modules/.bin/wrangler secret list --config cloud/feedback/wrangler.toml --format json > /tmp/difform-feedback-secret-names.json
           node cloud/feedback/deploy-secrets.mjs /tmp/difform-feedback-secret-names.json | cloud/feedback/node_modules/.bin/wrangler secret bulk --config cloud/feedback/wrangler.toml
