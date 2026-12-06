@@ -43,13 +43,9 @@ final class AgentChat: ObservableObject {
         closedByPerson = false
     }
 
-    /// In interactive agent mode, Difform's own Claude Code session that answers in this panel.
-    let interactive = InteractiveAgent()
-
     func close(byPerson: Bool) {
         isOpen = false
         agentBusy = false
-        interactive.stop()
         if byPerson { closedByPerson = true }
     }
 
@@ -58,12 +54,7 @@ final class AgentChat: ObservableObject {
         guard !trimmed.isEmpty else { return }
         let message = AgentChatMessage(from: .person, text: trimmed)
         messages.append(message)
-        if interactive.isRunning {
-            interactive.send(trimmed)
-            agentBusy = true
-        } else {
-            inbox.add(message)
-        }
+        inbox.add(message)
     }
 
     func agentSays(_ text: String) {
@@ -106,7 +97,7 @@ struct AgentChatHeader: View {
             Spacer(minLength: 4)
             Button(action: confirmClose) { Image(systemName: "xmark") }
                 .buttonStyle(.hoverIcon)
-                .help(L("Close interactive agent mode"))
+                .help(L("Close the chat"))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)

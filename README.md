@@ -34,9 +34,8 @@ published under the PolyForm Noncommercial License 1.0.0 (`LICENSE.md`).
   the recent comparisons, load the sample files, check the file associations and change the
   settings, the theme and the language, and take screenshots of a comparison or of Settings. Three ways to work with
   it: headless (out of sight, with an icon in the menu bar and in the windows' toolbar while it is in use), live (every
-  step in front of you) and interactive agent mode (a chat panel in Difform, answered by a separate session
-  that Difform starts of the same agent: Claude Code, Codex, Gemini CLI or Cursor). When the agent's
-  connector goes away, Difform notices within about ten seconds: the chat closes with a notice, and
+  step in front of you) and the integrated chat (the person talks to the same agent in a panel in the window). When the
+  agent's connector goes away, Difform notices within about ten seconds: the chat closes with a notice, and
   a Difform the agent opened and nobody used quits after 30 seconds.
 
 ### Build
@@ -118,11 +117,11 @@ licenza PolyForm Noncommercial 1.0.0 (`LICENSE.md`).
   vista, lascia note nella finestra, modifica e salva, salva i confronti, cambia un lato, usa i
   confronti recenti, carica i file di prova, verifica le associazioni dei file e cambia
   impostazioni, tema e lingua.
-  Si lavora in due modi: modalità agente (mostra il lavoro in Difform mentre lo guardi) e
-  modalità agente interattiva (un pannello di chat in Difform, a cui risponde una sessione
-  separata dello stesso agente, avviata da Difform: Claude Code, Codex, Gemini CLI o Cursor). Quando
-  il connettore dell'agente se ne va, Difform se ne accorge in una decina di secondi: la chat si
-  chiude con un avviso, e un Difform aperto dall'agente e mai usato si chiude dopo 30 secondi. Il connettore chiede gli strumenti all'app aperta e, quando
+  Si lavora in tre modi: senza finestre (con un'icona nella barra dei menu), dal vivo (ogni passo
+  davanti a te) e con la chat integrata (nello stesso pannello rispondi all'agente con cui stai già
+  parlando). Quando il connettore dell'agente se ne va, Difform se ne accorge in una decina di
+  secondi: la chat si chiude con un avviso, e un Difform aperto dall'agente e mai usato si chiude
+  dopo 30 secondi. Il connettore chiede gli strumenti all'app aperta e, quando
   Difform riparte con strumenti diversi, avvisa l'agente, che rilegge l'elenco da solo: una
   sessione già aperta vede gli strumenti di una versione nuova senza ricollegarsi. Serve ancora
   ricollegarsi (`/mcp` in Claude Code) solo se cambia il connettore stesso, `difform-mcp`.

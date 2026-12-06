@@ -57,15 +57,18 @@ struct ComparisonView: View {
                 }
             }
             }
-            // The side chat's edge: one line from the path bar's top down to the bottom bar.
-            // Through the title bar too until 1.6.2 (the owner's note on the 1.5.0 test); his
-            // 1.7.0 screen test wants the bar at the top whole and the line inside the path bar's
-            // height. Dragging it sets the chat's width.
+            // The side chat's edge: one line from the path bar's top down to the bottom bar, or,
+            // in an empty window with no path bar, through the title bar next to the chat's
+            // frosted glass (the owner's 1.10.0 note: a gap was left in the toolbar). With a path
+            // bar the line stays inside the bar's height (his 1.7.0 screen test). Dragging it
+            // sets the chat's width.
             .overlay(alignment: chatOnLeft ? .leading : .trailing) {
                 if model.agentChat.isOpen {
+                    let hasPathBar = model.left != nil || model.right != nil
                     ChatEdge(onLeft: chatOnLeft, maxWidth: contentWidth - 360)
                         .padding(chatOnLeft ? .leading : .trailing, AgentChat.sideWidth - ChatEdge.grip / 2 + 0.5)
-                        .padding(.top, model.left != nil || model.right != nil ? 8 : 0)
+                        .padding(.top, hasPathBar ? 8 : 0)
+                        .ignoresSafeArea(edges: hasPathBar ? [] : .top)
                 }
             }
             Divider()

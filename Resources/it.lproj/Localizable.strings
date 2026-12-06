@@ -300,13 +300,10 @@
 "Send" = "Invia";
 "Claude Code with Difform's continuous chat (start it this way)" = "Claude Code con la chat continua di Difform (avvialo così)";
 "A preview that Anthropic turns on account by account: if Claude Code says channels are not available, the agent reads the chat only while it works." = "È un'anteprima che Anthropic attiva account per account: se Claude Code dice che i canali non sono disponibili, l'agente legge la chat solo mentre lavora.";
-"Interactive agent mode: %@" = "Modalità agente interattiva: %@";
-"Close interactive agent mode" = "Chiudi la modalità agente interattiva";
+"Close the chat" = "Chiudi la chat";
 "Agent: %@" = "Agente: %@";
 "Do you really want to end the session with the agent?" = "Vuoi davvero terminare la sessione con l'agente?";
 "End session" = "Termina la sessione";
-"Interactive agent mode is on: write here what to do with these files." = "La modalità agente interattiva è attiva: scrivi qui che cosa fare con questi file.";
-"The interactive session has ended. Close the panel, or ask the agent in the terminal to start it again." = "La sessione interattiva è terminata. Chiudi il pannello, oppure chiedi all'agente nel terminale di riavviarla.";
 "Export" = "Esporta";
 "Save comparison…" = "Salva il confronto…";
 "Export files…" = "Esporta i file…";
@@ -450,17 +447,8 @@
 "It works off the screen; Difform's icon in the menu bar shows it is at work." = "Lavora fuori dallo schermo; l'icona di Difform nella barra dei menu dice che è al lavoro.";
 "Chat" = "Chat";
 "Integrated chat" = "Chat integrata";
-"Hi! I'm connected to this Difform window. Write here what you want to do." = "Ciao! Sono collegato a questa finestra di Difform. Scrivimi qui che cosa vuoi fare.";
 "Talk with the agent in the integrated chat panel." = "Dialoga con l'agente usando il pannello chat integrato.";
-"Continue this conversation" = "Continua questa conversazione";
-"New conversation" = "Nuova conversazione";
 "In the chat you answer the agent you're already talking to." = "Nella chat rispondi all'agente con cui stai già parlando.";
-"Difform starts a new %@ session, connected to the chat." = "Difform avvia una nuova sessione di %@, collegata alla chat.";
-"Difform can't start %@ on its own: a new conversation works with Claude Code, Codex, Gemini CLI and Cursor." = "Difform non può avviare %@ da solo: una nuova conversazione funziona con Claude Code, Codex, Gemini CLI e Cursor.";
-"%@ is not installed on this Mac." = "%@ non è installato su questo Mac.";
-"%@ ended without answering." = "%@ si è chiuso senza rispondere.";
-"The interactive session has stopped: %@" = "La sessione interattiva si è fermata: %@";
-"The agent couldn't answer: %@" = "L'agente non è riuscito a rispondere: %@";
 "Not available out of sight: the chat needs a window visible on the screen." = "Non disponibile senza finestre: la chat ha bisogno di una finestra visibile sullo schermo.";
 "Start" = "Inizia";
 
@@ -519,5 +507,6 @@
 "1 couldn't be read" = "1 non leggibile";
 "%d couldn't be read" = "%d non leggibili";
 "Quit Difform now" = "Esci adesso da Difform";
+"%@ is connected" = "%@ è collegato";
 "The agent disconnected." = "L'agente si è scollegato.";
 "The agent disconnected. Difform will quit in %d seconds." = "L'agente si è scollegato. Difform si chiuderà tra %d secondi.";

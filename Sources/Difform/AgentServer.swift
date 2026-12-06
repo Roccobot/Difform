@@ -393,34 +393,6 @@ enum AgentHandler {
             }
             return ["agent_mode": c.model.agentChat.isOpen, "comparison_id": c.model.id]
 
-        case "interactive_agent_mode":
-            // Starts (or stops) Difform's own session of the calling agent behind the chat panel
-            // (InteractiveAgentKind: not always Claude Code since the 1.9.0 notes, B). The agent
-            // calling this has asked the person first: it is a separate session.
-            let on = params["on"] as? Bool ?? true
-            var kind: InteractiveAgentKind?
-            if on {
-                switch InteractiveAgent.availability(for: author) {
-                case .available(let found): kind = found
-                case .unavailable(let reason): throw AgentError(reason)
-                }
-            }
-            let c: ComparisonWindowController
-            if let found = app.controller(id: params["comparison_id"] as? String) { c = found }
-            else { c = app.openComparison(left: nil, right: nil, activate: true, byAgent: true) }
-            if let kind {
-                NSApp.activate()
-                c.window?.makeKeyAndOrderFront(nil)
-                c.model.agentChat.open(agent: kind.displayName)
-                try c.model.agentChat.interactive.start(kind, chat: c.model.agentChat, comparisonID: c.model.id,
-                                                        left: c.model.left?.url, right: c.model.right?.url,
-                                                        context: params["context"] as? String)
-                c.model.agentChat.agentSays(params["message"] as? String ?? L("Interactive agent mode is on: write here what to do with these files."))
-            } else {
-                c.model.agentChat.close(byPerson: false)
-            }
-            return ["interactive": c.model.agentChat.interactive.isRunning, "comparison_id": c.model.id]
-
         case "send_message":
             let c = try target()
             guard let text = params["text"] as? String, !text.isEmpty else { throw AgentError("text is required.") }
@@ -448,18 +420,18 @@ enum AgentHandler {
             // it comes back as it was before (AgentQuit).
             app.leaveBackground()
             guard let choice = await SessionChooser.ask(agent: author, preset: preset) else { return ["cancelled": true] }
-            var out: [String: Any] = ["copy": choice.copy.rawValue, "mode": choice.mode.rawValue,
-                                      "chat": choice.chat, "conversation": choice.conversation.rawValue]
+            // conversation, if an older client still sends it, is ignored: the chat always
+            // continues this conversation (the owner's choice of 2026-12-06).
+            var out: [String: Any] = ["copy": choice.copy.rawValue, "mode": choice.mode.rawValue, "chat": choice.chat]
             // This copy is the one showing the window; the separate one is the agent's own.
             let instance = choice.copy == .separate ? Instance.agentCopy : Instance.current
             out["instance"] = instance ?? NSNull()
             var steps: [(String, [String: Any])] = [("set_agent_mode", ["mode": choice.mode.rawValue])]
-            if choice.chat && choice.conversation == .new {
-                steps.append(("interactive_agent_mode", ["on": true]))
-            } else if choice.chat {
-                // The greeting is in the panel when it appears, so the person's first message
-                // finds the agent already listening (Bivio-07).
-                steps.append(("agent_mode", ["on": true, "message": L("Hi! I'm connected to this Difform window. Write here what you want to do.")]))
+            if choice.chat {
+                // The greeting names the agent, so it is visible even in an empty window, where
+                // there is no path bar (the owner's choice of 2026-12-06). author is already
+                // AgentNames.display.
+                steps.append(("agent_mode", ["on": true, "message": LF("%@ is connected", author)]))
                 out["note"] = "The chat panel already greets the person in your name: don't greet them again. Read what they write with wait_for_message now (or as channel messages), and answer with send_message."
             }
             if instance == Instance.current {

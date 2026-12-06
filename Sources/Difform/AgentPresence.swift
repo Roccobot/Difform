@@ -58,8 +58,8 @@ final class AgentPresence: NSObject, ObservableObject, NSMenuDelegate {
     /// An agent was connected at the last check: its going away is still to be handled.
     private var hadAgent = false
 
-    /// An agent is connected, or Difform's own Claude Code session runs behind the chat.
-    var agentConnected: Bool { lease.connected || AgentChat.shared.interactive.isRunning }
+    /// An agent is connected (its connector's lease is alive).
+    var agentConnected: Bool { lease.connected }
 
     /// A call reached the app (AgentServer): its connector is alive.
     /// `arrived`: when the call reached the server, before it waited for the main thread.

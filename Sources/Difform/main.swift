@@ -148,6 +148,12 @@ func launch() {
                     }
                     exit(0)
                 }
+                // DIFFORM_DEMO_CHAT opens the side chat on the empty (or demo) comparison, so a
+                // screenshot can show the greeting and the chat's edge in the title bar.
+                if ProcessInfo.processInfo.environment["DIFFORM_DEMO_CHAT"] != nil {
+                    c.model.agentChat.open(agent: "Claude Code")
+                    c.model.agentChat.agentSays(LF("%@ is connected", "Claude Code"))
+                }
                 if ProcessInfo.processInfo.environment["DIFFORM_DEMO_TOAST"] != nil {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
                         // DIFFORM_DEMO_TOAST=language checks the language toast (it changes the

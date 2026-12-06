@@ -516,12 +516,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         controllers.removeAll { $0 === controller }
         ComparisonSwitcher.shared.forget(controller.model.id)
         AgentPresence.shared.forget(controller.model.id)
-        // The chat is one for every window: it ends with the last window, or with the comparison
-        // Difform's own Claude Code works on.
+        // The chat is one for every window: it ends with the last window.
         let chat = AgentChat.shared
-        if chat.isOpen, controllers.isEmpty || (chat.interactive.isRunning && chat.interactive.comparisonID == controller.model.id) {
-            chat.close(byPerson: false)
-        }
+        if chat.isOpen, controllers.isEmpty { chat.close(byPerson: false) }
     }
 
     func controller(id: String?) -> ComparisonWindowController? {

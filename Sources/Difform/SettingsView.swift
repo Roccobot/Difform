@@ -9,7 +9,7 @@ final class SettingsState: ObservableObject {
     /// Checks can pick a tab with DIFFORM_SETTINGS_TAB.
     @Published var tab = ProcessInfo.processInfo.environment["DIFFORM_SETTINGS_TAB"] ?? "general"
 
-    /// The App Store edition has no Integrations tab (no agent connector, no command line).
+    /// Both editions have an Integrations tab: the App Store edition's holds only the file associations (no agent connector, no command line).
     static var tabIDs: [String] {
         ["general", "theme", "text", "folders", "shortcuts", "integrations", "info"]
     }

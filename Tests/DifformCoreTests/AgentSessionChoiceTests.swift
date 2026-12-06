@@ -17,19 +17,20 @@ struct AgentSessionChoiceTests {
 
     /// Bivio-10: what the person asked the agent is selected in the window, the rest as last time.
     @Test func theAgentPreselectsWhatThePersonAsked() {
-        let last = AgentSessionChoice(copy: .same, mode: .live, chat: true, conversation: .current)
+        let last = AgentSessionChoice(copy: .same, mode: .live, chat: true)
         let asked = last.preselected(copy: "separate", mode: "headless", chat: nil, conversation: nil)
-        #expect(asked == AgentSessionChoice(copy: .separate, mode: .headless, chat: true, conversation: .current))
+        #expect(asked == AgentSessionChoice(copy: .separate, mode: .headless, chat: true))
         #expect(last.preselected(copy: nil, mode: nil, chat: nil, conversation: nil) == last)
         #expect(last.preselected(copy: "elsewhere", mode: "fast", chat: nil, conversation: nil) == last)
-        #expect(AgentSessionChoice().preselected(copy: nil, mode: nil, chat: nil, conversation: "new").chat)
+        // An older client may still pass conversation: it is ignored, and does not turn the chat on.
+        #expect(!AgentSessionChoice().preselected(copy: nil, mode: nil, chat: nil, conversation: "new").chat)
     }
 
-    /// 1.9.0 notes, B: the window opens with the chat on, in this conversation, every time;
-    /// the copy and the mode stay the last ones.
-    @Test func theWindowOpensWithTheChatOnInThisConversation() {
-        let last = AgentSessionChoice(copy: .separate, mode: .live, chat: false, conversation: .new)
-        #expect(last.opening == AgentSessionChoice(copy: .separate, mode: .live, chat: true, conversation: .current))
+    /// 1.9.0 notes, B: the window opens with the chat on every time; the copy and the mode stay
+    /// the last ones.
+    @Test func theWindowOpensWithTheChatOn() {
+        let last = AgentSessionChoice(copy: .separate, mode: .live, chat: false)
+        #expect(last.opening == AgentSessionChoice(copy: .separate, mode: .live, chat: true))
         #expect(!AgentSessionChoice(mode: .headless).opening.effective.chat)
     }
 

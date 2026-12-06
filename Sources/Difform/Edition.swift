@@ -2,7 +2,7 @@ import Foundation
 
 /// Which edition this build is. The Mac App Store edition (`make appstore`, compiled with
 /// `-D APPSTORE`) runs in the App Sandbox and leaves out what the sandbox doesn't allow: the
-/// agent connector (MCP) and its local server, the interactive agent, the command line tool and
+/// agent connector (MCP) and its local server, the command line tool and
 /// Git setup. Files the person opens are reached through security-scoped bookmarks, so recent
 /// pairs and saved references still open after a restart.
 enum Edition {
