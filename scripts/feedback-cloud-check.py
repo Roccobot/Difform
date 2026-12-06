@@ -31,7 +31,7 @@ assert urlparse(origin).hostname in ['127.0.0.1','localhost'], 'Usare solo il Wo
 
 def encoded(value):
     return base64.urlsafe_b64encode(value).rstrip(b'=').decode()
-body = encoded(json.dumps({'kind':'session','owner':10722164,'username':'Roccobot','exp':time.time()+3600}).encode())
+body = encoded(json.dumps({'kind':'session','owner':'0','username':'Roccobot','exp':time.time()+3600}).encode())
 session = body+'.'+encoded(hmac.new(b'development-test-secret',body.encode(),hashlib.sha256).digest())
 with sync_playwright() as pw, tempfile.TemporaryDirectory() as temporary:
     browser = pw.chromium.launch(executable_path=_browser.percorso(pw),args=['--no-sandbox'])

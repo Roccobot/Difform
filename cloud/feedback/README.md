@@ -8,6 +8,11 @@ Il codice vive su GitHub, che non conserva le risposte private.
 Il servizio usa il database PostgreSQL e il bucket privato Supabase: nessun binding R2.
 Prima di distribuire, il workflow verifica SQL, privilegi, due sessioni del browser,
 credenziali dell'app GitHub e salvataggio/conflitti/allegati sul progetto Supabase reale.
+Distribuisce quindi la versione candidata su un Worker Cloudflare temporaneo. Chromium
+apre la pagina pubblicata, salva una risposta di prova e la rilegge in una seconda sessione.
+La prova usa il proprietario 0 e una chiave di sessione separata. Il Worker di prova viene
+rimosso anche se il controllo fallisce. Finché questo passaggio non riesce, il documento
+pubblico resta alla versione precedente.
 La pagina GitHub conserva la bozza locale finché il proprietario non la trasferisce nel
 cloud e ne conferma il recupero su un secondo dispositivo.
 
@@ -138,7 +143,7 @@ node cloud/feedback/supabase-test-server.mjs 8790
 In un secondo terminale, dalla radice di Difform:
 
 ```sh
-cloud/feedback/node_modules/.bin/wrangler dev --config cloud/feedback/wrangler.toml --local --port 8787 --var SUPABASE_URL:http://127.0.0.1:8790 --var SUPABASE_SECRET_KEY:development-supabase-test-key --var GITHUB_CLIENT_ID:local-test-id --var GITHUB_CLIENT_SECRET:local-test-secret --var SESSION_SECRET:development-test-secret
+cloud/feedback/node_modules/.bin/wrangler dev --config cloud/feedback/wrangler.toml --local --port 8787 --var OWNER_ID:0 --var SUPABASE_URL:http://127.0.0.1:8790 --var SUPABASE_SECRET_KEY:development-supabase-test-key --var GITHUB_CLIENT_ID:local-test-id --var GITHUB_CLIENT_SECRET:local-test-secret --var SESSION_SECRET:development-test-secret
 ```
 
 In un terzo terminale:

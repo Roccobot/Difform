@@ -5,7 +5,11 @@ const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${ac
 if (!response.ok) throw Error('Impossibile verificare l\'indirizzo Workers dell\'account.');
 const {result,success} = await response.json();
 if (!success || !/^[a-z0-9-]+$/.test(result?.subdomain)) throw Error('Indirizzo Workers non configurato.');
-const origin = `https://${feedbackOf(process.env).worker}.${result.subdomain}.workers.dev`;
+const production = feedbackOf(process.env).worker;
+const worker = process.argv[2] || production;
+if (worker !== production &&
+    (!worker.startsWith(production) || !/^-check-[0-9a-f]{18}$/.test(worker.slice(production.length)))) throw Error('Nome del Worker temporaneo non valido.');
+const origin = `https://${worker}.${result.subdomain}.workers.dev`;
 let status;
 for (let attempt=0;attempt<12;attempt++) {
   status = (await fetch(origin+'/api/feedback')).status;

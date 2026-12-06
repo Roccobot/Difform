@@ -1,0 +1,79 @@
+"""Save a synthetic answer in the candidate browser and read it from a second session."""
+import base64
+import hashlib
+import hmac
+import json
+import os
+import re
+import sys
+import time
+from urllib.parse import urlsplit
+from uuid import uuid4
+
+from playwright.sync_api import expect, sync_playwright
+
+
+page_url = sys.argv[1]
+url = urlsplit(page_url)
+temporary_host = re.fullmatch(r"[a-z0-9-]+-feedback-check-[0-9a-f]{18}\.[a-z0-9-]+\.workers\.dev", url.netloc)
+local_host = re.fullmatch(r"127\.0\.0\.1:[0-9]+", url.netloc)
+if (url.path != "/feedback" or url.query or url.fragment
+        or not ((url.scheme == "https" and temporary_host) or (url.scheme == "http" and local_host))):
+    sys.exit("Indirizzo non valido per la prova di salvataggio.")
+origin = f"{url.scheme}://{url.netloc}"
+secret = os.environ.pop("FEEDBACK_RELEASE_SESSION", "")
+if not re.fullmatch(r"[0-9a-f]{64}", secret) and not (local_host and secret == "development-test-secret"):
+    sys.exit("Chiave della prova di salvataggio assente.")
+
+
+def encode(value):
+    return base64.urlsafe_b64encode(value).rstrip(b"=").decode()
+
+
+body = encode(json.dumps({
+    "kind": "session", "owner": "0", "username": "Prova", "exp": int(time.time()) + 300,
+}).encode())
+signature = encode(hmac.new(secret.encode(), body.encode(), hashlib.sha256).digest())
+cookie = {
+    "name": "__Host-difform-session", "value": body + "." + signature,
+    "url": f"https://{url.hostname}/", "httpOnly": True, "secure": True, "sameSite": "Lax",
+}
+marker = "Prova di salvataggio " + uuid4().hex
+
+
+def open_document(browser):
+    context = browser.new_context(viewport={"width": 1280, "height": 900})
+    context.add_cookies([cookie])
+    page = context.new_page()
+    page.goto(page_url)
+    expect(page.locator("#floating-save")).to_be_enabled(timeout=15000)
+    return page
+
+
+def editor(page):
+    first_card = page.locator(".test").first
+    if first_card.count():
+        return first_card.locator(".rich-editor")
+    return page.locator("#notes-editor, #notes-mobile-editor").locator("visible=true").first
+
+
+with sync_playwright() as playwright:
+    browser = playwright.chromium.launch()
+    try:
+        first = open_document(browser)
+        with first.expect_response(lambda response: response.url == origin + "/api/feedback"
+                                   and response.request.method == "PUT", timeout=35000) as saving:
+            editor(first).fill(marker)
+            first.locator("#floating-save").click()
+        if not saving.value.ok:
+            raise RuntimeError(f"Salvataggio non riuscito: HTTP {saving.value.status}.")
+        expect(first.locator("#saved")).to_contain_text("Salvato nel cloud")
+        first.context.close()
+
+        second = open_document(browser)
+        expect(editor(second)).to_have_text(marker)
+        second.context.close()
+    finally:
+        browser.close()
+
+print("Salvataggio e rilettura dal secondo browser verificati sul proprietario di prova.")
