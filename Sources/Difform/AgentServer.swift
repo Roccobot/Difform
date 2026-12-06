@@ -948,7 +948,7 @@ enum AgentHandler {
             return ["finishing": AgentPresence.shared.finishingAfterQuit,
                     "dock_icon": NSApp.activationPolicy() == .regular, "hidden": NSApp.isHidden,
                     "hidden_comparisons": work.hiddenComparisons, "headless": work.headless, "chat": work.chatActive,
-                    "connected": work.connected]
+                    "connected": work.connected, "toast": ToastCenter.shared.current?.text ?? "none"]
 
         case "debug_close" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             // For tests only: closes as the window's close button does (with its questions).

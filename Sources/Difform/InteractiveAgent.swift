@@ -50,7 +50,12 @@ final class InteractiveAgent {
     /// login shell.
     static func executable(for kind: InteractiveAgentKind) -> String? {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        if let found = kind.candidates(home: home).first(where: { FileManager.default.isExecutableFile(atPath: $0) }) { return found }
+        // Node installs (npm -g for Codex, Gemini CLI) live under nvm's version folders, which only an
+        // interactive shell puts on the PATH; the newest version first.
+        let nvm = "\(home)/.nvm/versions/node"
+        let versions = ((try? FileManager.default.contentsOfDirectory(atPath: nvm)) ?? []).sorted { $0.compare($1, options: .numeric) == .orderedDescending }
+        let candidates = kind.candidates(home: home) + versions.map { "\(nvm)/\($0)/bin/\(kind.command)" }
+        if let found = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) { return found }
         let shell = Process()
         shell.executableURL = URL(fileURLWithPath: "/bin/zsh")
         shell.arguments = ["-lc", "command -v \(kind.command)"]

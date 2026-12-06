@@ -185,6 +185,16 @@ private struct ConversationPicker: NSViewRepresentable {
 /// once with Out of sight chosen, to look at it outside the app (the prototype of Bivio).
 @MainActor
 enum ChooserPreview {
+    /// What the preview shows for an agent: Claude Code on, Codex as not installed (whatever this
+    /// Mac has), the others as Difform finds them.
+    private static func availability(of agent: String) -> InteractiveAgent.Availability {
+        switch agent {
+        case "Claude Code": .available(.claudeCode)
+        case "Codex": .unavailable(reason: LF("%@ is not installed on this Mac.", "Codex"))
+        default: InteractiveAgent.availability(for: agent)
+        }
+    }
+
     static func write(to folder: URL) {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let cases: [(String, NSAppearance.Name, String, AgentSessionChoice)] = [
@@ -197,9 +207,13 @@ enum ChooserPreview {
             ("it-chiaro-chat-nuova", .aqua, "it", AgentSessionChoice(copy: .same, mode: .live, chat: true, conversation: .new)),
             ("en-light-chat", .aqua, "en", AgentSessionChoice(copy: .same, mode: .live, chat: true)),
         ]
-        for (name, appearance, language, choice) in cases {
+        // The 'New conversation' option off: an agent that is not installed, and one Difform can't start.
+        let off: [(String, String)] = [("en-light-chat-codex-missing", "Codex"), ("it-chiaro-chat-grok", "Grok")]
+        let all = cases.map { ($0, $1, $2, $3, "Claude Code") }
+            + off.map { ($0.0, NSAppearance.Name.aqua, $0.0.hasPrefix("it") ? "it" : "en", AgentSessionChoice(copy: .same, mode: .live, chat: true), $0.1) }
+        for (name, appearance, language, choice, agent) in all {
             Localization.use(language)
-            let view = AgentSessionChooserView(agentName: "Claude Code", choice: .constant(choice))
+            let view = AgentSessionChooserView(agentName: agent, choice: .constant(choice), newConversation: Self.availability(of: agent))
             let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden
