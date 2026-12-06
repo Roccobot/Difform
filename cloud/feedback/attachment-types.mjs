@@ -8,7 +8,7 @@
 // Author: Rocco Casadei, a.k.a. Roccobot
 export const ATTACHMENT_EXTENSIONS = {
   'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg',
-  'application/zip': 'zip', 'application/epub+zip': 'epub', 'application/vnd.comicbook+zip': 'cbz',
+  'application/pdf': 'pdf', 'application/zip': 'zip', 'application/epub+zip': 'epub', 'application/vnd.comicbook+zip': 'cbz',
   'application/vnd.comicbook-rar': 'cbr', 'application/vnd.rar': 'rar', 'text/markdown': 'md',
   'application/json': 'json', 'video/mp4': 'mp4', 'text/plain': 'txt',
 };

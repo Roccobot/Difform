@@ -23,6 +23,7 @@ const maxFile = 8 * 1024 * 1024,
 // CBR, RAR and Markdown join ZIP; since Bobina (2026-11-13) JSON, MP4 and plain text. The
 // server's list, with the same types, is cloud/feedback/attachment-types.mjs.
 const fileKinds = {
+  "application/pdf": { ext: "pdf", signatures: ["pdf"] },
   "application/zip": { ext: "zip", signatures: ["zip"] },
   "application/epub+zip": { ext: "epub", signatures: ["zip"] },
   "application/vnd.comicbook+zip": { ext: "cbz", signatures: ["zip"] },

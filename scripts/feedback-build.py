@@ -478,7 +478,7 @@ esc = html.escape
 # The page checks the type again (fileKinds in feedback-data.js), and so does the Worker. Since
 # Bobina (2026-11-13) JSON, MP4 and plain text too.
 ACCEPT = ('image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.svg,application/zip,'
-          'application/x-zip-compressed,.zip,.epub,.cbz,.cbr,.rar,.md,'
+          'application/pdf,.pdf,application/x-zip-compressed,.zip,.epub,.cbz,.cbr,.rar,.md,'
           'application/json,.json,video/mp4,.mp4,text/plain,.txt')
 cards = []
 for index, item in enumerate(items, 1):

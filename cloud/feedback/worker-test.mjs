@@ -114,12 +114,11 @@ try {
   // Scaffale (2026-11-08): EPUB, CBZ, CBR, RAR and Markdown are saved like a ZIP; Bobina (2026-11-13):
   // JSON, MP4 and plain text too. A type outside the list is refused.
   for (const type of ['application/epub+zip','application/vnd.comicbook+zip','application/vnd.comicbook-rar','application/vnd.rar','text/markdown',
-    'application/json','video/mp4','text/plain']) {
+    'application/json','video/mp4','text/plain','application/pdf']) {
     assert.equal((await put(etag,{...withFiles,extra:{images:[{...withFiles.extra.images[0],type}]}})).status,200,type);
     latest=await worker.fetch(authenticated('/api/feedback'),env);etag=latest.headers.get('ETag');
   }
-  for (const type of ['application/pdf','video/quicktime'])
-    assert.equal((await put(etag,{...withFiles,extra:{images:[{...withFiles.extra.images[0],type}]}})).status,400,type);
+  assert.equal((await put(etag,{...withFiles,extra:{images:[{...withFiles.extra.images[0],type:'video/quicktime'}]}})).status,400);
   assert.equal((await worker.fetch(authenticated('/auth/logout',{method:'POST'}),env)).status,204);
   console.log('Worker: OAuth del proprietario, cookie riservati, origini, versione atomica, conflitti, allegati identici, limiti e configurazione verificati.');
 } finally { globalThis.fetch=realFetch; }

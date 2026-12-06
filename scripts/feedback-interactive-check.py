@@ -217,30 +217,33 @@ def check_attachment_kinds(path):
         ('libro.epub', 'application/epub+zip', zipped.getvalue()), ('fumetto.cbz', '', zipped.getvalue()),
         ('fumetto.cbr', '', b'Rar!\x1a\x07\x01\x00' + b'\0' * 32), ('archivio.rar', '', b'Rar!\x1a\x07\x00' + b'\0' * 32),
         ('nota.md', 'text/markdown', b'# Nota\n'), ('dati.json', '', b'{"a": 1}\n'),
-        ('clip.mp4', 'video/mp4', mp4), ('registro.txt', '', b'riga\n')]]
+        ('clip.mp4', 'video/mp4', mp4), ('registro.txt', '', b'riga\n'),
+        ('schema.PDF', '', b'%PDF-1.7\n%%EOF\n')]]
     with sync_playwright() as pw:
         engine = launch_chromium(pw, 'Chromium non disponibile: tipi di allegato non verificati.')
         page = engine.new_page(viewport={'width': 1280, 'height': 900})
         page.goto(Path(path).resolve().as_uri())
         offers = page.evaluate("[...document.querySelectorAll('input.images')].map(input => input.accept)")
-        extensions = ['.epub', '.cbz', '.cbr', '.rar', '.md', '.json', '.mp4', '.txt']
+        extensions = ['.epub', '.cbz', '.cbr', '.rar', '.md', '.json', '.mp4', '.txt', '.pdf']
         assert len(set(offers)) == 1 and all(ext in offers[0] for ext in extensions), offers
         card = page.locator('.test').first
         card.locator('input.images').set_input_files(files)
         card.locator('.file-kind').nth(len(files) - 1).wait_for()
         kinds = card.locator('.file-kind').all_inner_texts()
-        assert kinds == ['EPUB', 'CBZ', 'CBR', 'RAR', 'MD', 'JSON', 'MP4', 'TXT'], kinds
+        assert kinds == ['EPUB', 'CBZ', 'CBR', 'RAR', 'MD', 'JSON', 'MP4', 'TXT', 'PDF'], kinds
         types = page.evaluate("draft.entries[document.querySelector('.test').dataset.id].images.map(file => file.type)")
-        assert types[-3:] == ['application/json', 'video/mp4', 'text/plain'], types
+        assert types[-4:] == ['application/json', 'video/mp4', 'text/plain', 'application/pdf'], types
         message = page.locator('#action-message')
         card.locator('input.images').set_input_files([dict(name='lunga.mp4', mimeType='video/mp4', buffer=mp4 + b'\0' * (8 * 1024 * 1024))])
         expect(message).to_have_text('Il file lunga.mp4 supera 8 MB: ogni allegato può arrivare a 8 MB, e tutti insieme a 20 MB.')
         card.locator('input.images').set_input_files([dict(name='finta.mp4', mimeType='video/mp4', buffer=b'non sono un video')])
         expect(message).to_have_text('Il file MP4 non è riconosciuto.')
+        card.locator('input.images').set_input_files([dict(name='finto.pdf', mimeType='application/pdf', buffer=b'non sono un PDF')])
+        expect(message).to_have_text('Il file PDF non è riconosciuto.')
         assert card.locator('.file-kind').count() == len(files)
         page.close()
         engine.close()
-    print('Allegati: ogni campo offre gli stessi file, una prova prende EPUB, CBZ, CBR, RAR, MD, JSON, MP4 e TXT col loro riquadro, e un file oltre 8 MB o un MP4 finto sono rifiutati con un messaggio chiaro.')
+    print('Allegati: ogni campo offre gli stessi file, una prova prende EPUB, CBZ, CBR, RAR, MD, JSON, MP4, TXT e PDF col loro riquadro, e un file oltre 8 MB o un MP4 finto sono rifiutati con un messaggio chiaro.')
 
 
 def check_id_contrast(path):

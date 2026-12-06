@@ -493,7 +493,7 @@ async function attachFiles(card, files) {
       const kind = Object.keys(fileKinds).find(mime => fileKinds[mime].ext === String(extension).toLowerCase());
       if (kind) type = kind;
       if (!allowedMime.includes(type))
-        throw Error("Usa immagini (PNG, JPG, WebP, GIF, SVG), ZIP, EPUB, CBZ, CBR, RAR, MD, JSON, MP4 o TXT.");
+        throw Error("Usa immagini (PNG, JPG, WebP, GIF, SVG), PDF, ZIP, EPUB, CBZ, CBR, RAR, MD, JSON, MP4 o TXT.");
       if (file.size < 1) throw Error("Il file " + file.name + " è vuoto.");
       if (type === "image/svg+xml") {
         const svg = new DOMParser().parseFromString(await file.text(), "image/svg+xml");
@@ -509,7 +509,8 @@ async function attachFiles(card, files) {
         const rar = signature.length >= 6 && [82, 97, 114, 33, 26, 7].every((byte, i) => signature[i] === byte);
         // An MP4 names its first box in bytes 4 to 7: "ftyp".
         const mp4 = signature.length === 8 && [102, 116, 121, 112].every((byte, i) => signature[i + 4] === byte);
-        const seen = { zip, rar, mp4 };
+        const pdf = signature.length >= 5 && [37, 80, 68, 70, 45].every((byte, i) => signature[i] === byte);
+        const seen = { zip, rar, mp4, pdf };
         if (!fileKinds[type].signatures.some(name => seen[name]))
           throw Error("Il file " + fileKinds[type].ext.toUpperCase() + " non è riconosciuto.");
       }
