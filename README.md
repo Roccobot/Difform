@@ -1,8 +1,14 @@
 # Difform
 
 A fast, native macOS app (Apple Silicon, macOS 26 or later) for comparing text files and folders,
-written in Swift and SwiftUI. Free for personal and non-commercial use: the source code is
-published under the PolyForm Noncommercial License 1.0.0 (`LICENSE.md`).
+written in Swift and SwiftUI. Free for everyone, including companies and commercial use. The
+source code is available under the PolyForm Shield License 1.0.0 (`LICENSE.md`, SPDX
+`LicenseRef-PolyForm-Shield-1.0.0`): source-available, not OSI open source. The only restriction
+is using the code to build a product that competes with Difform; the license also counts free
+competing products.
+
+External contributions need Rocco's agreement (a contributor license agreement) to be included
+in the paid Mac App Store edition.
 
 ## English
 
@@ -86,8 +92,14 @@ to the agent reading the panel while it works.
 
 ## Italiano
 
-Gratuita per l'uso personale e non commerciale: il codice sorgente è pubblicato con la
-licenza PolyForm Noncommercial 1.0.0 (`LICENSE.md`).
+Gratuita per chiunque, aziende e uso commerciale compresi. Il codice sorgente è
+disponibile con la licenza PolyForm Shield 1.0.0 (`LICENSE.md`, SPDX
+`LicenseRef-PolyForm-Shield-1.0.0`): è source-available, non open source OSI. L'unico
+divieto è usare il codice per creare un prodotto che fa concorrenza a Difform; la licenza
+vale anche per i prodotti concorrenti gratuiti.
+
+Un contributo esterno entra nell'edizione a pagamento del Mac App Store solo con
+l'accordo di Rocco (un accordo di licenza del contributore).
 
 ### Funzioni
 - Confronto di testi affiancato e unificato, con le parole cambiate evidenziate.

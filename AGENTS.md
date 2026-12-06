@@ -221,7 +221,7 @@ Un file più specifico vince **dove parla**, e il suo silenzio non è una deroga
 ## 🔍 Il nucleo di `Difform`
 
 - **Che cos'è**: un'app per macOS nativa (Swift e SwiftUI, Apple Silicon, macOS 26 o successivo)
-  che confronta file di testo e cartelle; la 1.0 è pubblicata, licenza PolyForm Noncommercial
+  che confronta file di testo e cartelle; la 1.0 è pubblicata, licenza PolyForm Shield
   1.0.0 (`Rules.md` § '🧭 Che cos'è').
 - **Il clone vive in `~/Developer/Difform`**, e `app/` del progetto di Craft Anything è un
   collegamento a lui (`Rules.md` § '🧭 Che cos'è').

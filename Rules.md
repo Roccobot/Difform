@@ -14,8 +14,10 @@
   per Apple Silicon e macOS 26 o successivo. Le funzioni sono elencate nel `README.md`.
 - **La 1.0 è pubblicata il 2026-11-29**: release `v1.0` del repo, con `Difform-1.0.zip` firmato
   Developer ID e notarizzato da Apple.
-- **Licenza PolyForm Noncommercial 1.0.0** (`LICENSE.md`): gratuita per l'uso personale e non
-  commerciale, codice pubblico.
+- **Licenza PolyForm Shield 1.0.0** (`LICENSE.md`, SPDX `LicenseRef-PolyForm-Shield-1.0.0`):
+  gratuita per chiunque, aziende e uso commerciale compresi; è vietato solo usare il codice
+  per creare un prodotto concorrente, anche gratuito. Il codice è source-available, non open
+  source OSI.
 - **Il clone vive in `~/Developer/Difform`**, accanto agli altri (richiesta di Rocco del
   2026-11-29). È nato nel progetto di Craft Anything (`~/Developer/Craft Anything`), che lo trova
   ancora in `app/`, un collegamento al clone; dal 2026-11-30 Craft Anything non serve più al
