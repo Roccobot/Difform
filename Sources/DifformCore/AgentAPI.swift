@@ -21,6 +21,10 @@ public enum AgentAPI {
         return Instance.supportPath(instance).reduce(base) { $0.appendingPathComponent($1, isDirectory: true) }
     }
 
+    /// This connector's own id (difform-mcp sets one at start, AgentLease): sent with every call,
+    /// so the app knows the connector is alive. Nil for the difform command and the app itself.
+    nonisolated(unsafe) public static var helperID: String?
+
     public static var endpointFile: URL { supportDirectory.appendingPathComponent("agent-endpoint.json") }
 
     public struct Endpoint: Codable, Sendable {
@@ -73,13 +77,15 @@ public enum AgentAPI {
     }
 
     /// Calls one method of the running app. `params` and the result are JSON objects.
-    public static func call(_ method: String, params: [String: Any] = [:], agent: String? = nil, endpoint: Endpoint, timeout: TimeInterval = 30) throws -> Any {
+    public static func call(_ method: String, params: [String: Any] = [:], agent: String? = nil, helper: String? = helperID,
+                            endpoint: Endpoint, timeout: TimeInterval = 30) throws -> Any {
         var request = URLRequest(url: URL(string: "http://127.0.0.1:\(endpoint.port)/v1/\(method)")!)
         request.httpMethod = "POST"
         request.timeoutInterval = timeout
         request.setValue("Bearer \(endpoint.token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let agent { request.setValue(agent, forHTTPHeaderField: "X-Difform-Agent") }
+        if let helper { request.setValue(helper, forHTTPHeaderField: AgentLease.header) }
         request.httpBody = try JSONSerialization.data(withJSONObject: params)
 
         let semaphore = DispatchSemaphore(value: 0)
@@ -96,6 +102,13 @@ public enum AgentAPI {
         task.resume()
         if semaphore.wait(timeout: .now() + timeout + 1) == .timedOut { task.cancel() }
         return try box.value.get()
+    }
+
+    /// The connector ends (end of its input, or a signal): the app learns at once that it is gone,
+    /// instead of after AgentLease.timeout. Best effort, never starting Difform.
+    public static func sayGoodbye() {
+        guard let helperID, let endpoint = readEndpoint() else { return }
+        _ = try? call("agent_goodbye", helper: helperID, endpoint: endpoint, timeout: 1)
     }
 
     #if canImport(AppKit)

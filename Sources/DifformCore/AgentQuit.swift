@@ -19,14 +19,18 @@ public enum AgentQuit {
         public var headless: Bool
         /// An integrated chat panel is open.
         public var chatActive: Bool
+        /// An agent is still connected (AgentLease), or Difform's own Claude Code session runs:
+        /// with nobody connected, what is left on the screen is no work in progress.
+        public var connected: Bool
 
-        public init(hiddenComparisons: Int, headless: Bool, chatActive: Bool) {
+        public init(hiddenComparisons: Int, headless: Bool, chatActive: Bool, connected: Bool) {
             self.hiddenComparisons = hiddenComparisons
             self.headless = headless
             self.chatActive = chatActive
+            self.connected = connected
         }
 
-        public var any: Bool { hiddenComparisons > 0 || headless || chatActive }
+        public var any: Bool { connected && (hiddenComparisons > 0 || headless || chatActive) }
     }
 
     public enum OnQuit: Equatable, Sendable {

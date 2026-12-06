@@ -51,6 +51,56 @@ final class AgentPresence: NSObject, ObservableObject, NSMenuDelegate {
         quitPopover = nil
     }
 
+    // MARK: Whether an agent is connected (AgentLease, the owner's 1.9.0 notes, C)
+
+    private var lease = AgentLease()
+    private var leaseTimer: Timer?
+    /// An agent was connected at the last check: its going away is still to be handled.
+    private var hadAgent = false
+
+    /// An agent is connected, or Difform's own Claude Code session runs behind the chat.
+    var agentConnected: Bool { lease.connected || AgentChat.shared.interactive.isRunning }
+
+    /// A call reached the app (AgentServer): its connector is alive.
+    /// `arrived`: when the call reached the server, before it waited for the main thread.
+    func heard(helper: String?, agent: String?, at arrived: Date) {
+        lease.heard(helper: helper, agent: agent, at: arrived)
+        if leaseTimer == nil, lease.connected {
+            // Checked every two seconds, so a silent connector is noticed soon after AgentLease.timeout.
+            leaseTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
+                MainActor.assumeIsolated { AgentPresence.shared.refreshConnection() }
+            }
+        }
+        refreshConnection()
+    }
+
+    /// The connector said goodbye (end of its input, or a signal).
+    func goodbye(helper: String) {
+        lease.goodbye(helper)
+        refreshConnection()
+    }
+
+    private func refreshConnection() {
+        lease.expire(at: Date())
+        if agentConnected {
+            if !hadAgent { hadAgent = true; AppController.shared.agentArrived() }
+        } else if hadAgent {
+            hadAgent = false
+            agentLost()
+        }
+    }
+
+    /// The last agent is gone: what it left goes back to the person (owner's choice of t226u). The
+    /// chat closes, the mode is normal again and hidden comparisons come on the screen.
+    private func agentLost() {
+        let chat = AgentChat.shared
+        let leftSomething = chat.isOpen || mode != .visible || !hiddenIDs.isEmpty
+        if chat.isOpen { chat.close(byPerson: false) }
+        if mode != .visible || !hiddenIDs.isEmpty { set(.visible) }
+        AppController.shared.controllers.forEach { $0.model.agentLive = false }
+        AppController.shared.agentLeft(announce: leftSomething)
+    }
+
     func set(_ mode: AgentWorkMode) {
         self.mode = mode
         for id in mode.windowsToShow(hidden: hiddenIDs) { bringOnScreen(id, front: false) }

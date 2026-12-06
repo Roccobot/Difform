@@ -181,6 +181,10 @@ final class SessionChooser: NSObject, ObservableObject, NSWindowDelegate {
 
     private init(choice: AgentSessionChoice) { self.choice = choice }
 
+    /// Whether a window is the chooser on the screen: choosing how the agent works is not using
+    /// Difform yet (AgentLoss).
+    static func owns(_ window: NSWindow?) -> Bool { window != nil && window === current?.window }
+
     /// Shows the window in front and waits: the person's choice, or nil when they cancel or close it.
     static func ask(agent: String, preset: AgentSessionChoice? = nil) async -> AgentSessionChoice? {
         current?.finish(nil)
@@ -273,9 +277,10 @@ enum OtherCopy {
     }
 
     /// Calls a method on another copy, off the main thread (the call waits for the answer).
-    static func call(_ method: String, _ params: [String: Any], agent: String?, on endpoint: AgentAPI.Endpoint) async throws -> Any {
+    /// `helper` is the connector's id, so the other copy keeps its lease too (AgentLease).
+    static func call(_ method: String, _ params: [String: Any], agent: String?, helper: String? = nil, on endpoint: AgentAPI.Endpoint) async throws -> Any {
         let box = ParamsBox(params)
-        return try await Task.detached { try AgentAPI.call(method, params: box.value, agent: agent, endpoint: endpoint, timeout: 60) }.value
+        return try await Task.detached { try AgentAPI.call(method, params: box.value, agent: agent, helper: helper, endpoint: endpoint, timeout: 60) }.value
     }
 
     private static func answers(_ endpoint: AgentAPI.Endpoint) async -> Bool {

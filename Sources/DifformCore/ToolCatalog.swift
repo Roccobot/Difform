@@ -241,6 +241,11 @@ public enum ToolCatalog {
     to let you finish, for at most 15 minutes, then quits (with the chat at work it asks the \
     person first). Once it has quit, a tool doesn't start it again: the call answers that the \
     person quit it. Ask them whether to open it, and call start_session only if they want it.
+    Difform knows you are connected while this connector runs: when it ends, or is silent for \
+    10 seconds, Difform closes the chat panel, goes back to normal mode with your hidden \
+    comparisons on the screen, and tells the person that the agent disconnected; with nobody \
+    connected, quitting Difform is immediate. A Difform you started and the person never used \
+    then quits on its own after 30 seconds.
     Chat in this conversation: the panel already greets the person in your name, so don't greet \
     them again: start listening at once. What the person writes in the panel reaches you as \
     <channel source="difform"> messages when this session was started with \

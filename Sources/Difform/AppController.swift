@@ -13,6 +13,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     var screenshotMode = false
     var launchedByAgent = false
     var agentServer: AgentServer?
+    /// The person has used this Difform, which the agent started (--launched-by-agent): it no
+    /// longer quits on its own when the agent goes (AgentLoss).
+    private var personUsedIt = false
+    private var personWatch: Any?
+    /// The quit, a while after the agent went, of a Difform the person never used.
+    private var autoQuit: Task<Void, Never>?
 
     // MARK: Lifecycle
 
@@ -34,6 +40,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             agentServer = AgentServer()
             agentServer?.start()
             claimFileTypes()
+            if launchedByAgent { watchForThePerson() }
         }
         #if !APPSTORE
         Updater.shared.start(testInstance: screenshotMode || Instance.current != nil
@@ -90,7 +97,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         // The person opens Difform again: it stays, and its helpers may start it again.
         if !Edition.isAppStore { AgentAPI.setPersonQuit(false) }
-        if background != nil { personReturned(); return true }
+        personActed()
+        if background != nil { leaveBackground(); return true }
         if !flag { newComparison(nil) }
         return true
     }
@@ -139,7 +147,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     var agentWork: AgentQuit.Work {
         AgentQuit.Work(hiddenComparisons: AgentPresence.shared.hiddenIDs.count,
                        headless: AgentPresence.shared.mode == .headless,
-                       chatActive: controllers.contains { $0.model.agentChat.isOpen })
+                       chatActive: controllers.contains { $0.model.agentChat.isOpen },
+                       connected: AgentPresence.shared.agentConnected)
     }
 
     /// The person's windows and the Dock icon go away; the agent goes on, with the menu bar icon,
@@ -216,6 +225,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     /// The person opens Difform again, or brings an agent's comparison forward from the menu bar
     /// icon: Difform stays, as it was before they quit.
     func personReturned() {
+        personActed()
+        leaveBackground()
+    }
+
+    /// Back from finishing an agent's work after the person quit: the person returned, or asked
+    /// the agent for Difform (start_session).
+    func leaveBackground() {
         guard let state = background else { return }
         state.timer?.invalidate()
         state.question?.window.orderOut(nil)
@@ -226,9 +242,58 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         NSApp.activate()
     }
 
+    // MARK: When the agent goes (AgentLease, AgentLoss)
+
+    /// A Difform the agent started: the first key, click or scroll of the person in it means
+    /// they use it (an agent drives it through its connector, not with events).
+    private func watchForThePerson() {
+        personWatch = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]) { event in
+            MainActor.assumeIsolated {
+                if !SessionChooser.owns(event.window) { AppController.shared.personActed() }
+            }
+            return event
+        }
+    }
+
+    /// The person uses Difform: it stays when the agent goes.
+    func personActed() {
+        autoQuit?.cancel()
+        autoQuit = nil
+        guard !personUsedIt else { return }
+        personUsedIt = true
+        if let personWatch { NSEvent.removeMonitor(personWatch) }
+        personWatch = nil
+    }
+
+    /// An agent is connected again: a quit on its own waiting for its going is off.
+    func agentArrived() {
+        autoQuit?.cancel()
+        autoQuit = nil
+    }
+
+    /// The last agent is gone (AgentPresence). `announce` is true when it left something on the
+    /// screen (the chat, hidden comparisons), which just went back to normal.
+    func agentLeft(announce: Bool) {
+        if AgentLoss.quitsOnItsOwn(launchedByAgent: launchedByAgent, personUsedIt: personUsedIt, finishingAfterQuit: background != nil) {
+            ToastCenter.shared.show(LF("The agent disconnected. Difform will quit in %d seconds.", Int(AgentLoss.quitDelay)),
+                                    symbol: "power", seconds: 6)
+            autoQuit?.cancel()
+            autoQuit = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(AgentLoss.quitDelay))
+                guard !Task.isCancelled else { return }
+                self?.quitNow()
+            }
+            return
+        }
+        if announce { ToastCenter.shared.show(L("The agent disconnected."), symbol: AgentPresence.symbol, seconds: 4) }
+        // Finishing the agent's work after the person quit: there is none left, so it quits now.
+        checkBackground()
+    }
+
     /// Files dropped on the Dock icon, opened from the Finder or with `open -a Difform a b`.
     func application(_ application: NSApplication, open urls: [URL]) {
         openedSomething = true
+        personActed()
         // Saved comparisons open on their own; the other files are paired as before.
         let saved = urls.filter(Self.isSavedComparison)
         for url in saved { _ = openSaved(url) }
@@ -335,6 +400,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     @objc func handleURLEvent(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
         guard let string = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue, let url = URL(string: string) else { return }
         openedSomething = true
+        personActed()
         handleSchemeURL(url)
     }
 

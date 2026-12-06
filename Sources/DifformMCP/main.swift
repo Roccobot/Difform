@@ -9,6 +9,22 @@ import Foundation
 
 setvbuf(stdout, nil, _IOLBF, 0)
 
+// This connector's id in every call to the app, so the app knows when it is gone (AgentLease).
+AgentAPI.helperID = UUID().uuidString
+
+// Stopped by its client (SIGTERM, SIGHUP, SIGINT): it says goodbye before it goes. A process
+// killed outright can't, and the app finds out from its silence.
+let stopSignals = [SIGTERM, SIGHUP, SIGINT].map { number in
+    signal(number, SIG_IGN)
+    let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
+    source.setEventHandler {
+        AgentAPI.sayGoodbye()
+        exit(0)
+    }
+    source.resume()
+    return source
+}
+
 /// The running app, reached through AgentAPI.
 final class AppLink: MCPAppLink {
     func listTools() throws -> (tools: [[String: Any]], revision: String) {
@@ -96,3 +112,5 @@ while let line = readLine(strippingNewline: true) {
           let message = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { continue }
     if let answer = session.handle(message) { send(answer) }
 }
+// The client closed the connection.
+AgentAPI.sayGoodbye()

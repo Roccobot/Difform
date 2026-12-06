@@ -514,3 +514,5 @@
 "1 couldn't be read" = "1 non leggibile";
 "%d couldn't be read" = "%d non leggibili";
 "Quit Difform now" = "Esci adesso da Difform";
+"The agent disconnected." = "L'agente si è scollegato.";
+"The agent disconnected. Difform will quit in %d seconds." = "L'agente si è scollegato. Difform si chiuderà tra %d secondi.";

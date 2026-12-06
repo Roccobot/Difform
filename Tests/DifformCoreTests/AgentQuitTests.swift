@@ -8,20 +8,28 @@ import Testing
 @Suite("Agent quit")
 struct AgentQuitTests {
     let start = Date(timeIntervalSinceReferenceDate: 0)
-    let idle = AgentQuit.Work(hiddenComparisons: 0, headless: false, chatActive: false)
+    let idle = AgentQuit.Work(hiddenComparisons: 0, headless: false, chatActive: false, connected: true)
 
     @Test func quitsAtOnceWithNoAgentWork() {
         #expect(AgentQuit.onQuit(idle) == .quitNow)
     }
 
     @Test func hiddenWindowsHeadlessOrChatFinishInTheBackground() {
-        #expect(AgentQuit.onQuit(.init(hiddenComparisons: 2, headless: false, chatActive: false)) == .finishInBackground)
-        #expect(AgentQuit.onQuit(.init(hiddenComparisons: 0, headless: true, chatActive: false)) == .finishInBackground)
-        #expect(AgentQuit.onQuit(.init(hiddenComparisons: 0, headless: false, chatActive: true)) == .finishInBackground)
+        #expect(AgentQuit.onQuit(.init(hiddenComparisons: 2, headless: false, chatActive: false, connected: true)) == .finishInBackground)
+        #expect(AgentQuit.onQuit(.init(hiddenComparisons: 0, headless: true, chatActive: false, connected: true)) == .finishInBackground)
+        #expect(AgentQuit.onQuit(.init(hiddenComparisons: 0, headless: false, chatActive: true, connected: true)) == .finishInBackground)
+    }
+
+    @Test func withNoAgentConnectedNothingIsLeftToFinish() {
+        // The connector is gone (lease expired or goodbye): the chat left open or the windows
+        // left hidden don't keep Difform running (the owner's 1.9.0 notes, C).
+        let orphan = AgentQuit.Work(hiddenComparisons: 1, headless: true, chatActive: true, connected: false)
+        #expect(AgentQuit.onQuit(orphan) == .quitNow)
+        #expect(AgentQuit.check(orphan, since: start, askedAt: nil, now: start.addingTimeInterval(5)) == .quit)
     }
 
     @Test func atMostFifteenMinutesThenQuits() {
-        let work = AgentQuit.Work(hiddenComparisons: 1, headless: true, chatActive: false)
+        let work = AgentQuit.Work(hiddenComparisons: 1, headless: true, chatActive: false, connected: true)
         #expect(AgentQuit.grace == 15 * 60)
         #expect(AgentQuit.check(work, since: start, askedAt: nil, now: start.addingTimeInterval(14 * 60)) == .keepGoing)
         #expect(AgentQuit.check(work, since: start, askedAt: nil, now: start.addingTimeInterval(15 * 60)) == .quit)
@@ -32,7 +40,7 @@ struct AgentQuitTests {
     }
 
     @Test func withTheChatAtWorkItAsksThePerson() {
-        let chat = AgentQuit.Work(hiddenComparisons: 0, headless: false, chatActive: true)
+        let chat = AgentQuit.Work(hiddenComparisons: 0, headless: false, chatActive: true, connected: true)
         #expect(AgentQuit.check(chat, since: start, askedAt: nil, now: start.addingTimeInterval(15 * 60)) == .askPerson)
         // Waiting for the answer, at most another 15 minutes.
         let asked = start.addingTimeInterval(15 * 60)

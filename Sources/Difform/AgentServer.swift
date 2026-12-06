@@ -81,10 +81,19 @@ final class AgentServer: @unchecked Sendable {
         let method = String(request.path.dropFirst(4))
         let params = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any] ?? [:]
         let agent = request.headers["x-difform-agent"]
+        let helper = request.headers[AgentLease.header.lowercased()]
         let paramsBox = Box(params)
+        let arrived = Date()
         Task { @MainActor in
+            // Every call of a connector keeps its lease, its goodbye ends it (AgentLease).
+            if method == "agent_goodbye", let helper {
+                AgentPresence.shared.goodbye(helper: helper)
+                self.respond(connection, status: 200, body: ["result": ["ok": true]])
+                return
+            }
+            AgentPresence.shared.heard(helper: helper, agent: agent, at: arrived)
             do {
-                let result = try await AgentHandler.handle(method: method, params: paramsBox.value, agent: agent)
+                let result = try await AgentHandler.handle(method: method, params: paramsBox.value, agent: agent, helper: helper)
                 self.respond(connection, status: 200, body: ["result": result])
             } catch {
                 self.respond(connection, status: 200, body: ["error": error.localizedDescription])
@@ -139,7 +148,8 @@ struct AgentError: LocalizedError {
 /// What agents (and the command line tool) can ask the app to do.
 @MainActor
 enum AgentHandler {
-    static func handle(method: String, params: [String: Any], agent: String?) async throws -> Any {
+    /// `helper` is the connector's id (AgentLease), handed on to the other copy of Difform.
+    static func handle(method: String, params: [String: Any], agent: String?, helper: String? = nil) async throws -> Any {
         if agent != nil && !Prefs.shared.agentConnectorEnabled {
             throw AgentError("The AI agent connector is turned off in Difform's settings.")
         }
@@ -191,7 +201,7 @@ enum AgentHandler {
             guard let toolMethod = ToolCatalog.method(forTool: name) else {
                 throw AgentError("Difform has no tool named '\(name)'. Read tools/list again for the current tools.")
             }
-            return try await handle(method: toolMethod, params: params["arguments"] as? [String: Any] ?? [:], agent: agent)
+            return try await handle(method: toolMethod, params: params["arguments"] as? [String: Any] ?? [:], agent: agent, helper: helper)
 
         case "list_comparisons":
             return app.controllers.map { describe($0.model) }
@@ -425,6 +435,9 @@ enum AgentHandler {
             // Bivio: the person chooses the copy, the mode and the chat in a window of its own.
             let preset = SessionChooser.lastChoice.preselected(copy: params["copy"] as? String, mode: params["mode"] as? String,
                                                                chat: params["chat"] as? Bool, conversation: params["conversation"] as? String)
+            // The person asked for Difform: if it was finishing an agent's work after they quit,
+            // it comes back as it was before (AgentQuit).
+            app.leaveBackground()
             guard let choice = await SessionChooser.ask(agent: author, preset: preset) else { return ["cancelled": true] }
             var out: [String: Any] = ["copy": choice.copy.rawValue, "mode": choice.mode.rawValue,
                                       "chat": choice.chat, "conversation": choice.conversation.rawValue]
@@ -442,13 +455,13 @@ enum AgentHandler {
             }
             if instance == Instance.current {
                 for (method, stepParams) in steps {
-                    if let answer = try await handle(method: method, params: stepParams, agent: agent) as? [String: Any],
+                    if let answer = try await handle(method: method, params: stepParams, agent: agent, helper: helper) as? [String: Any],
                        let id = answer["comparison_id"] { out["comparison_id"] = id }
                 }
             } else {
                 let endpoint = try await OtherCopy.reach(instance)
                 for (method, stepParams) in steps {
-                    if let answer = try await OtherCopy.call(method, stepParams, agent: agent, on: endpoint) as? [String: Any],
+                    if let answer = try await OtherCopy.call(method, stepParams, agent: agent, helper: helper, on: endpoint) as? [String: Any],
                        let id = answer["comparison_id"] { out["comparison_id"] = id }
                 }
             }
@@ -925,7 +938,8 @@ enum AgentHandler {
             let work = AppController.shared.agentWork
             return ["finishing": AgentPresence.shared.finishingAfterQuit,
                     "dock_icon": NSApp.activationPolicy() == .regular, "hidden": NSApp.isHidden,
-                    "hidden_comparisons": work.hiddenComparisons, "headless": work.headless, "chat": work.chatActive]
+                    "hidden_comparisons": work.hiddenComparisons, "headless": work.headless, "chat": work.chatActive,
+                    "connected": work.connected]
 
         case "debug_close" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             // For tests only: closes as the window's close button does (with its questions).
