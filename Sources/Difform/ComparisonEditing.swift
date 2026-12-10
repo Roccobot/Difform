@@ -603,8 +603,8 @@ extension ComparisonModel {
     /// owner's 1.11.0 round, C: in free editing a file dropped on a text was written into it as its
     /// path). Saved comparisons open as comparisons (Bivio-11). One file takes the place of its
     /// side, even when both sides are loaded; in free editing, where the texts being written stay,
-    /// it opens instead with the other side's file in a comparison of its own, in a new tab or
-    /// window as Settings says, in the usual mode. Two files on a complete comparison, or in free
+    /// it opens instead alone on its side, the other one empty (the owner's 1.12.0 round, 05), in a
+    /// comparison of its own, in a new tab or window as Settings says, in the usual mode. Two files on a complete comparison, or in free
     /// editing, open a comparison of their own too, placed by the A and B choice.
     func drop(_ dropped: [URL], on side: Side, in window: NSWindow?) {
         let saved = dropped.filter(AppController.isSavedComparison)
@@ -614,7 +614,7 @@ extension ComparisonModel {
         if ok.count == 1, left != nil || right != nil {
             guard fullDraft != nil else { replace(side, with: ok[0], in: window); return }
             let file = Source.file(ok[0])
-            openElsewhere(left: side == .left ? file : left, right: side == .left ? right : file, from: window)
+            openElsewhere(left: side == .left ? file : nil, right: side == .left ? nil : file, from: window)
         } else if ok.count >= 2, fullDraft != nil || (ok.count == 2 && left != nil && right != nil) {
             let (a, b) = Prefs.shared.abAssignment.arrange(ok[0], ok[1])
             openElsewhere(left: .file(a), right: .file(b), from: window)

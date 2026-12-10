@@ -26,12 +26,6 @@ enum Credits {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
     }
 
-    /// The copyright and license line, from the bundle's `NSHumanReadableCopyright`, so the panel
-    /// and the Finder's Get Info say the same.
-    static var copyright: String? {
-        Bundle.main.object(forInfoDictionaryKey: "NSHumanReadableCopyright") as? String
-    }
-
     /// The app icon in its standard look (the default, light rendition), as Icon Composer draws it.
     static var icon: NSImage {
         if let url = Bundle.main.url(forResource: "AboutIcon", withExtension: "png"), let image = NSImage(contentsOf: url) { return image }
@@ -52,7 +46,7 @@ enum Credits {
 }
 
 /// The information panel: icon, name and version, the libraries and resources used, who made
-/// it, the link to the author's photography portfolio, and the copyright and license. Shown by Difform › About Difform and
+/// it, its license, and the links to its page and to the author's photography portfolio. Shown by Difform › About Difform and
 /// in Settings › Info.
 struct AboutView: View {
     var body: some View {
@@ -83,28 +77,33 @@ struct AboutView: View {
             .padding(.horizontal, 28)
             .padding(.top, 26)
 
+            // Line by line as the owner wrote it (his 1.12.0 round, 01). The links are the app's
+            // buttons, with their hover, in the About window as in Settings, whose button style
+            // drew them so and the window's did not.
             VStack(spacing: 4) {
-                Text(L("App made by Rocco 'Roccobot' Casadei, 2026"))
-                    .font(.system(size: 13))
-                Link(destination: URL(string: "https://roccobot.me")!) {
-                    // 0.8 points higher, so it sits centered in the focus ring drawn around it.
-                    Text("roccobot.me").foregroundStyle(Theme.accentText).offset(y: -0.8)
+                Text(L("✦ Utility made by Rocco 'Roccobot' Casadei, © 2026 ✦"))
+                Text(L("License PolyForm Shield 1.0.0"))
+                VStack(spacing: 6) {
+                    link("roccobot.github.io/Difform", to: "https://roccobot.github.io/Difform/")
+                    link("roccobot.me", to: "https://roccobot.me")
                 }
-                .font(.system(size: 13))
-                .pointerStyle(.link)
-                // Under the link (the owner's 1.11.0 round, 07).
-                if let copyright = Credits.copyright {
-                    Text(copyright)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.secondaryText)
-                        .padding(.top, 6)
-                }
+                .padding(.top, 6)
             }
+            .font(.system(size: 13))
             .padding(.top, 26)
             .padding(.bottom, 28)
         }
         .frame(width: 440)
         .foregroundStyle(Theme.text)
+    }
+
+    private func link(_ title: String, to address: String) -> some View {
+        Link(destination: URL(string: address)!) {
+            // 0.8 points higher, so it sits centered in the focus ring drawn around it.
+            Text(title).foregroundStyle(Theme.accentText).offset(y: -0.8)
+        }
+        .buttonStyle(.app)
+        .pointerStyle(.link)
     }
 }
 

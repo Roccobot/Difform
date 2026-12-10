@@ -17,8 +17,8 @@ in the paid Mac App Store edition.
 - A minimap with every difference at a glance, on the left or on the right.
 - Folder comparison: different, equal and unmatched items, name filter.
 - Drop two files on the Dock icon, or on the window, to compare them; a single file dropped on A
-  or B takes that side's place (in free editing, where your texts stay as they are, it opens with
-  the other side's file in a new tab or window). Which of two files opens as A is set in Settings › General (the
+  or B takes that side's place (in free editing, where your texts stay as they are, it opens on
+  its side in a new tab or window, with the other side empty). Which of two files opens as A is set in Settings › General (the
   older one, the first by name, or the smaller one); more than two files are refused with a
   notice, or cut to the first two, as you choose there. Only text files and folders are taken.
 - File › Recent comparisons lists the last ten pairs; a right click on a recent pair of the start
@@ -34,7 +34,7 @@ in the paid Mac App Store edition.
   exported with ⌘E. The originals are never touched by a package.
 - A short tour on the first launch, over two sample files of English proverbs (Help › Show the
   tour opens it again). Difform › About Difform shows the version, what Difform is built with,
-  and its copyright and license.
+  who made it, its license and its links.
 - .dre and .difform files have their own icons and open in Difform; Settings › Integrations ›
   Check associations makes sure of it.
 - `difform` command for Terminal and `git difftool`.
@@ -110,7 +110,7 @@ l'accordo di Rocco (un accordo di licenza del contributore).
 - Confronto di cartelle: elementi diversi, uguali e senza corrispondenza, filtro per nome.
 - Trascina due file sull'icona nel Dock, o nella finestra, per confrontarli; un solo file
   trascinato su A o su B prende il posto di quel lato (nella modifica libera, dove i tuoi testi
-  restano come sono, si apre col file dell'altro lato in una nuova scheda o finestra). Quale dei due file si apre come A si
+  restano come sono, si apre su quel lato in una nuova scheda o finestra, con l'altro lato vuoto). Quale dei due file si apre come A si
   sceglie in Impostazioni › Generali (il meno recente, il primo per nome o il più piccolo); più
   di due file sono rifiutati con un avviso, oppure ridotti ai primi due, come scegli lì. Sono
   accettati solo file di testo e cartelle.
@@ -127,7 +127,7 @@ l'accordo di Rocco (un accordo di licenza del contributore).
   modifica (.difform), i cui file si esportano con ⌘E. Un pacchetto non tocca mai gli originali.
 - Un breve tour al primo avvio, su due file di esempio con proverbi inglesi (Aiuto › Mostra il
   tour lo riapre). Difform › Informazioni su Difform mostra la versione, con che cosa è fatta,
-  il copyright e la licenza.
+  chi l'ha fatta, la licenza e i link.
 - I file .dre e .difform hanno le loro icone e si aprono in Difform; Impostazioni › Integrazioni
   › Verifica associazioni se ne accerta.
 - Comando `difform` per il Terminale e per `git difftool`.
