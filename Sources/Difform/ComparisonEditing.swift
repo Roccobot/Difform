@@ -371,6 +371,8 @@ extension ComparisonModel {
         guard let a = left?.url, let b = right?.url else {
             throw AgentError(L("Only a comparison of two files on disk can be saved."))
         }
+        // Nothing about the sample files is kept (the owner's 1.10.0 notes, A).
+        guard !holdsSamples else { throw AgentError(L("You can't apply changes to the sample files.")) }
         // The notes live only in a package (Bivio-05, the owner's choice Dre-01): a .dre is a link
         // to the two files and nothing more.
         let kept = notes
@@ -499,12 +501,11 @@ extension ComparisonModel {
         if fullDraft != nil { applyFullDraft(keepOpen: true) }
         guard let t = textComparison else { return true }
         var ok = true
-        let savesLeft = leftDirty && side != .right, savesRight = rightDirty && side != .left
-        // The sample files stay as they ship (owner's 1.8.0 notes, B).
-        if writesSamples(only: side) {
-            let alert = NSAlert()
-            alert.messageText = L("You can't apply changes to the sample files.")
-            if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
+        // The sample files stay as they ship (owner's 1.8.0 notes, B): their side is left out, and
+        // a save with nothing else to write says so in a toast (owner's 1.10.0 notes, A).
+        let savesLeft = pending(.left) && side != .right, savesRight = pending(.right) && side != .left
+        if !savesLeft, !savesRight, writesSamples(only: side) {
+            refuseSampleSave()
             return false
         }
         if savesLeft { ok = write(t.left, source: left, side: .left, window: window) && ok }
@@ -545,6 +546,11 @@ extension ComparisonModel {
             ToastCenter.shared.show(text, symbol: wrote ? "checkmark" : "info.circle")
         }
         return ok
+    }
+
+    /// ⌘S on the sample files, also while Save is off: a toast says they can't be saved.
+    func refuseSampleSave() {
+        ToastCenter.shared.show(L("You can't apply changes to the sample files."), symbol: "lock")
     }
 
     /// Whether saving (one side, or both) would write over a sample file.
@@ -598,8 +604,7 @@ extension ComparisonModel {
     /// first: save them, drop them, or keep the file.
     func replace(_ side: Side, with url: URL, in window: NSWindow?) {
         let current = side == .left ? left : right
-        let dirty = side == .left ? leftDirty : rightDirty
-        guard dirty, let current else { putFile(url, on: side); return }
+        guard pending(side), let current else { putFile(url, on: side); return }
         let alert = NSAlert()
         alert.messageText = LF("You're about to add %@ in place of %@, which will be closed: do you want to save its changes?",
                                url.lastPathComponent, current.title)

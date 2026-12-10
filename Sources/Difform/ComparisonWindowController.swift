@@ -134,7 +134,7 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
             // One sheet for the notes and, when there are any, the pending edits (the owner's 1.7.0
             // round, 15): Don't save drops both, Save the files only writes the edits and drops the
             // notes, the package keeps both in its copies.
-            let dirty = model.isDirty
+            let dirty = model.hasPendingEdits
             SaveChoice.present(on: sender, title: L("Do you want to close the files?"),
                                subtitle: dirty
                                    ? L("There are pending changes: choose whether to apply them. Also, notes aren't stored in your documents: save the comparison as a package to keep them.")
@@ -170,9 +170,10 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
         return true
     }
 
-    /// Unsaved edits: save them, leave them, or keep the window as it is.
+    /// Unsaved edits: save them, leave them, or keep the window as it is. The sample files' edits
+    /// are just dropped, as they can't be saved (the owner's 1.10.0 notes, A).
     func confirmDiscard(_ sender: NSWindow) -> Bool {
-        guard model.isDirty else { return true }
+        guard model.hasPendingEdits else { return true }
         let alert = NSAlert()
         alert.messageText = L("Do you want to save the changes?")
         alert.informativeText = L("Your edits will be lost if you don't save them.")
@@ -182,7 +183,7 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
         // When both sides were edited, either one can also be saved alone, from a card that
         // shows its file (as the recent comparisons do).
         let onlyLeft = NSApplication.ModalResponse(rawValue: 9001), onlyRight = NSApplication.ModalResponse(rawValue: 9002)
-        if model.leftDirty && model.rightDirty {
+        if model.pending(.left) && model.pending(.right) {
             let cards = SaveOneSideCards(left: model.left?.url, leftTitle: model.left?.title ?? "A",
                                          right: model.right?.url, rightTitle: model.right?.title ?? "B") { side in
                 NSApp.stopModal(withCode: side == .left ? onlyLeft : onlyRight)
@@ -338,10 +339,13 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
     /// The swap button works only once both sides are loaded.
     func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
         if item.action == #selector(swapSides(_:)) { return model.left != nil && model.right != nil }
-        if item.action == #selector(saveComparison(_:)) {
-            return model.left?.url != nil && model.right?.url != nil && !(model.left?.isDirectory ?? false)
-        }
+        if item.action == #selector(saveComparison(_:)) { return canSaveComparison }
         return true
+    }
+
+    /// Two files on disk, and not the sample files (the owner's 1.10.0 notes, A).
+    private var canSaveComparison: Bool {
+        model.left?.url != nil && model.right?.url != nil && !(model.left?.isDirectory ?? false) && !model.holdsSamples
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
@@ -367,17 +371,18 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
         case #selector(editSelectedFromKeyboard(_:)):
             // Not while a note is written: its keys are the note's (the owner's 1.6.2 round).
             return (model.textComparison?.changeCount ?? 0) > 0 && model.editing == nil && model.fullDraft == nil && !model.writingNote && !model.chatTyping
-        case #selector(saveComparison(_:)):
-            return model.left?.url != nil && model.right?.url != nil && !(model.left?.isDirectory ?? false)
+        case #selector(saveComparison(_:)), #selector(saveComparisonAs(_:)):
+            return canSaveComparison
         case #selector(exportPackage(_:)):
             return model.package != nil
         case #selector(saveLeft(_:)):
-            return model.leftDirty && model.editing == nil
+            return model.pending(.left) && model.editing == nil
         case #selector(saveRight(_:)):
-            return model.rightDirty && model.editing == nil
-        // Save answers even with nothing to write, and a package saves its notes too.
+            return model.pending(.right) && model.editing == nil
+        // Save answers even with nothing to write, and a package saves its notes too; on the
+        // sample files only when the other side is a file of the person's with edits.
         case #selector(saveDocument(_:)):
-            return model.textComparison != nil && model.editing == nil
+            return model.textComparison != nil && model.editing == nil && (!model.holdsSamples || model.hasPendingEdits)
         case #selector(revertDocumentToSaved(_:)):
             return model.isDirty && model.editing == nil
         default:

@@ -371,7 +371,7 @@ enum AgentHandler {
             let needsFile = (side != .right && c.model.leftDirty && c.model.left?.url == nil)
                 || (side != .left && c.model.rightDirty && c.model.right?.url == nil)
             if needsFile { throw AgentError("A side to save is a text with no file: the person has to choose where to save it.") }
-            if c.model.writesSamples(only: side) { throw AgentError("The sample files can't be changed: they stay as they ship. Save the comparison as a package to keep the edits.") }
+            if c.model.writesSamples(only: side) { throw AgentError("The sample files can't be changed: they stay as they ship, and their comparison isn't saved either.") }
             guard c.model.save(in: c.window, only: side) else { throw AgentError("Saving failed.") }
             activity(c, side == nil ? L("Both files updated") : (side == .left ? L("File A updated") : L("File B updated")))
             var out = describe(c.model)
@@ -607,7 +607,7 @@ enum AgentHandler {
             let url = URL(fileURLWithPath: path)
             guard TextLoader.isComparable(url) else { throw AgentError("Difform compares only text files and folders.") }
             let side: Side = sideName == "right" ? .right : .left
-            if (side == .left ? c.model.leftDirty : c.model.rightDirty) && params["discard_edits"] as? Bool != true {
+            if c.model.pending(side) && params["discard_edits"] as? Bool != true {
                 throw AgentError("That side has unsaved edits: call save first, or replace_side with discard_edits true to drop them.")
             }
             c.model.putFile(url, on: side)
@@ -779,7 +779,8 @@ enum AgentHandler {
         case "close_comparison":
             let c = try target()
             // Unsaved edits are never dropped silently: the agent saves first, or says to discard.
-            if c.model.isDirty && params["discard_edits"] as? Bool != true {
+            // The sample files' edits can't be saved, so they go with the window.
+            if c.model.hasPendingEdits && params["discard_edits"] as? Bool != true {
                 throw AgentError("This comparison has unsaved edits: call save first, or close_comparison with discard_edits true to drop them.")
             }
             c.window?.close()

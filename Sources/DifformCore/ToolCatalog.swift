@@ -104,7 +104,7 @@ public enum ToolCatalog {
      "description": "Clear every recent comparison (File › Recent comparisons › Clear recents). Ask the person first.",
      "inputSchema": schema([:])],
     ["name": "load_test_files",
-     "description": "Open Difform's two sample files (the ones of the tour), as File › Load test files does. They open as they ship and can't be saved: save refuses them; save_comparison as a package keeps edits.",
+     "description": "Open Difform's two sample files (the ones of the tour), as File › Load test files does. They open as they ship and nothing about them is kept: save and save_comparison refuse them, and they never go in the recents.",
      "inputSchema": schema([:])],
     ["name": "check_file_associations",
      "description": "Which app opens .dre and .difform files; with fix true, makes Difform the one that opens them.",

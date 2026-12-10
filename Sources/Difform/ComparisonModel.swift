@@ -121,7 +121,8 @@ final class ComparisonModel: ObservableObject, Identifiable {
     /// The notes as they are in the saved comparison, to tell whether closing would lose any
     /// (Bivio-20, the owner's choice Avviso-01).
     var savedNotes: [SavedNote] = []
-    var notesUnsaved: Bool { !SavedNote.same(notes.map(\.saved), savedNotes) }
+    /// Never on the sample files, whose comparison can't be saved (the owner's 1.10.0 notes, A).
+    var notesUnsaved: Bool { !holdsSamples && !SavedNote.same(notes.map(\.saved), savedNotes) }
     func markNotesSaved() { savedNotes = notes.map(\.saved) }
     /// The note right above each row that has one, by row index: the row is drawn inside its frame.
     @Published private(set) var noteAbove: [Int: [AgentNote]] = [:]
@@ -244,9 +245,22 @@ final class ComparisonModel: ObservableObject, Identifiable {
     /// Saving writes the files, which the watchers would report as outside changes.
     var ignoreWatchersUntil = Date.distantPast
     var isDirty: Bool { leftDirty || rightDirty }
+    /// A side showing one of the sample files. They stay as they ship, so their edits carry no
+    /// mark, offer no save and ask nothing on closing (the owner's 1.10.0 notes, A).
+    func isSample(_ side: Side) -> Bool {
+        SampleFiles.isSample((side == .left ? left : right)?.url, in: AppController.samplesFolder)
+    }
+    /// Either side shows a sample file: the comparison itself (references, package, notes) is
+    /// never saved, and the pair never goes in the recents.
+    var holdsSamples: Bool { SampleFiles.involves(left?.url, right?.url, in: AppController.samplesFolder) }
+    /// Edits that a save would write, so the ones that are marked and asked about: every side's
+    /// but a sample file's.
+    func pending(_ side: Side) -> Bool { (side == .left ? leftDirty : rightDirty) && !isSample(side) }
+    var hasPendingEdits: Bool { pending(.left) || pending(.right) }
     /// A side whose text differs from its file: edits not saved, or free editing not applied yet.
     /// The path bar marks it after the file's name (the owner's 1.7.0 screen test).
     func unsaved(_ side: Side) -> Bool {
+        if isSample(side) { return false }
         if side == .left ? leftDirty : rightDirty { return true }
         guard let draft = fullDraft, let t = textComparison else { return false }
         return side == .left ? draft.left != t.left.lines.joined(separator: "\n")

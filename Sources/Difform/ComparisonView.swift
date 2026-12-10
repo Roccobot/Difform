@@ -330,12 +330,12 @@ struct PathBarView: View {
             let aStart = max(0, columnA) + Self.inset
             HStack(spacing: 0) {
                 Color.clear.frame(width: aStart)
-                side("A", model.left, dirty: model.leftDirty, sideID: .left)
+                side("A", model.left, dirty: model.pending(.left), sideID: .left)
                     .frame(width: max(0, middle - Self.swapWidth / 2 - aStart - 6))
                 Color.clear.frame(width: 6)
                 swapButton
                 Color.clear.frame(width: Self.inset - Self.swapWidth / 2)
-                side("B", model.right, dirty: model.rightDirty, sideID: .right)
+                side("B", model.right, dirty: model.pending(.right), sideID: .right)
                     .frame(width: max(0, min(geo.size.width, columnBEnd) - middle - Self.inset - 6))
                 Spacer(minLength: 0)
             }

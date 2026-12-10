@@ -39,7 +39,10 @@ private struct AppButton: View {
             .foregroundStyle(enabled ? Theme.text : Theme.secondaryText)
             // A wide button takes the width it is given, so it has no minimum: two of them side by
             // side at 200 points each (plus padding) overflowed the sheet that closes with notes
-            // (the owner's 1.7.0 screen test).
+            // (the owner's 1.7.0 screen test). Its title stays on one line, and the row gives the
+            // longer one more room (the owner's 1.10.0 notes, B: Save the files only went on two).
+            .lineLimit(1)
+            .fixedSize(horizontal: wide, vertical: false)
             .frame(minWidth: large && !wide ? 200 : nil, maxWidth: wide ? .infinity : nil)
             .padding(.horizontal, compact ? 10 : large ? 20 : 12)
             .padding(.vertical, compact ? 2 : large ? 9 : 5)
@@ -163,7 +166,10 @@ private struct ProminentButton: View {
             .foregroundStyle(label)
             // A wide button takes the width it is given, so it has no minimum: two of them side by
             // side at 200 points each (plus padding) overflowed the sheet that closes with notes
-            // (the owner's 1.7.0 screen test).
+            // (the owner's 1.7.0 screen test). Its title stays on one line, and the row gives the
+            // longer one more room (the owner's 1.10.0 notes, B: Save the files only went on two).
+            .lineLimit(1)
+            .fixedSize(horizontal: wide, vertical: false)
             .frame(minWidth: large && !wide ? 200 : nil, maxWidth: wide ? .infinity : nil)
             .padding(.horizontal, compact ? 10 : large ? 20 : 12)
             .padding(.vertical, compact ? 2 : large ? 9 : 5)

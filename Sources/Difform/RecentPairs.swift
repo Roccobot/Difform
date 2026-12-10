@@ -76,6 +76,8 @@ final class RecentPairs: ObservableObject {
                 }
                 return pair
             }
+            // A pair of the sample files recorded before 1.11.0 goes (the owner's 1.10.0 notes, A).
+            .filter { !SampleFiles.involves($0.leftURL, $0.rightURL, in: AppController.samplesFolder) }
         } else if let old = d.array(forKey: "recentPairs") as? [[String]] {
             pairs = old.compactMap { $0.count == 2 ? Pair(left: $0[0], right: $0[1], isFolder: false, date: nil) : nil }
         }
@@ -85,6 +87,8 @@ final class RecentPairs: ObservableObject {
     static let inMenu = 10
 
     func record(left: URL, right: URL, isFolder: Bool) {
+        // The sample files are never listed (the owner's 1.10.0 notes, A).
+        guard !SampleFiles.involves(left, right, in: AppController.samplesFolder) else { return }
         let package = isFolder ? nil : PackageComparison.package(containing: left)
         let pair = Pair(left: left.standardizedFileURL.path, right: right.standardizedFileURL.path, isFolder: isFolder, date: Date(),
                         leftBookmark: try? left.bookmarkData(options: Edition.bookmarkOptions, includingResourceValuesForKeys: nil, relativeTo: nil),

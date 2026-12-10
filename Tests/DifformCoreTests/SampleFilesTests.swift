@@ -2,7 +2,8 @@ import Foundation
 import Testing
 @testable import DifformCore
 
-/// The sample files stay as they ship (owner's 1.8.0 notes, B).
+/// The sample files stay as they ship (owner's 1.8.0 notes, B), and nothing about them is kept
+/// (owner's 1.10.0 notes, A).
 /// Author: Rocco Casadei, a.k.a. Roccobot
 @Suite("Sample files")
 struct SampleFilesTests {
@@ -31,5 +32,16 @@ struct SampleFilesTests {
         #expect(!SampleFiles.isSample(source.appendingPathComponent(SampleFiles.names[0]), in: copies))
         #expect(!SampleFiles.isSample(copies.appendingPathComponent("Other.txt"), in: copies))
         #expect(!SampleFiles.isSample(nil, in: copies))
+    }
+
+    @Test func aPairWithASampleInvolvesTheSamples() throws {
+        let (source, copies) = try folders()
+        let urls = try #require(SampleFiles.refresh(from: source, into: copies))
+        let other = source.appendingPathComponent("Other.txt")
+        #expect(SampleFiles.involves(urls.0, urls.1, in: copies))
+        #expect(SampleFiles.involves(other, urls.1, in: copies))
+        #expect(SampleFiles.involves(urls.0, nil, in: copies))
+        #expect(!SampleFiles.involves(other, source.appendingPathComponent(SampleFiles.names[1]), in: copies))
+        #expect(!SampleFiles.involves(nil, nil, in: copies))
     }
 }

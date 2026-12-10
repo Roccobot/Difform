@@ -21,7 +21,8 @@ in the paid Mac App Store edition.
   older one, the first by name, or the smaller one); more than two files are refused with a
   notice, or cut to the first two, as you choose there. Only text files and folders are taken.
 - File › Recent comparisons lists the last ten pairs; a right click on a recent pair of the start
-  screen removes it. File › Load test files opens the two sample files.
+  screen removes it. File › Load test files opens the two sample files: they open as they ship,
+  and nothing about them is kept (no recents, no save).
 - Huge folders: contents compared in parallel on every core, with an animation while it works and
   a Cancel button (50,000 files a side in about two seconds).
 - Edit either side by hand and resolve differences: ⌘← copies B into A, ⌘→ copies A into B,
@@ -111,7 +112,8 @@ l'accordo di Rocco (un accordo di licenza del contributore).
   di due file sono rifiutati con un avviso, oppure ridotti ai primi due, come scegli lì. Sono
   accettati solo file di testo e cartelle.
 - File › Confronti recenti elenca le ultime dieci coppie; il clic destro su una coppia recente
-  della schermata iniziale la toglie. File › Carica i file di prova apre i due file di esempio.
+  della schermata iniziale la toglie. File › Carica i file di prova apre i due file di esempio:
+  si aprono come sono stati distribuiti, e di loro non si conserva niente (né recenti, né salvataggi).
 - Cartelle enormi: contenuti confrontati in parallelo su tutti i core, con un'animazione mentre
   lavora e il pulsante Annulla (50.000 file per lato in circa due secondi).
 - Modifica a mano ciascun lato e risolvi le differenze: ⌘← copia B in A, ⌘→ copia A in B,

@@ -125,7 +125,15 @@ enum KeyRouter {
                 if editingText && shortcut.physicalKey.map({ (123...126).contains($0) }) == true { return false }
                 let item = MainMenu.item(for: command, slot: slot)
                 guard let target = target(for: command.selector, window: event.window, from: item) else { return false }
-                if let item, let validator = target as? NSMenuItemValidation, !validator.validateMenuItem(item) { return false }
+                if let item, let validator = target as? NSMenuItemValidation, !validator.validateMenuItem(item) {
+                    // On the sample files Save is off, and its shortcut says why (the owner's
+                    // 1.10.0 notes, A).
+                    if command == .save, let c = target as? ComparisonWindowController, c.model.holdsSamples, c.model.editing == nil {
+                        c.model.refuseSampleSave()
+                        return true
+                    }
+                    return false
+                }
                 return NSApp.sendAction(command.selector, to: target, from: item)
             }
         }

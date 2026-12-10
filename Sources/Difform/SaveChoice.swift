@@ -150,8 +150,8 @@ private struct SaveChoiceHalf: View {
     let points: [String]
     let button: String
     /// Alone in the card that closes with notes: marked as the recommended way, a line under the
-    /// summary, and the button in the middle, under the buttons above (the owner's 1.7.0 screen
-    /// test and round, 15).
+    /// summary, and the button large and as wide as the card, so it is the one the eye goes to
+    /// (the owner's 1.7.0 screen test and round, 15, and his 1.10.0 notes, B).
     var recommended = false
     let action: () -> Void
 
@@ -193,8 +193,7 @@ private struct SaveChoiceHalf: View {
             }
             Spacer(minLength: 4)
             Button(button, action: action)
-                .buttonStyle(ProminentButtonStyle(tint: Theme.accent))
-                .frame(maxWidth: recommended ? .infinity : nil)
+                .buttonStyle(ProminentButtonStyle(tint: Theme.accent, large: recommended, wide: recommended))
         }
         .padding(22)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

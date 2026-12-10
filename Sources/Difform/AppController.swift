@@ -109,7 +109,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     private(set) var isTerminating = false
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        let dirty = controllers.filter { $0.model.isDirty }
+        let dirty = controllers.filter { $0.model.hasPendingEdits }
         if !dirty.isEmpty, background != nil { comeForward() }
         for c in dirty {
             c.window?.makeKeyAndOrderFront(nil)
