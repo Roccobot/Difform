@@ -81,12 +81,35 @@ struct PlainTextEditor: NSViewRepresentable {
     var onCaretLine: ((Int) -> Void)? = nil
     /// Given the text view once it is made (free editing scrolls the two editors together).
     var onMade: ((KeyTextView) -> Void)? = nil
+    /// Given the files dropped on the text, which then does not write their paths into it.
+    var onFileDrop: (([URL]) -> Void)? = nil
     let onCommit: () -> Void
     let onCancel: () -> Void
 
     final class KeyTextView: NSTextView {
         var onCommit: (() -> Void)?
         var onCancel: (() -> Void)?
+        var onFileDrop: (([URL]) -> Void)?
+
+        /// The files being dragged, when they go to `onFileDrop`.
+        private func files(_ drag: NSDraggingInfo) -> [URL]? {
+            guard onFileDrop != nil,
+                  let urls = drag.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+                  !urls.isEmpty
+            else { return nil }
+            return urls
+        }
+        override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+            files(sender) != nil ? .copy : super.draggingEntered(sender)
+        }
+        override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+            files(sender) != nil ? .copy : super.draggingUpdated(sender)
+        }
+        override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+            guard let urls = files(sender) else { return super.performDragOperation(sender) }
+            onFileDrop?(urls)
+            return true
+        }
 
         /// Over a button drawn on the text the pointer is an arrow, not the text cursor, which
         /// the text view would set over its whole area (the owner's 1.7.0 screen test).
@@ -395,6 +418,7 @@ struct PlainTextEditor: NSViewRepresentable {
         view.delegate = context.coordinator
         view.onCommit = onCommit
         view.onCancel = onCancel
+        view.onFileDrop = onFileDrop
         view.arrowCorner = arrowCorner
         view.language = language
         view.measureLines()
@@ -510,6 +534,7 @@ struct FullFileEditorView: View {
                         showsScroller: prefs.minimapPosition == .hidden,
                         onCaretLine: { line in model.fullCaret = (side, line) },
                         onMade: { view in model.freeScroll.attach(view, side: side) },
+                        onFileDrop: { urls in model.drop(urls, on: side, in: NSApp.keyWindow) },
                         onCommit: { model.finishFullEditing() }, onCancel: { model.cancelFullEditing() })
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

@@ -126,7 +126,8 @@ final class ComparisonModel: ObservableObject, Identifiable {
     func markNotesSaved() { savedNotes = notes.map(\.saved) }
     /// The note right above each row that has one, by row index: the row is drawn inside its frame.
     @Published private(set) var noteAbove: [Int: [AgentNote]] = [:]
-    private var notePartners: [String: AgentNote] = [:]
+    /// Side by side, the note on B sharing a line of cards with the note on A, by their ids.
+    private var notePartners: [String: String] = [:]
 
     /// The note above a row on one side (a note with no side counts as A).
     func note(above row: Int, side: String?) -> AgentNote? {
@@ -135,8 +136,11 @@ final class ComparisonModel: ObservableObject, Identifiable {
     }
 
     /// The note sharing a line of cards with this one: the note on B of the same row, side by side.
+    /// Read from `notes` each time, not kept from the last layout: a copy kept there missed the
+    /// text written in the card afterwards, which showed empty and was lost at the next edit (the
+    /// owner's 1.11.0 round, B).
     func partner(of note: AgentNote) -> AgentNote? {
-        notePartners[note.id]
+        notePartners[note.id].flatMap { id in notes.first { $0.id == id } }
     }
     /// The note whose text is being written (a new one, or one double-clicked).
     @Published var editingNoteID: String?
@@ -622,7 +626,7 @@ final class ComparisonModel: ObservableObject, Identifiable {
             // Side by side, a note on A and one on B share one line of cards, each over its half;
             // one item holds both, named after the note on A.
             if prefs.viewMode == .blocks, above.count == 2, above[0].side == "left", above[1].side == "right" {
-                notePartners[above[0].id] = above[1]
+                notePartners[above[0].id] = above[1].id
                 items.append(DisplayItem(id: Self.noteID(above[0].id), kind: .note(above[0].id)))
             } else {
                 for note in above { items.append(DisplayItem(id: Self.noteID(note.id), kind: .note(note.id))) }
@@ -733,7 +737,7 @@ final class ComparisonModel: ObservableObject, Identifiable {
     var notesInOrder: [String] {
         displayItems.flatMap { item -> [String] in
             guard case .note(let id) = item.kind else { return [] }
-            if let partner = notePartners[id] { return [id, partner.id] }
+            if let partner = notePartners[id] { return [id, partner] }
             return [id]
         }
     }
@@ -751,7 +755,7 @@ final class ComparisonModel: ObservableObject, Identifiable {
         }
         let id = order[i]
         currentNoteID = id
-        let displayID = notePartners.first { $0.value.id == id }?.key ?? id
+        let displayID = notePartners.first { $0.value == id }?.key ?? id
         scrollRequests.send((Self.noteID(displayID), UnitPoint(x: 0, y: 0.3)))
     }
 
@@ -934,6 +938,10 @@ final class ComparisonModel: ObservableObject, Identifiable {
     /// (Bivio-13): that menu is macOS's own, and knows nothing of rows. Not published: it changes
     /// on every move of the pointer and nothing is drawn from it.
     var pointerRow: Int?
+    /// The half of a side-by-side row under the pointer ("left" or "right"), taken from the halves
+    /// themselves, for the same menu: the middle of the window is not the middle of the rows when
+    /// the minimap or the chat is open. Not published, like `pointerRow`.
+    var pointerSide: String?
 
     /// The context menu's note item on a row: a note on the side under the pointer (A when the
     /// view has no sides), as ⌘O and ⌘P make it; a row that has one opens it. It replaced

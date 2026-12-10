@@ -205,7 +205,7 @@ struct TextDiffView: View {
     }
 
     @ViewBuilder
-    private func rowMenu(_ row: DiffRow, rowIndex: Int) -> some View {
+    private func rowMenu(_ row: DiffRow, rowIndex: Int, side: Side? = nil) -> some View {
         if let ci = row.changeIndex {
             Button(menuTitle(.copyToLeft)) { model.apply(.copyToLeft, change: ci) }
             Button(menuTitle(.copyToRight)) { model.apply(.copyToRight, change: ci) }
@@ -216,13 +216,16 @@ struct TextDiffView: View {
         }
         Button(L("Edit A")) { model.beginEditing(side: .left, rowIndex: rowIndex) }
         Button(L("Edit B")) { model.beginEditing(side: .right, rowIndex: rowIndex) }
-        // A note on this row, on the side under the pointer (the owner's 1.7.0 screen test); a
-        // note already there is edited from its own menu (1.9.0 round, 10). Not while a
-        // difference is edited semi-manually (Bivio-22).
-        let side = SelectionNoteMenu.pointerSide(in: NSApp.keyWindow)
-        if model.editing == nil && model.fullDraft == nil && model.offersNote(rowIndex: rowIndex, side: side) {
+        // A note on this row, on the side clicked (the owner's 1.11.0 round, A): side by side each
+        // half has its own menu, as a menu is made when its row is drawn and the pointer read
+        // there was not where the click came; the middle column has none. Unified, on A. A note
+        // already there is edited from its own menu (1.9.0 round, 10). Not while a difference is
+        // edited semi-manually (Bivio-22).
+        let name = side.map { $0 == .right ? "right" : "left" }
+        if model.editing == nil && model.fullDraft == nil && (side != nil || prefs.viewMode != .blocks)
+            && model.offersNote(rowIndex: rowIndex, side: name) {
             Divider()
-            Button(L("Add a note")) { model.noteFromMenu(rowIndex: rowIndex, side: side) }
+            Button(L("Add a note")) { model.noteFromMenu(rowIndex: rowIndex, side: name) }
         }
     }
 
@@ -254,6 +257,8 @@ struct TextDiffView: View {
                                   noteMarks: { side, line in model.marks(row: index, side: side == .right ? "right" : "left", line: line + 1) },
                                   markColor: model.noteAbove[index]?.first.map(NoteColors.mark) ?? .clear,
                                   onAddNote: { side, line in model.addPersonNote(side: side, line: line + 1) },
+                                  sideMenu: { side in AnyView(rowMenu(row, rowIndex: index, side: side)) },
+                                  onPointerSide: { side in model.pointerSide = side == .right ? "right" : "left" },
                                   found: paint)
                 } else {
                     UnifiedRowView(row: row, comparison: comparison, metrics: metrics, selected: selected, prefs: RowStyle(prefs),
@@ -312,6 +317,10 @@ struct BlocksRowView: View {
     var noteMarks: (Side, Int) -> [Range<Int>] = { _, _ in [] }
     var markColor: Color = .clear
     var onAddNote: ((Side, Int) -> Void)? = nil
+    /// The row's menu for a click on one half, which knows its side.
+    var sideMenu: ((Side) -> AnyView)? = nil
+    /// Told the half the pointer enters.
+    var onPointerSide: (Side) -> Void = { _ in }
     var found: FindPaint = .none
 
     var body: some View {
@@ -425,6 +434,9 @@ extension BlocksRowView {
                           marks: { noteMarks(side, $0) }, markColor: markColor,
                           addNote: onAddNote.map { add in { add(side, $0) } }, found: found)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .contentShape(Rectangle())
+                .onHover { inside in if inside { onPointerSide(side) } }
+                .contextMenu { sideMenu?(side) }
         }
     }
 }

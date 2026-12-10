@@ -84,29 +84,7 @@ struct ComparisonView: View {
                 .onChange(of: g.size.width) { contentWidth = g.size.width }
         })
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers, location in
-            loadURLs(providers) { dropped in
-                // Saved comparisons open as comparisons (Bivio-11); the rest are files to compare.
-                let saved = dropped.filter(AppController.isSavedComparison)
-                if !saved.isEmpty { AppController.shared.openSaved(saved, droppedOn: model) }
-                let urls = dropped.filter { !saved.contains($0) }
-                guard !urls.isEmpty else { return }
-                let ok = SupportedFiles.filter(urls)
-                guard !ok.isEmpty else { return }
-                // One file dropped on a comparison takes the place of the side it lands on, even
-                // when both sides are loaded; two files are placed by the A and B choice.
-                if ok.count == 1, model.left != nil || model.right != nil {
-                    model.replace(sideAt(location.x), with: ok[0], in: NSApp.keyWindow)
-                } else if ok.count == 2, model.left != nil, model.right != nil {
-                    // Two files on a complete comparison open a comparison of their own, in a new
-                    // tab or window (as Settings says): only a single file replaces a side.
-                    let (a, b) = prefs.abAssignment.arrange(ok[0], ok[1])
-                    let host = prefs.preferTabs ? NSApp.keyWindow : nil
-                    let c = AppController.shared.openComparison(left: .file(a), right: .file(b), tabbedWith: host)
-                    if host == nil { c.window?.makeKeyAndOrderFront(nil) }
-                } else {
-                    model.accept(urls: ok)
-                }
-            }
+            loadURLs(providers) { model.drop($0, on: sideAt(location.x), in: NSApp.keyWindow) }
             return true
         }
         .overlay {

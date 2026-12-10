@@ -26,6 +26,12 @@ enum Credits {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
     }
 
+    /// The copyright and license line, from the bundle's `NSHumanReadableCopyright`, so the panel
+    /// and the Finder's Get Info say the same.
+    static var copyright: String? {
+        Bundle.main.object(forInfoDictionaryKey: "NSHumanReadableCopyright") as? String
+    }
+
     /// The app icon in its standard look (the default, light rendition), as Icon Composer draws it.
     static var icon: NSImage {
         if let url = Bundle.main.url(forResource: "AboutIcon", withExtension: "png"), let image = NSImage(contentsOf: url) { return image }
@@ -46,7 +52,7 @@ enum Credits {
 }
 
 /// The information panel: icon, name and version, the libraries and resources used, who made
-/// it and the link to the author's photography portfolio. Shown by Difform › About Difform and
+/// it, the link to the author's photography portfolio, and the copyright and license. Shown by Difform › About Difform and
 /// in Settings › Info.
 struct AboutView: View {
     var body: some View {
@@ -86,6 +92,13 @@ struct AboutView: View {
                 }
                 .font(.system(size: 13))
                 .pointerStyle(.link)
+                // Under the link (the owner's 1.11.0 round, 07).
+                if let copyright = Credits.copyright {
+                    Text(copyright)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.secondaryText)
+                        .padding(.top, 6)
+                }
             }
             .padding(.top, 26)
             .padding(.bottom, 28)

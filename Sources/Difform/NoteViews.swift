@@ -296,11 +296,11 @@ final class SelectionNoteMenu: NSObject {
               controller.model.editing == nil, controller.model.fullDraft == nil,
               !editable, controller.model.editingNoteID == nil
         else { return }
-        let side = Self.pointerSide(in: controller.window)
+        let side = Prefs.shared.viewMode == .blocks ? controller.model.pointerSide : nil
         guard controller.model.offersNote(rowIndex: row, side: side) else { return }
         let item = NSMenuItem(title: L("Add a note"), action: #selector(addNote(_:)), keyEquivalent: "")
         item.target = self
-        item.representedObject = [row, side == "left" ? 0 : 1]
+        item.representedObject = [row, side == "right" ? 1 : 0]
         menu.addItem(item)
         added = [(menu, item)]
     }
@@ -361,13 +361,5 @@ final class SelectionNoteMenu: NSObject {
               let controller = NSApp.keyWindow?.windowController as? ComparisonWindowController
         else { NSSound.beep(); return }
         controller.model.noteFromMenu(rowIndex: place[0], side: place[1] == 0 ? "left" : "right")
-    }
-
-    /// The half of the window the pointer is on: in the side-by-side view, A on the left and B on
-    /// the right; the words selected are on that side.
-    static func pointerSide(in window: NSWindow?) -> String? {
-        guard let window, let content = window.contentView, Prefs.shared.viewMode == .blocks else { return nil }
-        let x = window.convertPoint(fromScreen: NSEvent.mouseLocation).x
-        return x < content.bounds.midX ? "left" : "right"
     }
 }

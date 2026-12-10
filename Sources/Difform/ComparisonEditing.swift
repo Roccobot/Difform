@@ -599,7 +599,36 @@ extension ComparisonModel {
         }
     }
 
-    /// Back to the start screen: no files, the two drop areas and the recent pairs.
+    /// Files dropped on the window, by the side they land on, the same in every editing mode (the
+    /// owner's 1.11.0 round, C: in free editing a file dropped on a text was written into it as its
+    /// path). Saved comparisons open as comparisons (Bivio-11). One file takes the place of its
+    /// side, even when both sides are loaded; in free editing, where the texts being written stay,
+    /// it opens instead with the other side's file in a comparison of its own, in a new tab or
+    /// window as Settings says, in the usual mode. Two files on a complete comparison, or in free
+    /// editing, open a comparison of their own too, placed by the A and B choice.
+    func drop(_ dropped: [URL], on side: Side, in window: NSWindow?) {
+        let saved = dropped.filter(AppController.isSavedComparison)
+        if !saved.isEmpty { AppController.shared.openSaved(saved, droppedOn: self) }
+        let ok = SupportedFiles.filter(dropped.filter { !saved.contains($0) })
+        guard !ok.isEmpty else { return }
+        if ok.count == 1, left != nil || right != nil {
+            guard fullDraft != nil else { replace(side, with: ok[0], in: window); return }
+            let file = Source.file(ok[0])
+            openElsewhere(left: side == .left ? file : left, right: side == .left ? right : file, from: window)
+        } else if ok.count >= 2, fullDraft != nil || (ok.count == 2 && left != nil && right != nil) {
+            let (a, b) = Prefs.shared.abAssignment.arrange(ok[0], ok[1])
+            openElsewhere(left: .file(a), right: .file(b), from: window)
+        } else {
+            accept(urls: ok)
+        }
+    }
+
+    private func openElsewhere(left: Source?, right: Source?, from window: NSWindow?) {
+        let host = Prefs.shared.preferTabs ? window : nil
+        let c = AppController.shared.openComparison(left: left, right: right, tabbedWith: host)
+        if host == nil { c.window?.makeKeyAndOrderFront(nil) }
+    }
+
     /// A file dropped on one side takes its place. When that side has edits not saved yet, asks
     /// first: save them, drop them, or keep the file.
     func replace(_ side: Side, with url: URL, in window: NSWindow?) {
@@ -644,6 +673,7 @@ extension ComparisonModel {
         if side == .left { setSides(left: .file(url), right: right) } else { setSides(left: left, right: .file(url)) }
     }
 
+    /// Back to the start screen: no files, the two drop areas and the recent pairs.
     func resetToStart() {
         leftDirty = false
         rightDirty = false
