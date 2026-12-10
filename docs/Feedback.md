@@ -1,12 +1,12 @@
 # Feedback Difform
 
-Versione **1.10.0**: applica il giro 1.9.0 (prove 03 e 10, note A, B e C) e il controllo della presenza dell'agente.
+Versione **1.11.0**: applica le note A, B e C del giro 1.10.0 (file di prova, finestra di chiusura, licenza).
 [il DF](https://difform-feedback.roccobot-b90.workers.dev/feedback).
-Commit prodotto su `main`: `358cfbb` (1.10.0, build 18).
+Commit prodotto su `main`: `4c24e37` (1.11.0, build 19).
 
 Questo è il documento condiviso da tutti gli agenti e le piattaforme.
 La [guida di manutenzione](Feedback-maintenance.md) spiega come prenderlo in carico e aggiornarlo.
-Giro **1.10.0**: undici prove, nella versione completa 1.10.0 scaricata dall'ultima release di GitHub (o arrivata da sola con `Controlla aggiornamenti…`). Del giro 1.9.0 le prove approvate sono chiuse e le etichette sono approvate; la ricerca (1.9.0-03) e il menu della nota (il commento a 1.9.0-10) tornano qui, riscritti sulle correzioni.
+Giro **1.11.0**: sette prove, nella versione completa 1.11.0 scaricata dall'ultima release di GitHub (o arrivata da sola con `Controlla aggiornamenti…`). Del giro 1.10.0 le undici prove sono chiuse e le etichette sono approvate.
 
 Nel documento interattivo scegli **Tutto OK**, **Accettabile** o **Non approvato**;
 nessuna scelta significa **Non provato**. Un secondo clic sulla scelta la cancella.
@@ -17,88 +17,48 @@ appunti), Esporta e Importa (uno ZIP con risposte e allegati), Salva, Invia. **E
 Il campo del dispositivo resta come l'hai compilato; Altro e allegati liberi si azzerano.
 `Invia` rende leggibile il giro senza avviare lavori.
 
-Le etichette testuali di questo giro sono l'avviso dell'agente scollegato e il saluto della chat.
-
-Le prove dalla 5 alla 11 vogliono un agente collegato a Difform col connettore `difform`, per esempio Claude Code. Dopo l'aggiornamento ricollegalo (in Claude Code: `/mcp`, `difform`, `Reconnect`).
+Questo giro non ha etichette testuali nuove: il toast dei file di prova usa un testo già approvato.
 
 | Voce | Stato | Commento dell'utente | Azione successiva |
 |---|---|---|---|
-| 1.10.0-01 | Non provato | | Attendere il collaudo. |
-| 1.10.0-02 | Non provato | | Attendere il collaudo. |
-| 1.10.0-03 | Non provato | | Attendere il collaudo. |
-| 1.10.0-04 | Non provato | | Attendere il collaudo. |
-| 1.10.0-05 | Non provato | | Attendere il collaudo. |
-| 1.10.0-06 | Non provato | | Attendere il collaudo. |
-| 1.10.0-07 | Non provato | | Attendere il collaudo. |
-| 1.10.0-08 | Non provato | | Attendere il collaudo. |
-| 1.10.0-09 | Non provato | | Attendere il collaudo. |
-| 1.10.0-10 | Non provato | | Attendere il collaudo. |
-| 1.10.0-11 | Non provato | | Attendere il collaudo. |
+| 1.11.0-01 | Non provato | | Attendere il collaudo. |
+| 1.11.0-02 | Non provato | | Attendere il collaudo. |
+| 1.11.0-03 | Non provato | | Attendere il collaudo. |
+| 1.11.0-04 | Non provato | | Attendere il collaudo. |
+| 1.11.0-05 | Non provato | | Attendere il collaudo. |
+| 1.11.0-06 | Non provato | | Attendere il collaudo. |
+| 1.11.0-07 | Non provato | | Attendere il collaudo. |
 
-## 1. La ricerca pronta subito
+## 1. I file di prova senza tracce
 
-Apri un confronto, clicca in una riga e premi `⌘F`: scrivi subito una parola, senza cliccare. Le lettere vanno nel campo della ricerca, e il documento non cambia. Ripeti in modifica libera (`⇧⌘⏎`) e con una riga in modifica.
+Apri `File › Carica i file di prova` e modifica una riga di A e una di B. Accanto ai nomi dei file non compaiono il pallino né il pulsante col dischetto, e il titolo della finestra resta senza pallino. Nel menu `File` sono disattivati `Salva`, `Salva A`, `Salva B`, `Salva il confronto…` e `Salva il confronto con nome…`, e nella toolbar il pulsante `Salva confronto` è spento.
 
-## 2. Invio nella ricerca
+## 2. ⌘S sui file di prova
 
-Cerca una parola che compare in più righe e premi `⏎` più volte: si passa al risultato dopo, e il campo della ricerca non lampeggia. `⇧⏎` torna al risultato prima. Ripeti in modifica libera.
+Sugli stessi file modificati premi `⌘S`: compare per qualche secondo il toast `Non è possibile applicare modifiche ai file di prova.`, senza finestre da chiudere. Lo stesso toast compare anche prima di modificare.
 
-## 3. Esc chiude la ricerca
+## 3. La chiusura dei file di prova
 
-Con la tastiera nel campo della ricerca premi `Esc`: la barra della ricerca si chiude e la tastiera torna al documento. Prova in lettura, con una riga in modifica e in modifica libera: dopo `Esc`, in modifica, quello che scrivi va nel file. Fai lo stesso col campo `Sostituisci`.
+Sui file di prova modificati aggiungi anche una nota con `⌘O`, poi chiudi la finestra: si chiude e basta, senza proporre di salvare. Riaprili, modificali di nuovo e chiudi Difform con `⌘Q`: anche qui nessuna domanda.
 
-## 4. Il menu della nota
+## 4. I recenti senza file di prova
 
-Aggiungi una nota con `⌘O`, scrivi e premi `⏎`. Fai clic destro sulla nota chiusa: il menu ha `Modifica la nota`, che la riapre. Mentre scrivi in una nota, il clic destro mostra solo i comandi del testo, senza `Modifica la nota`. Su una riga che ha già una nota del lato, il menu della riga non offre `Aggiungi una nota`.
+Dopo aver aperto i file di prova, guarda `File › Confronti recenti` e la schermata iniziale: la coppia dei file di prova non c'è, e non c'è più nemmeno quella registrata dalle versioni precedenti.
 
-## 5. L'agente che se ne va
+## 5. Un lato di prova e un tuo file
 
-Collega Claude Code, chiedigli di aprire un confronto con la chat, poi chiudi la sessione nel terminale (`/exit`). Entro una decina di secondi la chat si chiude, compare per qualche secondo `L'agente si è scollegato.` e l'icona nella barra dei menu sparisce.
+Apri i file di prova e trascina su B un tuo file di testo. Modifica una riga di B: accanto a B tornano il pallino e il dischetto, e `⌘S` salva B. Una modifica su A resta senza segni e non si salva, e `Salva il confronto…` resta disattivato.
 
-## 6. La chiusura da sola
+## 6. La finestra di chiusura
 
-Con Difform chiuso, chiedi all'agente di aprire un confronto, senza toccare Difform, poi chiudi la sessione dell'agente. Compare `L'agente si è scollegato. Difform si chiuderà tra 30 secondi.` e dopo trenta secondi Difform si chiude. Ripeti, e questa volta durante i trenta secondi clicca nella finestra o premi un tasto: Difform resta aperto.
+Apri un confronto fra due tuoi file, aggiungi una nota, modifica una riga e chiudi la finestra. I tre pulsanti in alto, `Non salvare`, `Annulla` e `Salva solo i file`, hanno il titolo su una riga sola, e `Salva il pacchetto…` è grande e largo come la sua scheda. Ripeti con Difform in inglese (`Save the files only`). Dimmi se il pulsante verde così grande ti piace.
 
-## 7. ⌘Q senza agente
+## 7. La licenza
 
-Dopo la prova 5, con nessun agente collegato, premi `⌘Q`: Difform si chiude subito, senza l'avviso dell'agente e senza restare nella barra dei menu.
-
-## 8. ⌘Q con l'agente al lavoro
-
-Chiedi all'agente di lavorare senza finestre, poi premi `⌘Q`: compare l'avviso che Difform si chiuderà quando l'agente avrà completato il lavoro. Chiudi la sessione dell'agente: entro una decina di secondi Difform si chiude, senza aspettare i quindici minuti.
-
-## 9. La scelta della chat
-
-Chiedi all'agente di aprire Difform: nella finestra della scelta la chat è accesa. Non c'è la scelta `Nuova conversazione`: la chat, quando è accesa, continua questa conversazione. Spegnila, conferma, poi chiedi all'agente di riaprire Difform: la chat è di nuovo accesa. La copia e la modalità sono quelle dell'ultima volta.
-
-## 10. Il saluto della chat
-
-Con un confronto vuoto (`File` › `Nuovo confronto`, senza file) e la chat aperta, il primo messaggio della chat è `Claude Code è collegato` (col nome dell'agente che ha chiamato). Quando apri i file, il nome compare anche nella barra dei percorsi, come sempre.
-
-## 11. La linea della chat nella barra del titolo
-
-Nello stesso confronto vuoto, con la chat aperta, la linea verticale sul bordo della chat arriva fino in cima alla finestra, nella barra del titolo, senza un tratto mancante sotto i pulsanti della toolbar.
-
-## Etichette testuali
-
-### e-scollegato · L'agente scollegato
-<!-- chiavi:
-The agent disconnected.
-The agent disconnected. Difform will quit in %d seconds.
--->
-L'agente si è scollegato.
-L'agente si è scollegato. Difform si chiuderà tra %d secondi.
-
-### e-collegato · Il saluto della chat
-<!-- chiavi:
-%@ is connected
-Close the chat
--->
-%@ è collegato
-Chiudi la chat
+Apri `Difform › Informazioni su Difform`: sotto il nome c'è `Copyright 2026 Roccobot. PolyForm Shield 1.0.0.`, senza più la licenza MIT.
 
 ## Prossimi passi
 
-- **Adesso**: le undici prove della 1.10.0, nella versione completa 1.10.0, e le etichette testuali.
-- **Poi**: l'edizione del Mac App Store 1.10.0, col materiale per la Guideline 2.1 (nota A del giro 1.9.0).
+- **Adesso**: le sette prove della 1.11.0, nella versione completa 1.11.0.
+- **Poi**: l'edizione del Mac App Store 1.11.0, col pacchetto in `~/Downloads/Difform 1.11.0 App Store/`, da caricare con Transporter.
 - **Dopo**: le versioni nuove di Difform passano da qui, una prova per ogni funzione nuova o cambiata, e le etichette dei testi italiani nuovi.

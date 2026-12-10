@@ -1,4 +1,5 @@
 {
+ "%@ is connected": "%@ è collegato",
  "%@ is working…": "%@ sta lavorando…",
  "%@ items listed": "%@ elementi elencati",
  "%@ items listed · contents of %@ of %@ files compared": "%@ elementi elencati · contenuto confrontato per %@ file su %@",
@@ -123,6 +124,7 @@
  "Close": "Chiudi",
  "Close agent mode": "Chiudi la modalità agente",
  "Close interactive agent mode": "Chiudi la modalità agente interattiva",
+ "Close the chat": "Chiudi la chat",
  "Close the tab": "Chiudi il pannello",
  "Close the window": "Chiudi la finestra",
  "Collapse all": "Comprimi tutto",
@@ -448,6 +450,8 @@
  "Teal for changes, rose for deletions, lime for additions.": "Verde acqua per le modifiche, rosa per le eliminazioni, verde lime per le aggiunte.",
  "Teal for lines that differ, rose for lines only in A, lime for lines only in B.": "Verde acqua per le righe diverse, rosa per quelle presenti solo in A, verde lime per quelle presenti solo in B.",
  "Text": "Testo",
+ "The agent disconnected.": "L'agente si è scollegato.",
+ "The agent disconnected. Difform will quit in %d seconds.": "L'agente si è scollegato. Difform si chiuderà tra %d secondi.",
  "The colors of the highlighted lines. Each palette keeps its own intensity; the previews show the light and the dark theme.": "I colori delle righe evidenziate. Ogni tavolozza ha la sua intensità; le anteprime mostrano il tema chiaro e il tema scuro.",
  "The command is not inside this copy of Difform. Build the app with 'make' first.": "Questa copia di Difform non contiene il comando. Compila prima l'app con 'make'.",
  "The difform command could not be installed": "Non è stato possibile installare il comando difform",
