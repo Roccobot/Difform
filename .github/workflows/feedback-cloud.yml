@@ -91,12 +91,20 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: cloud/feedback/package-lock.json
+      - name: Prendi gli script comuni dell'hub
+        uses: actions/checkout@v7
+        with:
+          repository: Roccobot/roccobot.github.io
+          path: .roccobot-hub
+          sparse-checkout: .memo/scripts
+          persist-credentials: false
       - run: npm ci --prefix cloud/feedback
+      # The full Chromium, as in the check job: browser.py looks for that one, not the headless shell.
       - name: Prepara Chromium per la verifica del candidato
         run: |
           python3 -m venv /tmp/difform-release-tests
           /tmp/difform-release-tests/bin/pip install playwright==1.64.0
-          /tmp/difform-release-tests/bin/python -m playwright install --with-deps --only-shell chromium
+          /tmp/difform-release-tests/bin/python -m playwright install --with-deps chromium
       - name: Verifica il candidato e pubblica il servizio privato
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import hmac
+import importlib.util
 import json
 import os
 import re
@@ -12,6 +13,12 @@ from uuid import uuid4
 
 from playwright.sync_api import expect, sync_playwright
 
+import hub
+
+# The browser as every check of the DF finds it (`browser.py`, in the hub).
+_spec = importlib.util.spec_from_file_location('browser', hub.script('browser.py'))
+_browser = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_browser)
 
 page_url = sys.argv[1]
 url = urlsplit(page_url)
@@ -58,7 +65,7 @@ def editor(page):
 
 
 with sync_playwright() as playwright:
-    browser = playwright.chromium.launch()
+    browser = playwright.chromium.launch(executable_path=_browser.percorso(playwright), args=['--no-sandbox'])
     try:
         first = open_document(browser)
         with first.expect_response(lambda response: response.url == origin + "/api/feedback"
