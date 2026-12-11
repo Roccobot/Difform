@@ -1,5 +1,7 @@
 # Difform
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/roccobot/difform)](https://m8ven.ai/mcp/roccobot/difform?s=readme)
+
 A fast, native macOS app (Apple Silicon, macOS 26 or later) for comparing text files and folders,
 written in Swift and SwiftUI. Free for everyone, including companies and commercial use. The
 source code is available under the PolyForm Shield License 1.0.0 (`LICENSE.md`, SPDX
