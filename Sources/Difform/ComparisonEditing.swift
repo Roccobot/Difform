@@ -579,6 +579,8 @@ extension ComparisonModel {
                 rightDirty = false
                 if source?.url == nil { right = .file(url) }
             }
+            // A pasted text saved is a file now: its backup goes to the Trash.
+            if source?.isPasted == true { releaseUnusedBackups() }
             return true
         } catch {
             let alert = NSAlert(error: error)
@@ -668,6 +670,7 @@ extension ComparisonModel {
                 right = .file(url)
                 recompute(left: t.left, right: doc)
             }
+            releaseUnusedBackups()
             return
         }
         if side == .left { setSides(left: .file(url), right: right) } else { setSides(left: left, right: .file(url)) }
@@ -675,9 +678,16 @@ extension ComparisonModel {
 
     /// Back to the start screen: no files, the two drop areas and the recent pairs.
     func resetToStart() {
+        // The pasted texts go with what the window showed (their question was asked).
+        discardAllBackups()
         leftDirty = false
         rightDirty = false
         editing = nil
+        // A whole-file draft (free editing) ends with the window's files: left behind, its bar
+        // would show again on the next start screen.
+        backupTask?.cancel()
+        fullDraft = nil
+        returnMode = nil
         editMode = .locked
         label = nil
         agentActivity = nil

@@ -385,7 +385,7 @@ struct PathBarView: View {
                     if model.unsaved(sideID) { UnsavedDot() }
                     if dirty { SaveSideButton(side: sideID) { model.save(in: NSApp.keyWindow, only: sideID) } }
                 } else {
-                    Image(systemName: "doc.plaintext").foregroundStyle(Theme.secondaryText).font(.system(size: 11))
+                    Image(systemName: source.isPasted ? PasteSymbol.name : "doc.plaintext").foregroundStyle(Theme.secondaryText).font(.system(size: 11))
                     Text(source.title).lineLimit(1)
                     if model.unsaved(sideID) { UnsavedDot() }
                     if dirty { SaveSideButton(side: sideID) { model.save(in: NSApp.keyWindow, only: sideID) } }
@@ -419,6 +419,7 @@ struct EmptyComparisonView: View {
     @ObservedObject var model: ComparisonModel
     @ObservedObject private var prefs = Prefs.shared
     @Environment(\.colorScheme) private var colorScheme
+    @State private var width: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 20) {
@@ -428,6 +429,21 @@ struct EmptyComparisonView: View {
             dropZones
         }
         .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(GeometryReader { g in
+            Color.clear
+                .onAppear { width = g.size.width }
+                .onChange(of: g.size.width) { width = g.size.width }
+        })
+        // The side under the pointer, where a plain ⌘V pastes: the window's halves, so the recent
+        // comparisons above count too; outside the window, none (then A).
+        .contentShape(Rectangle())
+        .onContinuousHover { phase in
+            switch phase {
+            case .active(let p): model.hoveredSide = p.x < width / 2 ? .left : .right
+            case .ended: model.hoveredSide = nil
+            }
+        }
     }
 
     /// One card split in two: A on the left, B on the right, the compare sign on the line
@@ -436,11 +452,11 @@ struct EmptyComparisonView: View {
         let card = RoundedRectangle(cornerRadius: 18, style: .continuous)
         return ZStack {
             HStack(spacing: 0) {
-                DropZone(letter: "A", source: model.left, model: model) { urls in
+                DropZone(letter: "A", side: .left, source: model.left, model: model) { urls in
                     if urls.count >= 2 { model.accept(urls: urls) } else if let u = urls.first { model.setSides(left: .file(u), right: model.right) }
                 }
                 Theme.divider.frame(width: 1).padding(.vertical, 28)
-                DropZone(letter: "B", source: model.right, model: model) { urls in
+                DropZone(letter: "B", side: .right, source: model.right, model: model) { urls in
                     if urls.count >= 2 { model.accept(urls: urls) } else if let u = urls.first { model.setSides(left: model.left, right: .file(u)) }
                 }
             }
@@ -461,8 +477,13 @@ struct EmptyComparisonView: View {
     }
 }
 
+/// One half of the start screen's card: what to drop or choose, then, after a separator, the
+/// Paste button and the paste field (the owner's 1.13.0 request). A side that holds something
+/// shows it as a small sheet with the start of its text. Where the window is short the half
+/// gives up first the separator, then the sheet (a 48-point icon instead) and the field.
 struct DropZone: View {
     let letter: String
+    var side: Side = .left
     let source: Source?
     /// The comparison the zone belongs to, where a saved comparison dropped on it opens.
     var model: ComparisonModel? = nil
@@ -470,30 +491,18 @@ struct DropZone: View {
     @State private var targeted = false
 
     var body: some View {
-        VStack(spacing: 12) {
-            SideBadge(letter: letter, fontSize: 22, size: 40, cornerRadius: 8, behind: Theme.background)
-            if let source {
-                Text(source.title).font(.headline).lineLimit(2).multilineTextAlignment(.center)
-            } else {
-                Text(L("Drop a file or folder here")).font(.headline)
-                Text(L("Or drop two files at once, here or on the Dock icon.")).font(.subheadline).foregroundStyle(Theme.secondaryText).multilineTextAlignment(.center)
-            }
-            Button(L("Choose…")) {
-                let panel = NSOpenPanel()
-                panel.canChooseDirectories = true
-                panel.allowsMultipleSelection = true
-                if panel.runModal() == .OK {
-                    let ok = SupportedFiles.filter(panel.urls)
-                    if !ok.isEmpty { accept(ok) }
-                }
-            }
-            .buttonStyle(.app)
+        ViewThatFits(in: .vertical) {
+            layout(.roomy)
+            layout(.snug)
+            layout(.tight)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // The half takes a light accent veil while a file is dragged over it.
         .background(Theme.accent.opacity(targeted ? 0.12 : 0))
-        .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
+        .onDrop(of: [.fileURL, .plainText], isTargeted: $targeted) { providers in
+            // A text dragged from another app goes on this side, as when it is pasted here.
+            if loadDroppedText(providers, then: { [model, side] text in model?.pasteText(text, origin: .side(side)) }) { return true }
             loadURLs(providers) { dropped in
                 // Saved comparisons open as comparisons (Bivio-11); the rest are files to compare.
                 let saved = dropped.filter(AppController.isSavedComparison)
@@ -505,6 +514,58 @@ struct DropZone: View {
             }
             return true
         }
+    }
+
+    private enum Room { case roomy, snug, tight }
+
+    @ViewBuilder
+    private func layout(_ room: Room) -> some View {
+        VStack(spacing: 0) {
+            VStack(spacing: room == .tight ? 8 : 12) {
+                SideBadge(letter: letter, fontSize: 22, size: 40, cornerRadius: 8, behind: Theme.background)
+                if let source {
+                    SidePreview(source: source, compact: room != .roomy) { [model, side] in model?.clearSide(side) }
+                } else {
+                    Text(L("Drop a file or folder here")).font(.headline)
+                    if room != .tight {
+                        Text(L("Or drop two files at once, here or on the Dock icon.")).font(.subheadline).foregroundStyle(Theme.secondaryText).multilineTextAlignment(.center)
+                    }
+                }
+                if room != .tight { chooseButton }
+            }
+            if room == .roomy {
+                Theme.divider.frame(width: 160, height: 1).padding(.vertical, 20)
+            } else {
+                Color.clear.frame(height: room == .snug ? 16 : 10)
+            }
+            HStack(spacing: 10) {
+                PasteSideButton { paste() }
+                if room != .tight {
+                    PasteTargetField(onPaste: paste)
+                } else {
+                    chooseButton
+                }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var chooseButton: some View {
+        Button(L("Choose…")) {
+            let panel = NSOpenPanel()
+            panel.canChooseDirectories = true
+            panel.allowsMultipleSelection = true
+            if panel.runModal() == .OK {
+                let ok = SupportedFiles.filter(panel.urls)
+                if !ok.isEmpty { accept(ok) }
+            }
+        }
+        .buttonStyle(.app)
+    }
+
+    /// The Paste button and the paste field paste on this side, replacing what it has (with Undo).
+    private func paste() {
+        model?.paste(from: .general, origin: .side(side), in: NSApp.keyWindow)
     }
 }
 

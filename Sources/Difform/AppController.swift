@@ -34,6 +34,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         KeyRouter.install()
         AutoFillItems.install()
         SelectionNoteMenu.shared.install()
+        // Pasted texts left behind longer than a week go to the Trash (PastedStore).
+        if !screenshotMode { PastedStore.shared.sweep() }
         if !screenshotMode && !Edition.isAppStore {
             // Opened by the person: its helpers may start it again later (AgentQuit).
             if !launchedByAgent { AgentAPI.setPersonQuit(false) }

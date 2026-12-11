@@ -6,11 +6,15 @@ import SwiftUI
 enum Source: Equatable {
     case file(URL)
     case text(String, title: String)
+    /// A text pasted on the start screen ('testo al volo', the owner's 1.13.0 request): in memory
+    /// like `text`, with a backup on disk until it is saved or let go (PastedStore).
+    case pasted(String, backup: URL)
 
     var title: String {
         switch self {
         case .file(let url): return url.lastPathComponent
         case .text(_, let title): return title
+        case .pasted: return L("Pasted text")
         }
     }
 
@@ -109,7 +113,19 @@ final class ComparisonModel: ObservableObject, Identifiable {
     let id: String = String(UUID().uuidString.prefix(8)).lowercased()
     @Published var left: Source?
     @Published var right: Source?
-    @Published private(set) var state: ComparisonState = .empty
+    /// Each change of the texts reaches the backups of the pasted ones (an Apply, a merge, a paste).
+    @Published private(set) var state: ComparisonState = .empty { didSet { if holdsPasted { writeBackups() } } }
+    /// The side under the pointer on the start screen, where a plain ⌘V pastes (nil: outside).
+    var hoveredSide: Side?
+    /// The backups of the texts pasted in this comparison, still to let go.
+    var ownedBackups: Set<URL> = []
+    /// Backups an Undo can still bring back, kept until the toast is gone.
+    var heldBackups: Set<URL> = []
+    /// The side replaced last, while its toast offers Undo.
+    var pendingReplacement: PendingReplacement?
+    /// The comparison that is loading opens in free editing (a pasted text, as Settings says).
+    var openFreeWhenReady = false
+    var backupTask: Task<Void, Never>?
     @Published var currentChange: Int?
     @Published var notes: [AgentNote] = []
     /// The reference (.dre) this comparison was opened from or last saved to; a package is known
@@ -259,12 +275,14 @@ final class ComparisonModel: ObservableObject, Identifiable {
     var holdsSamples: Bool { SampleFiles.involves(left?.url, right?.url, in: AppController.samplesFolder) }
     /// Edits that a save would write, so the ones that are marked and asked about: every side's
     /// but a sample file's.
-    func pending(_ side: Side) -> Bool { (side == .left ? leftDirty : rightDirty) && !isSample(side) }
+    func pending(_ side: Side) -> Bool { ((side == .left ? leftDirty : rightDirty) || isPasted(side)) && !isSample(side) }
     var hasPendingEdits: Bool { pending(.left) || pending(.right) }
     /// A side whose text differs from its file: edits not saved, or free editing not applied yet.
     /// The path bar marks it after the file's name (the owner's 1.7.0 screen test).
     func unsaved(_ side: Side) -> Bool {
         if isSample(side) { return false }
+        // A pasted text is not saved until the person saves it.
+        if isPasted(side) { return true }
         if side == .left ? leftDirty : rightDirty { return true }
         guard let draft = fullDraft, let t = textComparison else { return false }
         return side == .left ? draft.left != t.left.lines.joined(separator: "\n")
@@ -286,6 +304,8 @@ final class ComparisonModel: ObservableObject, Identifiable {
         didSet {
             guard fullDraft != oldValue else { return }
             refreshFullKinds()
+            // What is typed reaches the pasted texts' backups about a second after the last key.
+            scheduleBackups()
             // The search follows the typing in free editing, and goes back to the rows after it.
             if findVisible && !findText.isEmpty {
                 if (fullDraft == nil) != (oldValue == nil) { findCurrent = nil }
@@ -414,6 +434,11 @@ final class ComparisonModel: ObservableObject, Identifiable {
         self.right = right
         notes.removeAll()
         currentChange = nil
+        // A comparison with a pasted text on at least one side opens in free editing, as
+        // Settings says (the owner's 1.13.0 choice, also when the other side is a file).
+        openFreeWhenReady = left != nil && right != nil && (left?.isPasted == true || right?.isPasted == true)
+            && Prefs.shared.openPastedInFreeEditing && editMode != .free
+        releaseUnusedBackups()
         reload()
     }
 
@@ -502,6 +527,13 @@ final class ComparisonModel: ObservableObject, Identifiable {
                 if let p = previousChange, p < t.changeCount { self.currentChange = p } else { self.currentChange = nil }
             }
             self.rebuildDisplay()
+            if self.openFreeWhenReady {
+                self.openFreeWhenReady = false
+                if result.textComparisonValue != nil, self.editMode != .free {
+                    self.returnMode = nil
+                    self.setEditMode(.free)
+                }
+            }
         }
     }
 
@@ -574,6 +606,8 @@ final class ComparisonModel: ObservableObject, Identifiable {
         switch source {
         case .file(let url): return try TextLoader.load(url: url)
         case .text(let text, let title): return TextDocument(title: title, text: text)
+        // Its title is the name the save panel offers.
+        case .pasted(let text, _): return TextDocument(title: L("Pasted text") + ".txt", text: text)
         }
     }
 
@@ -1007,6 +1041,10 @@ final class ComparisonModel: ObservableObject, Identifiable {
     func close() {
         loadTask?.cancel()
         watchers.removeAll()
+        backupTask?.cancel()
+        // Texts pasted and never saved go to the Trash with the window (the person said no, or
+        // saved them elsewhere).
+        discardAllBackups()
         let callbacks = onClose
         onClose.removeAll()
         callbacks.forEach { $0() }

@@ -87,8 +87,12 @@ public enum ToolCatalog {
         "multi_drop": ["type": "string", "enum": ["ignore", "first_two"], "description": "More than two files dropped: ignored with a notice, or the first two loaded."],
         "multi_drop_pick": ["type": "string", "enum": ["selection", "name", "date"], "description": "With first_two: which two (the Finder's order, alphabetical, the two modified most recently)."],
         "open_as_tabs": ["type": "boolean"],
+        "open_pasted_in_free_editing": ["type": "boolean", "description": "A comparison with a pasted text on at least one side (paste_text) opens in free editing."],
         "wrap_around": ["type": "boolean", "description": "After the last difference, start again from the first."],
      ])],
+    ["name": "paste_text",
+     "description": "Paste a text on side A or B of a comparison's start screen (a window with an empty side), as the person does with ⌘V: Difform keeps it in a backup file until it is saved, and moves the backup to the Trash when the comparison closes. Without side, the text goes on the empty side (A when both are empty). Pasting on a side that already has something replaces it, with Undo for five seconds. When both sides are filled the comparison opens, in free editing if open_pasted_in_free_editing is on.",
+     "inputSchema": schema(["comparison_id": idProp, "text": ["type": "string"], "side": ["type": "string", "enum": ["left", "right"]]], required: ["text"])],
     ["name": "replace_side",
      "description": "Load another file on one side of an open comparison, keeping the other side (as when the person drops a file on A or B). Refuses while that side has unsaved edits, unless discard_edits is true.",
      "inputSchema": schema(["comparison_id": idProp, "side": ["type": "string", "enum": ["left", "right"]],
@@ -177,7 +181,7 @@ public enum ToolCatalog {
     "set_options": "set_options", "close_comparison": "close_comparison", "apply_difference": "apply_difference",
     "set_edit_mode": "set_edit_mode", "save": "save", "set_agent_mode": "set_agent_mode", "start_session": "start_session", "screenshot": "screenshot",
     "set_appearance": "set_appearance", "set_language": "set_language", "show_tour": "show_tour",
-    "replace_side": "replace_side", "list_recent_comparisons": "list_recent_comparisons",
+    "replace_side": "replace_side", "paste_text": "paste_text", "list_recent_comparisons": "list_recent_comparisons",
     "remove_recent_comparison": "remove_recent_comparison", "clear_recent_comparisons": "clear_recent_comparisons",
     "load_test_files": "load_test_files", "check_file_associations": "check_file_associations",
     "reload_comparison": "reload_comparison", "check_for_updates": "check_for_updates",
@@ -196,7 +200,8 @@ public enum ToolCatalog {
     check_file_associations (which app opens them).
     - Comparisons: open_comparison (two files, two folders or two texts), list_comparisons, \
     get_differences (structured, unified or summary), swap_sides, replace_side (another file on \
-    one side), reload_comparison (the files again, as Try again), close_comparison, \
+    one side), paste_text (a text on A or B of the start screen, as the person pastes it), \
+    reload_comparison (the files again, as Try again), close_comparison, \
     load_test_files (the tour's sample files, which open as they ship and can't be saved). A file \
     that can't be loaded leaves the other on its \
     half: list_comparisons says which side and why (left_error, right_error).
@@ -209,7 +214,7 @@ public enum ToolCatalog {
     (a short line in the bottom bar).
     - View options: set_options (ignore whitespace, line-by-line comparison, side by side or \
     unified, minimap, collapsed lines, wrapping, invisible characters, which file \
-    opens as A, more than two files dropped, tabs, wrap around), \
+    opens as A, more than two files dropped, tabs, wrap around, pasted texts in free editing), \
     set_appearance (light, dark or system theme), set_language (english, italian or system), \
     show_tour (the five-step tour of the window, for a person new to Difform).
     - The app: check_for_updates (a new version, shown in Sparkle's window).

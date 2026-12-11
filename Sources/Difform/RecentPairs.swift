@@ -131,11 +131,13 @@ final class RecentPairs: ObservableObject {
 
     func available(limit: Int) -> [Pair] {
         let fm = FileManager.default
+        // A file in the Trash is gone for the person, even though it is still on the disk (the
+        // owner's 1.13.0 request).
         func ok(_ path: String, folder: Bool) -> Bool {
             var dir: ObjCBool = false
-            return fm.fileExists(atPath: path, isDirectory: &dir) && dir.boolValue == folder
+            return !PastedTexts.isInTrash(path) && fm.fileExists(atPath: path, isDirectory: &dir) && dir.boolValue == folder
         }
-        return Array(pairs.filter { ($0.package.map { fm.fileExists(atPath: $0) } ?? true) && ok($0.left, folder: $0.isFolder) && ok($0.right, folder: $0.isFolder) }.prefix(limit))
+        return Array(pairs.filter { ($0.package.map { !PastedTexts.isInTrash($0) && fm.fileExists(atPath: $0) } ?? true) && ok($0.left, folder: $0.isFolder) && ok($0.right, folder: $0.isFolder) }.prefix(limit))
     }
 
     /// Opens a recent pair (a package with its notes), or brings it forward when it is already

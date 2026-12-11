@@ -109,6 +109,18 @@ enum MainMenu {
         recentMenu.delegate = RecentsMenu.shared
         recent.submenu = recentMenu
         m.addItem(recent)
+        // Pasted texts a crash left behind: shown only while there are some (PastedStore).
+        let recover = NSMenuItem(title: L("Recoverable pasted texts"), action: nil, keyEquivalent: "")
+        recover.tag = PastedStore.menuTag
+        recover.isHidden = true
+        let recoverMenu = NSMenu(title: L("Recoverable pasted texts"))
+        let show = recoverMenu.addItem(withTitle: L("Show in Finder"), action: #selector(PastedStore.showOrphans(_:)), keyEquivalent: "")
+        show.target = PastedStore.shared
+        let trash = recoverMenu.addItem(withTitle: L("Move to the Trash"), action: #selector(PastedStore.trashOrphans(_:)), keyEquivalent: "")
+        trash.target = PastedStore.shared
+        recover.submenu = recoverMenu
+        m.addItem(recover)
+        m.delegate = PastedStore.shared
         m.addItem(.separator())
         add(.save, to: m)
         add(.saveLeft, to: m)
