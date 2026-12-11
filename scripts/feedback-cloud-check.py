@@ -20,6 +20,11 @@ from playwright.sync_api import sync_playwright, expect
 
 import hub
 
+# The session cookie is the product's, written out in the Worker (`const SESSION`): the check reads
+# it there, so the same file serves every DF.
+SESSION_COOKIE = re.search(r"const SESSION = '([^']+)'",
+                           (Path(__file__).resolve().parents[1] / 'cloud/feedback/worker.mjs').read_text())[1]
+
 # Il browser come lo cercano tutti gli strumenti (`browser.py`, dalla `6.30`, rilievo H31; nell'hub
 # dalla `Attrezzi`, 2026-11-07).
 _spec = importlib.util.spec_from_file_location('browser', hub.script('browser.py'))
@@ -59,7 +64,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as temporary:
                 if 'already handled' not in str(error):
                     raise
         ctx.route('**/api/feedback',compressed)
-        ctx.add_cookies([{'name':'__Host-difform-session','value':session,'url':'https://'+urlparse(origin).hostname+'/','secure':True,'httpOnly':True,'sameSite':'Lax'}])
+        ctx.add_cookies([{'name':SESSION_COOKIE,'value':session,'url':'https://'+urlparse(origin).hostname+'/','secure':True,'httpOnly':True,'sameSite':'Lax'}])
         return ctx
     def page(ctx):
         result=ctx.new_page()

@@ -3585,7 +3585,7 @@ def check_reset_and_dark_theme(second):
     for field in second.locator('.rich-editor,textarea:not([hidden]),input:not([type="file"])').all():
         assert field.evaluate('(el)=>getComputedStyle(el).fontWeight') == '400'
 
-    second.screenshot(path='/tmp/difform-feedback-dark.png', full_page=False)
+    second.screenshot(path='/tmp/feedback-check-dark.png', full_page=False)
     filled = second.locator('.test').first
     filled_bg = filled.evaluate('(el)=>getComputedStyle(el).backgroundColor')
     if second.locator('.test').count() > 1:
@@ -3846,7 +3846,7 @@ def check(path):
             check_altro_overlay_attachments(second, second_context)
             check_reset_and_dark_theme(second)
             page.set_viewport_size({'width': 1100, 'height': 900})
-            page.screenshot(path='/tmp/difform-feedback-light.png', full_page=False)
+            page.screenshot(path='/tmp/feedback-check-light.png', full_page=False)
             check_draft_migration(browser, url, data, errors, exported, exported_files)
             browser.close()
         assert not errors, 'Errori nella pagina: '+str(errors)
