@@ -12,7 +12,7 @@
 
 # Core.md: cartello d'avvio e salvagente universale
 
-> **Versione**: 3.40
+> **Versione**: 3.41
 >
 > **Cos'è questo file.** L'ingresso snello che ogni agente riceve in `AGENTS.md` tramite
 > `core-sync`: indirizza alla fonte unica delle regole in **One AI Memory (OAM)** e conserva solo
@@ -29,6 +29,12 @@
   ([Mappa delle regole](https://one-ai-memory.roccobot-b90.workers.dev/memory/regole-condivise/dove-trovare-le-regole.md),
   guida piattaforme in `avvio-dei-progetti/piattaforme.md`, regole integrali in
   `regole-condivise/universali.md`).
+- **Le regole si modificano solo in OAM** (scelta `Scrittura-01` di Rocco, 2026-12-11, fino alla
+  fase F della migrazione): i file di regole dei repo (`Rules.md`, `worker/Rules.md`,
+  `rules/Roccobot.md`, `rules/JRRT.md`, `rules/Earthsea.md`) sono fermi e non si toccano. Una
+  regola nuova o cambiata va nella sua nota di OAM, con `memory_edit` e la `version` letta; se deve
+  arrivare subito a uno strumento che legge il file (il passo 0 di `hooks.py`), si chiede a Rocco.
+  Stato e piano in `riferimenti/sgombero-inventario.md`.
 - **Ripiego senza OAM**: se la connessione MCP non è disponibile o non è ancora collaudata sul
   client, usa `rules-proxy` o i file del repo e segnalalo. Il brief trans-repo vive in
   `Roccobot/tools/.memo/LATEST.md`; le consegne dei progetti migrati vivono in OAM (`consegne/`).
