@@ -5,6 +5,7 @@ import hmac
 import importlib.util
 import json
 import os
+import pathlib
 import re
 import sys
 import time
@@ -41,8 +42,11 @@ body = encode(json.dumps({
     "kind": "session", "owner": "0", "username": "Prova", "exp": int(time.time()) + 300,
 }).encode())
 signature = encode(hmac.new(secret.encode(), body.encode(), hashlib.sha256).digest())
+# The Worker's cookie carries the product's name, the same as the repository's folder (`aiv`,
+# `aomidori`, `difform`), so this file is identical in every DF.
+product = pathlib.Path(__file__).resolve().parent.parent.name.lower()
 cookie = {
-    "name": "__Host-difform-session", "value": body + "." + signature,
+    "name": f"__Host-{product}-session", "value": body + "." + signature,
     "url": f"https://{url.hostname}/", "httpOnly": True, "secure": True, "sameSite": "Lax",
 }
 marker = "Prova di salvataggio " + uuid4().hex

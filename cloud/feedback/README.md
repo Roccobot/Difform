@@ -153,6 +153,7 @@ In un terzo terminale:
 
 ```sh
 python3 scripts/feedback-cloud-check.py
+FEEDBACK_RELEASE_SESSION=development-test-secret python3 scripts/feedback-release-check.py http://127.0.0.1:8787/feedback
 python3 scripts/feedback-check.py publish/feedback.html
 ```
 
