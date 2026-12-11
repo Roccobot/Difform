@@ -1,7 +1,7 @@
 // Exercise the candidate through Cloudflare before replacing the public document.
 import {spawnSync} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
-import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {feedbackOf} from './feedback-name.mjs';
@@ -13,7 +13,7 @@ const {
   FEEDBACK_GITHUB_CLIENT_SECRET: githubSecret,
   ...browserEnv
 } = process.env;
-const python = process.argv[2];
+const [python, ...deployArgs] = process.argv.slice(2);
 if (!account || !token || !storageKey || !python) throw Error('Configurazione della prova cloud incompleta.');
 
 const prefix = feedbackOf(process.env).worker + '-check-';
@@ -21,6 +21,9 @@ const temporary = new RegExp('^' + prefix + '[0-9a-f]{18}$');
 const worker = prefix + randomBytes(9).toString('hex');
 const config = 'cloud/feedback/wrangler.toml';
 const wrangler = 'cloud/feedback/node_modules/.bin/wrangler';
+// The DF's scripts are in scripts/, or in tools/ in AIV.
+const browserCheck = ['scripts','tools'].map(dir => dir + '/feedback-release-check.py').find(existsSync);
+if (!browserCheck) throw Error('Prova del browser non trovata.');
 const directory = mkdtempSync(join(tmpdir(), 'feedback-release-'));
 const secrets = join(directory, 'secrets.json');
 const sessionSecret = randomBytes(32).toString('hex');
@@ -68,9 +71,10 @@ try {
     SESSION_SECRET:sessionSecret,
   }), {mode:0o600});
   deployed = true;
-  run(wrangler, ['deploy','--config',config,'--name',worker,'--var','OWNER_ID:0','--secrets-file',secrets], {env:wranglerEnv});
+  // deployArgs picks a document's environment (`--env android` in Aomidori); --name wins over it.
+  run(wrangler, ['deploy','--config',config,...deployArgs,'--name',worker,'--var','OWNER_ID:0','--secrets-file',secrets], {env:wranglerEnv});
   const page = run(process.execPath, ['cloud/feedback/deploy-check.mjs',worker], {stdio:['ignore','pipe','inherit']}).trim();
-  run(python, ['scripts/feedback-release-check.py',page], {
+  run(python, [browserCheck,page], {
     env:{...browserEnv, FEEDBACK_RELEASE_SESSION:sessionSecret},
   });
 } finally {
