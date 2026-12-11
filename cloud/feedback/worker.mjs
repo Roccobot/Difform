@@ -1,6 +1,7 @@
 // Private single-owner feedback storage; GitHub OAuth requests only the public profile.
 import {SupabaseStore} from './supabase-store.mjs';
 import {ATTACHMENT_TYPES} from './attachment-types.mjs';
+import {versionPattern,testIdPattern} from './versions.mjs';
 import {feedbackOf} from './feedback-name.mjs';
 const MAX_FILE = 8 * 1024 * 1024, MAX_TOTAL = 20 * 1024 * 1024;
 const SESSION = '__Host-difform-session', STATE = '__Host-difform-state';
@@ -59,9 +60,14 @@ function validDraft(draft, project) {
   // `entries: 5` passed, because Object.values(5) is empty, and a choice had no length cap.
   const record = value => value && typeof value === 'object' && !Array.isArray(value);
   if (!record(draft.entries) || !record(draft.decisions) || !record(draft.extra)) return false;
-  if (!Object.keys(draft.entries).every(id => /^[0-9]+\.[0-9]+(?:\.[0-9]+)?-[0-9]+$/.test(id))) return false;
+  // The ids of the tests and the round, in the product's scheme (versions.mjs). `installed` is
+  // empty until the user confirms the round.
+  if (!Object.keys(draft.entries).every(id => testIdPattern.test(id))) return false;
+  if (!versionPattern.test(draft.version) || (draft.installed !== '' && !versionPattern.test(draft.installed))) return false;
   if (!Object.keys(draft.decisions).every(id => /^d-[a-z0-9-]+$/.test(id))) return false;
   for (const field of ['version','installed','device','notes']) if (typeof draft[field] !== 'string' || draft[field].length > 100000) return false;
+  // The tablet, optional: only a DF with one names it, and drafts from before it have none.
+  if (draft.tablet !== undefined && (typeof draft.tablet !== 'string' || draft.tablet.length > 100000)) return false;
   for (const entry of Object.values(draft.entries)) {
     if (!entry || !['','Tutto OK','Accettabile','Non approvato'].includes(entry.status) || typeof entry.comment !== 'string' || entry.comment.length > 100000 || !Array.isArray(entry.images) || entry.images.length > 30) return false;
   }

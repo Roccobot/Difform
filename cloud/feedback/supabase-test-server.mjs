@@ -3,13 +3,13 @@ import {PGlite} from '@electric-sql/pglite';
 import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {pathToFileURL} from 'node:url';
-import {feedbackOf} from './feedback-name.mjs';
+import {feedbackOf,setupFor} from './feedback-name.mjs';
 // `name` picks the document (feedback-name.mjs): its setup script, tables, functions and bucket.
 export async function testServer(port = 0, name = 'difform') {
   const {sql,bucket} = feedbackOf({FEEDBACK_NAME:name});
   const db = new PGlite();
   await db.exec('create role anon; create role authenticated; create role service_role bypassrls; create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);');
-  await db.exec(await readFile(new URL('./supabase-setup.sql',import.meta.url),'utf8'));
+  await db.exec(setupFor(await readFile(new URL('./supabase-setup.sql',import.meta.url),'utf8'),name));
   await db.exec('grant usage on schema storage to service_role; grant select on storage.buckets to service_role; set role service_role;');
   const files = new Map(), calls = [], fixture = {listing:'ok',usage:'ok'};
   const server = createServer(async (request,response) => {

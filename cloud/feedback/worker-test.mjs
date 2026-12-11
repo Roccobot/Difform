@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 import worker from './worker.mjs';
+import {feedbackOf,setupFor} from './feedback-name.mjs';
 class Bucket {
   objects = new Map();
   async head(key) { const value=this.objects.get(key); return value ? {size:value.bytes.length,etag:value.etag,httpEtag:'"'+value.etag+'"'} : null; }
@@ -93,8 +95,15 @@ try {
   assert.equal((await put(firstTag)).status,412);
   // 6.29 (H5): containers that are not objects, keys of another shape and a choice past its cap.
   for (const broken of [{...draft,entries:5},{...draft,decisions:true},{...draft,entries:{x:draft.entries['3.14-03']}},
-    {...draft,decisions:{'d-prova':{choice:'A'.repeat(101),comment:''}}},{...draft,decisions:{prova:{choice:'A1',comment:''}}}])
+    {...draft,decisions:{'d-prova':{choice:'A'.repeat(101),comment:''}}},{...draft,decisions:{prova:{choice:'A1',comment:''}}},
+    {...draft,version:'abc'},{...draft,installed:'1'},{...draft,entries:{'1-01':draft.entries['3.14-03']}}])
     assert.equal((await put(firstTag,broken)).status,400,JSON.stringify(broken).slice(0,80));
+  // A SemVer round and its tests are saved, and so is a round not yet confirmed.
+  const semver={...draft,version:'1.0.0',installed:'',notes:'**nuove note**',entries:{'1.0.0-01':draft.entries['3.14-03']}};
+  const current=(await worker.fetch(authenticated('/api/feedback'),env)).headers.get('ETag');
+  const saved=await put(current,semver);assert.equal(saved.status,200,'Una bozza del giro 1.0.0 è rifiutata');
+  const back={...draft,notes:'**nuove note**'};
+  assert.equal((await put(saved.headers.get('ETag'),back)).status,200);
   let latest=await worker.fetch(authenticated('/api/feedback'),env);
   let etag=latest.headers.get('ETag');assert.equal((await latest.json()).notes,'**nuove note**');
   const bytes=Buffer.from('Original ZIP/SVG bytes for storage integrity');
@@ -119,6 +128,23 @@ try {
     latest=await worker.fetch(authenticated('/api/feedback'),env);etag=latest.headers.get('ETag');
   }
   assert.equal((await put(etag,{...withFiles,extra:{images:[{...withFiles.extra.images[0],type:'video/quicktime'}]}})).status,400);
+  // Every name of the service comes from feedback-name.mjs (DF-17 of the Vaglio review). They are the names the Worker is deployed with and the
+  // ones the setup script creates; the page /feedback serves is the document's own; a draft of
+  // another project is refused, and an unknown document stops the service.
+  const names=feedbackOf();
+  assert.deepEqual([names.project,names.worker,names.bucket,names.sql,names.page],['Difform','difform-feedback','difform-feedback','difform_feedback','feedback']);
+  assert.equal(readFileSync(new URL('./wrangler.toml',import.meta.url),'utf8').match(/^name = "([^"]+)"/m)?.[1],names.worker);
+  const setup=readFileSync(new URL('./supabase-setup.sql',import.meta.url),'utf8');
+  for (const created of [`public.${names.sql}_drafts`,`public.${names.sql}_history`,`public.${names.sql}_save(`,`public.${names.sql}_usage(`,`'${names.bucket}'`])
+    assert(setup.includes(created),created);
+  assert.equal(setupFor(setup,names.name),setup);
+  const pages=[];
+  const pageAssets={fetch:async asked=>{pages.push(new URL(asked.url).pathname);return new Response('public page');}};
+  await worker.fetch(request('/feedback'),{...env,ASSETS:pageAssets});
+  assert.deepEqual(pages,['/feedback']);
+  latest=await worker.fetch(authenticated('/api/feedback'),env);etag=latest.headers.get('ETag');
+  assert.equal((await put(etag,{...draft,project:'Aomidori'})).status,400);
+  assert.equal((await worker.fetch(request('/feedback'),{...env,FEEDBACK_NAME:'altro'})).status,503);
   assert.equal((await worker.fetch(authenticated('/auth/logout',{method:'POST'}),env)).status,204);
   console.log('Worker: OAuth del proprietario, cookie riservati, origini, versione atomica, conflitti, allegati identici, limiti e configurazione verificati.');
 } finally { globalThis.fetch=realFetch; }

@@ -3,9 +3,9 @@ import {SupabaseStore} from './supabase-store.mjs';
 import {ATTACHMENT_TYPES} from './attachment-types.mjs';
 
 const requestPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
-// A round is numbered in SlimVer (2.96) or in SemVer (1.0.0): the same pattern as AIV's DF.
-// Difform's versions are SemVer, written with two numbers when the patch is zero (1.0, 1.1, 1.0.1).
-export const versionPattern=/^\d+\.\d+(?:\.\d+)?$/;
+// The number of a round, from versions.mjs: one pattern for the Worker, the service and the reader.
+import {versionPattern} from './versions.mjs';
+export {versionPattern};
 const aad=id=>Buffer.from('Difform feedback transfer v1:'+id);
 export function recipientKey(pem) {
   const key=createPublicKey(pem);

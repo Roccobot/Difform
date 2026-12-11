@@ -16,3 +16,12 @@ export function feedbackOf(env = {}) {
   const {project, page} = FEEDBACKS[name];
   return {name, project, page, worker: name + '-feedback', bucket: name + '-feedback', sql: name.replace(/-/g, '_') + '_feedback'};
 }
+
+// The setup script of a document: supabase-setup.sql, with its names. With one document the script
+// comes back as it is; a second document would get its copy from here, as Android's in Aomidori.
+export function setupFor(script, name) {
+  const {bucket, sql, project} = feedbackOf({FEEDBACK_NAME: name});
+  return script.replaceAll('difform_feedback', sql).replaceAll('difform-feedback', bucket)
+    // The save function refuses a draft of another project.
+    .replace("is distinct from 'Difform'", `is distinct from '${project}'`);
+}
