@@ -50,7 +50,7 @@ jobs:
       - name: Prepara il browser di prova
         run: |
           python3 -m venv /tmp/difform-cloud-tests
-          /tmp/difform-cloud-tests/bin/pip install playwright==1.64.0
+          /tmp/difform-cloud-tests/bin/pip install playwright==1.65.2
           /tmp/difform-cloud-tests/bin/python -m playwright install --with-deps chromium
       - name: Verifica due dispositivi sul Worker locale con Supabase e PostgreSQL
         env:
@@ -103,7 +103,7 @@ jobs:
       - name: Prepara Chromium per la verifica del candidato
         run: |
           python3 -m venv /tmp/difform-release-tests
-          /tmp/difform-release-tests/bin/pip install playwright==1.64.0
+          /tmp/difform-release-tests/bin/pip install playwright==1.65.2
           /tmp/difform-release-tests/bin/python -m playwright install --with-deps chromium
       - name: Verifica il candidato e pubblica il servizio privato
         env:
