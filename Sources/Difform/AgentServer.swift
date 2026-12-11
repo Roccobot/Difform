@@ -594,12 +594,34 @@ enum AgentHandler {
             if let v = params["multi_drop"] as? String { p.multiDrop = v == "first_two" ? .firstTwo : .ignore }
             if let v = params["multi_drop_pick"] as? String, let pick = MultiDropPick(rawValue: v) { p.multiDropPick = pick }
             if let v = params["open_as_tabs"] as? Bool { p.preferTabs = v }
+            if let v = params["open_pasted_in_free_editing"] as? Bool { p.openPastedInFreeEditing = v }
             if let v = params["wrap_around"] as? Bool { p.wrapAround = v }
             return ["ignore_whitespace": p.ignoreWhitespace, "view_mode": p.viewMode == .unified ? "unified" : "side_by_side",
                     "minimap": p.minimapPosition.rawValue, "collapse_unchanged": p.collapseUnchanged, "wrap_lines": p.wrapLines,
                     "line_by_line": p.lineByLine, "ab_assignment": ab.first { $0.value == p.abAssignment }?.key ?? "date",
                     "multi_drop": p.multiDrop == .firstTwo ? "first_two" : "ignore", "multi_drop_pick": p.multiDropPick.rawValue,
-                    "open_as_tabs": p.preferTabs, "wrap_around": p.wrapAround]
+                    "open_as_tabs": p.preferTabs, "open_pasted_in_free_editing": p.openPastedInFreeEditing, "wrap_around": p.wrapAround]
+
+        case "paste_text":
+            let c = try target()
+            guard let text = params["text"] as? String else { throw AgentError("text is required.") }
+            guard c.model.isStartScreen else { throw AgentError("paste_text works on a start screen (a window with an empty side): open one with close_comparison or a new window.") }
+            guard PastedTexts.usableText(text) != nil else { throw AgentError("The text is empty.") }
+            let origin: ComparisonModel.PasteOrigin
+            switch params["side"] as? String {
+            case "left": origin = .side(.left)
+            case "right": origin = .side(.right)
+            default: origin = .generic
+            }
+            // An agent's paste goes on the empty side, whatever the pointer.
+            c.model.hoveredSide = nil
+            c.model.pasteText(text, origin: origin)
+            activity(c, L("pasted a text"))
+            try await waitForResult(c.model)
+            try await Task.sleep(for: .milliseconds(300))
+            var out = describe(c.model)
+            out["edit_mode"] = c.model.editMode.rawValue
+            return out
 
         case "replace_side":
             let c = try target()
@@ -757,8 +779,11 @@ enum AgentHandler {
 
         case "debug_snapshot" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             let c = try target()
-            if let w = params["width"] as? Double, let window = c.window {
-                var f = window.frame; f.size.width = w; window.setFrame(f, display: true)
+            if let window = c.window, params["width"] is Double || params["height"] is Double {
+                var f = window.frame
+                if let w = params["width"] as? Double { f.size.width = w }
+                if let h = params["height"] as? Double { f.origin.y += f.size.height - h; f.size.height = h }
+                window.setFrame(f, display: true)
             }
             try await Task.sleep(for: .milliseconds(600))
             guard let path = params["path"] as? String else { throw AgentError("path is required.") }
@@ -967,6 +992,7 @@ enum AgentHandler {
         out["on_screen"] = !AgentPresence.shared.isHidden(m.id)
         out["left"] = m.left.map { $0.url?.path ?? $0.title } as Any
         out["right"] = m.right.map { $0.url?.path ?? $0.title } as Any
+        if m.holdsPasted { out["pasted"] = [m.isPasted(.left) ? "left" : nil, m.isPasted(.right) ? "right" : nil].compactMap { $0 } }
         // While a comparison runs the window may still show the previous result for a moment
         // (LoadingPacing), but what the agent is told is that it is loading.
         if m.isLoading {

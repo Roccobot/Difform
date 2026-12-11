@@ -74,6 +74,22 @@ enum KeyRouter {
             }
             if mods.contains(.command) { return true }
         }
+        // ⌘V on the start screen (the owner's 1.13.0 request): the paste field pastes on its side,
+        // anywhere else a text or files copied in the Finder go where PastedTexts says. Caught here
+        // so it never depends on which view of the window holds the keyboard; text fields keep it.
+        if event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
+           event.charactersIgnoringModifiers?.lowercased() == "v",
+           let window = event.window ?? NSApp.keyWindow,
+           let c = window.windowController as? ComparisonWindowController, c.model.isStartScreen {
+            if let field = window.firstResponder as? PasteTargetView, field.isEngaged {
+                field.paste(nil)
+                return true
+            }
+            if !(window.firstResponder is NSTextView) {
+                c.paste(nil)
+                return true
+            }
+        }
         let store = ShortcutStore.shared
         let editingText = NSApp.keyWindow?.firstResponder is NSTextView
         // An open editor answers Esc (cancel) and ⌘↩ (apply) even when the keyboard is elsewhere

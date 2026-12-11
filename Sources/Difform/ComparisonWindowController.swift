@@ -175,8 +175,17 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
     func confirmDiscard(_ sender: NSWindow) -> Bool {
         guard model.hasPendingEdits else { return true }
         let alert = NSAlert()
-        alert.messageText = L("Do you want to save the changes?")
-        alert.informativeText = L("Your edits will be lost if you don't save them.")
+        // Pasted texts exist only in Difform: unsaved, they go to the Trash (the owner's 1.13.0
+        // request).
+        let pasted = [model.isPasted(.left), model.isPasted(.right)].filter { $0 }.count
+        if pasted > 0 {
+            alert.messageText = pasted == 2 ? L("Do you want to save the pasted texts?") : L("Do you want to save the pasted text?")
+            alert.informativeText = pasted == 2 ? L("If you don't save them, the pasted texts will go to the Trash.")
+                                                : L("If you don't save it, the pasted text will go to the Trash.")
+        } else {
+            alert.messageText = L("Do you want to save the changes?")
+            alert.informativeText = L("Your edits will be lost if you don't save them.")
+        }
         alert.addButton(withTitle: L("Save"))
         alert.addButton(withTitle: L("Cancel"))
         alert.addButton(withTitle: L("Don't save"))
@@ -251,6 +260,11 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
     @objc func editSelectedFromKeyboard(_ sender: Any?) { model.editSelectedDifferenceFromKeyboard() }
     @objc func editWholeFiles(_ sender: Any?) { model.toggleWholeFileEditing() }
     @objc func saveDocument(_ sender: Any?) { model.save(in: window) }
+
+    /// ⌘V where no text field has the keyboard (the owner's 1.13.0 request): on the start screen
+    /// a text goes on the empty side, or on the side under the pointer (A when the pointer is
+    /// outside the window); files copied in the Finder load as when they are dropped.
+    @objc func paste(_ sender: Any?) { model.paste(from: .general, origin: .generic, in: window) }
 
     /// ⇧⌘S and the toolbar button: a comparison that came from a .difform updates it (Bivio-21),
     /// and so does one from a .dre while it has no notes, which a .dre can't keep (Dre-01); any
@@ -385,6 +399,8 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
             return model.textComparison != nil && model.editing == nil && (!model.holdsSamples || model.hasPendingEdits)
         case #selector(revertDocumentToSaved(_:)):
             return model.isDirty && model.editing == nil
+        case #selector(paste(_:)):
+            return model.canPaste(from: .general)
         default:
             return true
         }
