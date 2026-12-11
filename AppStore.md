@@ -73,7 +73,7 @@ Servono l'iscrizione all'Apple Developer Program (99 dollari l'anno) e Xcode.
    ITMS-91109), aggiunge ai permessi gli identificativi che il profilo concede e le chiavi che Xcode
    scrive in ogni app, e si ferma se l'app non è nella sandbox o contiene Sparkle.
 4. **Caricare** `Difform.pkg` con l'app *Transporter* (gratuita sul Mac App Store), poi su App Store
-   Connect compilare la scheda (descrizione, schermate a 2560 × 1600 da `Assets/Screenshots`, categoria Strumenti
+   Connect compilare la scheda (descrizione, schermate a 2560 × 1600 da `Assets/Screenshots/en` e `Assets/Screenshots/it`, categoria Strumenti
    per sviluppatori, privacy: nessun dato raccolto) e mandarla in revisione.
 
 ## Prima di ogni invio

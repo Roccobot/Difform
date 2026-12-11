@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The screenshots of the Mac App Store page and of the site: ten scenes, in English
-# (Assets/Screenshots) and in Italian (Assets/Screenshots/it), 2560 by 1600 pixels on a Retina
+# (Assets/Screenshots/en) and in Italian (Assets/Screenshots/it), 2560 by 1600 pixels on a Retina
 # screen, the most the Mac App Store shows for one language.
 #
 # Nine come from the app's own screenshot mode (--screenshot), which draws one window without
@@ -132,9 +132,10 @@ OSA
   osascript -e "tell application \"Finder\" to if exists window \"$(basename "$DOCS")\" then close window \"$(basename "$DOCS")\""
 }
 
-for pair in "Assets/Screenshots en" "Assets/Screenshots/it it"; do
+for pair in "Assets/Screenshots/en en" "Assets/Screenshots/it it"; do
   read -r folder language <<<"$pair"
-  rm -f "$folder"/0*.png "$folder"/10*.png
+  # Only the ten scenes: 00-hero.png is made by hand and stays.
+  rm -f "$folder"/0[1-9]*.png "$folder"/10*.png
   shot "$folder" "$language" 01-side-by-side-light -- -appearance light -viewMode blocks -lineByLine NO -diffPalette clear
   shot "$folder" "$language" 02-semi-manual-editing DIFFORM_DEMO_EDIT=1 -- -appearance light -viewMode blocks -lineByLine NO -diffPalette clear
   shot "$folder" "$language" 03-free-editing DIFFORM_DEMO_FREE=1 -- -appearance light -viewMode blocks -lineByLine NO -diffPalette clear
@@ -145,5 +146,5 @@ for pair in "Assets/Screenshots en" "Assets/Screenshots/it it"; do
   shot "$folder" "$language" 09-tour DIFFORM_DEMO_TOUR=3 -- -appearance light -viewMode blocks -lineByLine NO -diffPalette clear
   shot "$folder" "$language" 10-breeze-dark -- -appearance dark -viewMode blocks -lineByLine NO -diffPalette sea
 done
-finder_shot Assets/Screenshots 05-finder-documents
-cp Assets/Screenshots/05-finder-documents.png Assets/Screenshots/it/05-finder-documents.png 2>/dev/null || true
+finder_shot Assets/Screenshots/en 05-finder-documents
+cp Assets/Screenshots/en/05-finder-documents.png Assets/Screenshots/it/05-finder-documents.png 2>/dev/null || true
