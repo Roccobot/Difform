@@ -154,6 +154,9 @@ struct GeneralSettings: View {
             }
             Section {
                 SettingToggle(title: L("Open comparisons as tabs"), isOn: $prefs.preferTabs)
+                SettingToggle(title: L("Open pasted texts in 'Free editing'"),
+                              note: L("When at least one side is a pasted text, the comparison opens ready to be edited."),
+                              isOn: $prefs.openPastedInFreeEditing)
                 SettingToggle(title: L("Wrap around after the last difference"), isOn: $prefs.wrapAround)
                 SettingToggle(title: L("Line-by-line comparison"),
                               note: L("Every changed line is a difference of its own: three changed lines in a row count as three."),

@@ -3,7 +3,8 @@
 <!--
   Difform's privacy manifest: no tracking, no data collected, and the reasons for the APIs Apple
   asks apps to declare. UserDefaults keeps the app's own settings (CA92.1); file dates are read
-  from the files and folders the person opens, to order and compare them (3B52.1); the system
+  from the files and folders the person opens, to order and compare them (3B52.1), and from the
+  backups of pasted texts in the app's own folder, to date them and clear the old ones (C617.1); the system
   uptime is the time of the key presses an agent sends to a window, as events within the app
   (35F9.1).
   Rocco Casadei, a.k.a. Roccobot
@@ -32,6 +33,7 @@
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
 				<string>3B52.1</string>
+				<string>C617.1</string>
 			</array>
 		</dict>
 		<dict>

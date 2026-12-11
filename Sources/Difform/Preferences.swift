@@ -179,6 +179,9 @@ final class Prefs: ObservableObject {
     @Published var largeFileLimitMB: Int { didSet { d.set(largeFileLimitMB, forKey: "largeFileLimitMB") } }
     @Published var expandChangedFolders: Bool { didSet { d.set(expandChangedFolders, forKey: "expandChangedFolders") } }
     @Published var preferTabs: Bool { didSet { d.set(preferTabs, forKey: "preferTabs") } }
+    /// A comparison with a pasted text on at least one side opens in free editing (the owner's
+    /// 1.13.0 request, on by default).
+    @Published var openPastedInFreeEditing: Bool { didSet { d.set(openPastedInFreeEditing, forKey: "openPastedInFreeEditing") } }
     /// The person's name on their notes (Bivio-05); empty means the default, 'User'.
     @Published var noteName: String { didSet { d.set(noteName, forKey: "noteName") } }
     var userName: String {
@@ -233,6 +236,7 @@ final class Prefs: ObservableObject {
             "largeFileLimitMB": 100,
             "expandChangedFolders": true,
             "preferTabs": false,
+            "openPastedInFreeEditing": true,
             "agentConnectorEnabled": true,
             "syntaxColors": true,
             "language": LanguageChoice.system.rawValue,
@@ -259,6 +263,7 @@ final class Prefs: ObservableObject {
         largeFileLimitMB = d.integer(forKey: "largeFileLimitMB")
         expandChangedFolders = d.bool(forKey: "expandChangedFolders")
         preferTabs = d.bool(forKey: "preferTabs")
+        openPastedInFreeEditing = d.bool(forKey: "openPastedInFreeEditing")
         noteName = d.string(forKey: "noteName") ?? ""
         agentConnectorEnabled = d.bool(forKey: "agentConnectorEnabled")
         syntaxColors = d.bool(forKey: "syntaxColors")

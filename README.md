@@ -23,6 +23,12 @@ in the paid Mac App Store edition.
   its side in a new tab or window, with the other side empty). Which of two files opens as A is set in Settings › General (the
   older one, the first by name, or the smaller one); more than two files are refused with a
   notice, or cut to the first two, as you choose there. Only text files and folders are taken.
+- Paste a text on A or B (⌘V, the Paste button or the field under each drop area): a text on
+  the clipboard fills the empty side, and with both sides filled the comparison opens ready
+  to edit in free editing (Settings › General can turn that off). A small sheet previews what a
+  side holds, pasted text or text file; replacing a side offers Undo for five seconds. Pasted
+  texts live as `TempA_...txt` / `TempB_...txt` backups until you save them or close, then go
+  to the Trash; after a crash File › Recoverable pasted texts shows them.
 - File › Recent comparisons lists the last ten pairs; a right click on a recent pair of the start
   screen removes it. File › Load test files opens the two sample files: they open as they ship,
   and nothing about them is kept (no recents, no save).
@@ -116,6 +122,13 @@ l'accordo di Rocco (un accordo di licenza del contributore).
   sceglie in Impostazioni › Generali (il meno recente, il primo per nome o il più piccolo); più
   di due file sono rifiutati con un avviso, oppure ridotti ai primi due, come scegli lì. Sono
   accettati solo file di testo e cartelle.
+- Incolla un testo su A o su B (⌘V, il pulsante Incolla o il campo sotto ogni area di rilascio): un
+  testo negli appunti riempie il lato vuoto, e coi due lati pieni il confronto si apre già pronto
+  da modificare, in modifica libera (si spegne in Impostazioni › Generali). Una piccola scheda
+  mostra l'anteprima di ciò che un lato contiene, testo incollato o file di testo; sostituire un lato
+  offre Annulla per cinque secondi. I testi incollati vivono come copie `TempA_...txt` /
+  `TempB_...txt` finché non li salvi o chiudi, poi vanno nel Cestino; dopo un arresto anomalo
+  File › Testi incollati recuperabili li mostra.
 - File › Confronti recenti elenca le ultime dieci coppie; il clic destro su una coppia recente
   della schermata iniziale la toglie. File › Carica i file di prova apre i due file di esempio:
   si aprono come sono stati distribuiti, e di loro non si conserva niente (né recenti, né salvataggi).

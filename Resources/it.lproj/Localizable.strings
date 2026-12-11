@@ -511,3 +511,29 @@
 "%@ is connected" = "%@ è collegato";
 "The agent disconnected." = "L'agente si è scollegato.";
 "The agent disconnected. Difform will quit in %d seconds." = "L'agente si è scollegato. Difform si chiuderà tra %d secondi.";
+
+/* Pasted texts ('testo al volo', 1.13.0) */
+"Pasted text" = "Testo incollato";
+"Paste the text" = "Incolla il testo";
+"Paste the text (⌘V)" = "Incolla il testo (⌘V)";
+"Or click here and paste" = "Oppure clicca qui e incolla";
+"The clipboard has no text" = "Negli appunti non c'è testo";
+"A text can only be compared with a text file" = "Un testo si confronta solo con un file di testo";
+"The content of %@ was replaced" = "Il contenuto di %@ è stato sostituito";
+"%@ cleared" = "%@ svuotato";
+"Undone" = "Annullato";
+"Clear this side" = "Svuota questo lato";
+"1 line · %@ chars" = "1 riga · %@ car.";
+"%@ lines · %@ chars" = "%@ righe · %@ car.";
+"Open pasted texts in 'Free editing'" = "Apri i testi incollati in 'Modifica libera'";
+"When at least one side is a pasted text, the comparison opens ready to be edited." = "Quando almeno un lato è un testo incollato, il confronto si apre già pronto da modificare.";
+"Do you want to save the pasted text?" = "Vuoi salvare il testo incollato?";
+"Do you want to save the pasted texts?" = "Vuoi salvare i testi incollati?";
+"If you don't save it, the pasted text will go to the Trash." = "Se non lo salvi, il testo incollato finirà nel Cestino.";
+"If you don't save them, the pasted texts will go to the Trash." = "Se non li salvi, i testi incollati finiranno nel Cestino.";
+"Recoverable pasted texts" = "Testi incollati recuperabili";
+"Recoverable pasted texts (%d)" = "Testi incollati recuperabili (%d)";
+"Move to the Trash" = "Sposta nel Cestino";
+"1 pasted text moved to the Trash" = "1 testo incollato spostato nel Cestino";
+"%d pasted texts moved to the Trash" = "%d testi incollati spostati nel Cestino";
+"pasted a text" = "ha incollato un testo";
