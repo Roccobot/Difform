@@ -3,6 +3,8 @@
 import base64
 import colorsys
 import functools
+import sys
+import html
 import importlib.util
 import http.server
 import io
@@ -28,6 +30,11 @@ _spec.loader.exec_module(_browser)
 # shortfall fits in. The same tolerance lives in the omologous check of AIV.
 SUBPIXEL = 0.01
 
+# The generator next to this file, and the expectations of each product (feedback_profiles.py, CHECKS).
+BUILD = Path(__file__).resolve().parent / 'feedback-build.py'
+sys.path.insert(0, str(BUILD.parent))
+from feedback_profiles import CHECKS  # noqa: E402
+
 
 def at_least(size, minimum):
     return size >= minimum - SUBPIXEL
@@ -38,6 +45,22 @@ assert at_least(47.99994, 48) and at_least(48, 48) and not at_least(47.98, 48)
 
 # A 1x1 PNG, enough for a thumbnail with its card and its buttons.
 PIXEL_PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==')
+
+
+def _settle_after_resize():
+    """A new window size comes back before the page's resize event: the title and the download row
+    fit themselves on that event, so a measure taken at once could see the layout of the old size
+    (on 2026-11-02 the title's Android mark stuck out at 320px, once in two runs). Every resize in
+    these checks now waits two frames, in one place."""
+    from playwright.sync_api import Page
+    resize = Page.set_viewport_size
+    if getattr(resize, 'settles', False):
+        return
+    def settled(self, viewport_size):
+        resize(self, viewport_size)
+        self.evaluate('() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))')
+    settled.settles = True
+    Page.set_viewport_size = settled
 
 
 def read_export(path):
@@ -269,7 +292,7 @@ def check_id_contrast(path):
         source = stage / 'Feedback.md'
         source.write_text(SYNTHETIC_BLOCKS, encoding='utf-8')
         page_copy = stage / Path(path).name
-        subprocess.run([sys.executable, str(root / 'scripts/feedback-build.py'),
+        subprocess.run([sys.executable, str(BUILD),
                         '--source', str(source), '--output', str(page_copy)], check=True, stdout=subprocess.DEVNULL)
         with sync_playwright() as pw:
             engine = launch_chromium(pw, 'Chromium non disponibile: contrasto delle sigle non verificato.')
@@ -869,6 +892,128 @@ def check_mac_marks(path):
         print("Mela e portatile all'85% della misura di prima, sulla linea di base e al 70% di opacità, a 390 e 1280px.")
 
 
+ANDROID_MARK = '''async () => {
+  const h1 = document.querySelector('.intro-title-row h1');
+  const mark = h1.querySelector('.df-mark-os-android');
+  if (!mark) return null;
+  const title = [...h1.querySelectorAll('.df-title, .df-title-short')].find(t => t.getClientRects().length);
+  const svg = new DOMParser().parseFromString(await (await fetch('assets/os-android.svg')).text(), 'image/svg+xml');
+  const [, vy, , vh] = svg.documentElement.getAttribute('viewBox').split(/\\s+/).map(Number);
+  const host = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', svg.querySelector('path').getAttribute('d'));
+  host.append(path);
+  document.body.append(host);
+  const box = path.getBBox();
+  host.remove();
+  const style = getComputedStyle(title);
+  const ctx = document.createElement('canvas').getContext('2d');
+  ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  const probe = document.createElement('span');
+  probe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+  title.append(probe);
+  const base = probe.getBoundingClientRect().top;
+  probe.remove();
+  const rect = mark.getBoundingClientRect();
+  return {
+    size: parseFloat(style.fontSize),
+    inkTop: rect.top + (box.y - vy) / vh * rect.height,
+    inkBottom: rect.top + (box.y + box.height - vy) / vh * rect.height,
+    xTop: base - ctx.measureText('m').actualBoundingBoxAscent,
+    base,
+    gap: rect.left + box.x / vh * rect.width - (title.getBoundingClientRect().left + ctx.measureText(title.textContent).actualBoundingBoxRight),
+    opacity: getComputedStyle(h1.querySelector('.df-platform')).opacity,
+  };
+}'''
+
+
+def check_android_mark(path):
+    """Android's head, antennas included, is as tall as an m of the title, from its x-height to its
+    baseline, with 0.283em of ink from the title's last letter (Rocco's mockup, 2026-11-03, measured
+    at 60px) plus 7.5px, and at 70% opacity (card Mele, 2026-11-30). Over HTTP, at the phone's and the desktop's title size, with Roboto loaded; a page
+    without the mark passes."""
+    from playwright.sync_api import sync_playwright
+    handler = functools.partial(Quiet, directory=str(Path(path).resolve().parent))
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f'http://127.0.0.1:{server.server_port}/{Path(path).name}'
+    measured = False
+    try:
+        with sync_playwright() as pw:
+            engine = launch_chromium(pw, 'Chromium non disponibile: misura della testa di Android non verificata.')
+            for width in (390, 1280):
+                page = engine.new_page(viewport={'width': width, 'height': 800})
+                page.goto(url)
+                page.evaluate('document.fonts.ready')
+                page.wait_for_timeout(300)
+                m = page.evaluate(ANDROID_MARK)
+                page.close()
+                if m is None:
+                    continue
+                measured = True
+                # One pixel: Chromium rounds the text's ascent to whole pixels and the mark is not
+                # rounded, so between the sizes of the title the head moves by up to 0.8px against
+                # the letters (measured 2026-11-03 from 360 to 1280px; zero at 60px, the desktop's).
+                assert abs(m['inkTop'] - m['xTop']) <= 1, (f"{width}px: la testa di Android non arriva all'altezza della m", m)
+                assert abs(m['inkBottom'] - m['base']) <= 1, (f'{width}px: la testa di Android non poggia sulla linea di base', m)
+                assert abs(m['gap'] - (0.283 * m['size'] + 7.5)) <= 1, (f'{width}px: la distanza fra titolo e testa di Android non è 0,283 em più 7,5 px', m)
+                assert m['opacity'] == '0.7', (f'{width}px: la testa di Android non è al 70% di opacità', m)
+            engine.close()
+    finally:
+        server.shutdown()
+    if measured:
+        print("Testa di Android alta quanto una m, sulla linea di base, a 0,283 em più 7,5 px dal titolo e al 70% di opacità, a 390 e 1280px.")
+
+
+MAC_MARKS = '''async () => {
+  const h1 = document.querySelector('.intro-title-row h1');
+  const marks = [...h1.querySelectorAll('.df-mark-os-apple, .df-mark-device-laptop')];
+  if (!marks.length) return null;
+  const title = [...h1.querySelectorAll('.df-title, .df-title-short')].find(t => t.getClientRects().length);
+  const style = getComputedStyle(title);
+  const ctx = document.createElement('canvas').getContext('2d');
+  ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  const probe = document.createElement('span');
+  probe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+  title.append(probe);
+  const base = probe.getBoundingClientRect().top;
+  probe.remove();
+  const out = [];
+  for (const mark of marks) {
+    const name = mark.classList.contains('df-mark-os-apple') ? 'os-apple' : 'device-laptop';
+    const svg = new DOMParser().parseFromString(await (await fetch(`assets/${name}.svg`)).text(), 'image/svg+xml');
+    const [, vy, , vh] = svg.documentElement.getAttribute('viewBox').split(/\\s+/).map(Number);
+    let d = svg.querySelector('path').getAttribute('d');
+    // For the apple only the body counts: the leaf is its second subpath, and sticks out above
+    // the x-height as Android's antennas do.
+    if (name === 'os-apple') d = d.slice(0, d.search(/[zZ]/) + 1);
+    const host = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d);
+    host.append(path);
+    document.body.append(host);
+    const box = path.getBBox();
+    host.remove();
+    const rect = mark.getBoundingClientRect();
+    out.push({
+      name,
+      inkTop: rect.top + (box.y - vy) / vh * rect.height,
+      inkBottom: rect.top + (box.y + box.height - vy) / vh * rect.height,
+      inkLeft: rect.left + box.x / vh * rect.width,
+      box: rect.width,
+    });
+  }
+  return {
+    size: parseFloat(style.fontSize),
+    xTop: base - ctx.measureText('m').actualBoundingBoxAscent,
+    base,
+    end: title.getBoundingClientRect().left + ctx.measureText(title.textContent).actualBoundingBoxRight,
+    marks: out,
+    opacity: getComputedStyle(h1.querySelector('.df-platform')).opacity,
+  };
+}'''
+
+
 def check_back_button(path):
     """Back closes Altro's panel and stays on the page, and leaving asks first (the user's request,
     2026-10-16: on Android the Back of the phone left the document). On a phone, with real touches,
@@ -948,7 +1093,7 @@ def check_declared_round(path):
         recent = ('## Aggiornamenti recenti\n\n| Funzione | Versione | Stato | Riscontro dell\'utente | Azione successiva |\n'
                   '|---|---|---|---|---|\n| La prova di sintesi | 0.01-01 | Richiesta del 2026-10-16 | Il tuo A1. | Fatto nella 0.01. |\n\n')
         source.write_text(SYNTHETIC_BLOCKS.replace('## Prossimi passi', recent + '## Prossimi passi', 1), encoding='utf-8')
-        subprocess.run([sys.executable, str(root / 'scripts/feedback-build.py'), '--source', str(source),
+        subprocess.run([sys.executable, str(BUILD), '--profile', P['profile'], '--source', str(source),
                         '--output', str(page)], check=True, stdout=subprocess.DEVNULL)
         built = page.read_text(encoding='utf-8')
         data = json.loads(re.search(r'<script id="feedback-data" type="application/json">(.*?)</script>', built, re.S)[1])
@@ -958,17 +1103,27 @@ def check_declared_round(path):
         assert data['items'] == [{'id': '0.00-01', 'version': '0.00', 'title': 'Prova di sintesi'}], data['items']
         # 6.29 (H13): the tests have their level of heading, for screen readers only.
         assert '<h2 id="tests-title" class="sr-only">Prove del giro 0.01</h2>' in built, 'Manca il titolo delle prove.'
-        assert '>Scarica Difform 0.01 da GitHub</a>' in built, 'L\'intestazione non nomina la build del giro dichiarato.'
+        assert install_html('0.01') in built, 'L\'intestazione non nomina la build del giro dichiarato.'
         # Read with plain spaces: since Legatura (2026-10-17) the short words are tied with
         # non-breaking ones, which the line check measures.
         sentence = re.sub(r'<[^>]+>', '', re.search(r'<section class="card archive">.*?</section>', built, re.S)[0]).replace(' ', ' ')
         assert ('Giro 0.01: La prova di sintesi (0.01-01). Richiesta del 2026-10-16. Riscontro: il tuo A1. '
                 'Esito: fatto nella 0.01.') in sentence, sentence
         assert '<code>0.01-01</code>' in built, 'L\'identificatore non è scritto come codice.'
-        source.write_text(SYNTHETIC_BLOCKS.replace('Versione **0.01**', 'Versione **999.00**'), encoding='utf-8')
-        refused = subprocess.run([sys.executable, str(root / 'scripts/feedback-build.py'), '--source', str(source),
+        # A round beyond the app's version is refused: the next major one, in the app's scheme.
+        # Since AIV's 1.0.0 (`Ripartenza`) every SemVer comes after every SlimVer, so 999.00 is not
+        # beyond a SemVer app, and a SlimVer round like AIV's 8.81 is not beyond it either: with
+        # plain tuples it was, and the build stopped. Difform never used SlimVer (`semver_only`).
+        major = int(app_version().split('.')[0]) + 1
+        source.write_text(SYNTHETIC_BLOCKS.replace('Versione **0.01**', f'Versione **{major}.0.0**'), encoding='utf-8')
+        refused = subprocess.run([sys.executable, str(BUILD), '--profile', P['profile'], '--source', str(source),
                                   '--output', str(page)], capture_output=True, text=True)
         assert refused.returncode != 0 and 'supera la versione' in refused.stderr, refused.stderr
+        if not P.get('semver_only'):
+            source.write_text(SYNTHETIC_BLOCKS.replace('Versione **0.01**', 'Versione **8.81**'), encoding='utf-8')
+            slim = subprocess.run([sys.executable, str(BUILD), '--profile', P['profile'], '--source', str(source),
+                                   '--output', str(page)], capture_output=True, text=True)
+            assert 'supera la versione' not in slim.stderr, slim.stderr
     print('Giro della pagina: quello dichiarato nella fonte, mai oltre la versione dell\'app, verificato.')
 
 
@@ -986,7 +1141,7 @@ def check_round_identifiers(path):
         with tempfile.TemporaryDirectory() as temporary:
             source, page = Path(temporary) / 'Feedback.md', Path(temporary) / 'feedback.html'
             source.write_text(text, encoding='utf-8')
-            return subprocess.run([sys.executable, str(root / 'scripts/feedback-build.py'), '--source', str(source),
+            return subprocess.run([sys.executable, str(BUILD), '--source', str(source),
                                    '--output', str(page)], capture_output=True, text=True)
 
     row = '| 0.00-01 | Non provato | | Attendere il collaudo. |\n'
@@ -1004,6 +1159,41 @@ def check_round_identifiers(path):
     built = build(aligned)
     assert built.returncode == 0, built.stderr
     print('Contrassegno: una voce per blocco, e nel testo di un blocco la sola sigla della sua scheda, verificato.')
+
+
+def check_gone_keys(path):
+    """Rocco's request of 2026-11-14: a key the app no longer has does not stay in the registry
+    of the approved texts. On a copy of the real registry with a key the app has never had,
+    `--check` stops and names it without writing, and a build takes it out and keeps the rest."""
+    import subprocess
+    import sys
+    root = Path(__file__).resolve().parents[1]
+    gone_key = 'chiave_tolta_dal_controllo'
+    real = json.loads((root / P['approved']).read_text(encoding='utf-8'))
+    # A key the app has, kept as it is.
+    kept = next(iter(real))
+    with tempfile.TemporaryDirectory() as temporary:
+        source, page = Path(temporary) / 'Feedback.md', Path(temporary) / 'feedback.html'
+        registry = Path(temporary) / 'Labels-approved.json'
+        source.write_text(SYNTHETIC_BLOCKS, encoding='utf-8')
+        registry.write_text(json.dumps(dict(real, **{gone_key: 'testo'}), ensure_ascii=False), encoding='utf-8')
+
+        def build(*extra):
+            return subprocess.run([sys.executable, str(BUILD), '--profile', P['profile'], '--source', str(source),
+                                   '--output', str(page), '--approved', str(registry), *extra],
+                                  capture_output=True, text=True)
+
+        refused = build('--check')
+        assert refused.returncode != 0 and gone_key in refused.stderr, refused.stderr
+        assert gone_key in json.loads(registry.read_text(encoding='utf-8')), '--check ha scritto il registro.'
+        built = build()
+        assert built.returncode == 0, built.stderr
+        after = json.loads(registry.read_text(encoding='utf-8'))
+        assert gone_key not in after, 'La chiave che l\'app non ha è rimasta nel registro.'
+        assert after.get(kept) == real[kept], 'Una chiave che l\'app ha è stata tolta o cambiata.'
+        clean = build('--check')
+        assert clean.returncode == 0, 'Il registro pulito non passa --check: ' + clean.stderr
+    print('Registro delle etichette: una chiave che l\'app non ha più esce alla costruzione, e --check la ferma, verificato.')
 
 
 def check_scroll_writes(path):
@@ -1135,7 +1325,7 @@ def check_path_copy(path):
         source = stage / 'Feedback.md'
         source.write_text(SYNTHETIC_BLOCKS.replace('Scheda generata dal controllo.', f'Apri `{local}` e poi `Sample.md`, o `{long_path}`.', 1), encoding='utf-8')
         page_copy = stage / Path(path).name
-        subprocess.run([sys.executable, str(root / 'scripts/feedback-build.py'),
+        subprocess.run([sys.executable, str(BUILD),
                         '--source', str(source), '--output', str(page_copy)], check=True, stdout=subprocess.DEVNULL)
         server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(stage)))
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -1191,7 +1381,7 @@ def check_questions_and_labels(path):
         source = stage / 'Feedback.md'
         source.write_text(SYNTHETIC_BLOCKS, encoding='utf-8')
         page_copy = stage / Path(path).name
-        subprocess.run([sys.executable, str(root / 'scripts/feedback-build.py'),
+        subprocess.run([sys.executable, str(BUILD),
                         '--source', str(source), '--output', str(page_copy)], check=True, stdout=subprocess.DEVNULL)
         server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(stage)))
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -1279,7 +1469,10 @@ def check_questions_and_labels(path):
                 expect(question.locator('.rich-editor')).to_have_text('Commento di sintesi')
                 for width in [320, 390, 800, 1280]:
                     page.set_viewport_size({'width': width, 'height': 900})
-                    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'Scorrimento orizzontale a {width}px.'
+                    # One frame first: since AIV's Frontespizio (2026-11-02) the title picks the short
+                    # name or the whole one on the window's resize event, which the browser delivers
+                    # before the next frame; measured in the same instant, the old title was there.
+                    assert page.evaluate('new Promise(done => requestAnimationFrame(() => done(document.documentElement.scrollWidth <= innerWidth)))'), f'Scorrimento orizzontale a {width}px.'
                 engine.close()
         finally:
             server.shutdown()
@@ -1321,21 +1514,36 @@ def check_without_tests(path):
         page_copy = stage / Path(path).name
         import subprocess
         import sys
-        subprocess.run([sys.executable, str(root / 'scripts/feedback-build.py'), '--profile', P['profile'],
+        subprocess.run([sys.executable, str(BUILD), '--profile', P['profile'],
                         '--source', str(source), '--output', str(page_copy)], check=True, stdout=subprocess.DEVNULL)
         check(str(page_copy))
 
 
-# What the checks expect of each document built from this code (the profiles of feedback-build.py,
-# cloned from Aomidori's DF): the page's data name the project, and the checks read the rest from
-# here, which repeats the generator's profile on purpose, since a check that read it from the
-# generator would agree with any mistake there.
-PRODUCTS = {
-    'Difform': dict(profile='mac', source='docs/Feedback.md', edit='.device-edit-mac', ink=0.0118,
-                    install='Scarica Difform {version} da GitHub',
-                    href='https://github.com/Roccobot/Difform/releases/latest'),
-}
-P = PRODUCTS['Difform']
+# What the checks expect of each product (CHECKS in feedback_profiles.py): the page's data name the
+# project, and the checks read the rest from there. CHECKS repeats the generator's profiles on
+# purpose, since a check that read them from the generator would agree with any mistake there.
+P = next(iter(CHECKS.values()))
+
+
+def app_version():
+    """The app's version, from the file the product's expectations name (`app_version`)."""
+    kind, name = P['app_version']
+    text = (Path(__file__).resolve().parents[1] / name).read_text(encoding='utf-8')
+    if kind == 'plist':
+        return re.search(r'<key>CFBundleShortVersionString</key>\s*<string>([^<]+)</string>', text)[1]
+    return re.search(r'versionName\s*=\s*"([^"]+)"', text)[1]
+
+
+def install_html(version):
+    """The install row's markup the generator writes for a round, from the expectations."""
+    if P.get('links'):
+        return ('<span class="install-source"><span class="install-verb">' + html.escape(P['verb']) + '</span>'
+                + ''.join('<a target="_blank" rel="noopener noreferrer" href="' + html.escape(href.format(version=version))
+                          + '">' + html.escape(text) + '</a>' for text, href in P['links']) + '</span>')
+    text = html.escape(P['install'].format(version=version))
+    if P.get('href'):
+        return text + '</a>'
+    return '<span class="install-source">' + text + '</span>'
 
 
 def check_page_data(path):
@@ -1347,8 +1555,16 @@ def check_page_data(path):
         raise AssertionError('Mancano i dati del documento.')
     data = json.loads(match[1])
     global P
-    assert data.get('project') in PRODUCTS and data.get('version'), 'Progetto o versione mancanti.'
-    P = PRODUCTS[data['project']]
+    assert data.get('project') in CHECKS and data.get('version'), 'Progetto o versione mancanti.'
+    P = CHECKS[data['project']]
+    title = re.search(r'<title>(.*?)</title>', text, re.S)
+    assert title and html.unescape(title[1]) == P['page_title'], \
+        'Titolo della pagina: %r invece di %r.' % (title and title[1], P['page_title'])
+    other = re.search(r'<a class="df-other-platform"[^>]+href="([^"]+)"', text)
+    if P.get('other'):
+        assert other and html.unescape(other[1]) == P['other'][1], 'Manca il collegamento al DF dell\'altra piattaforma.'
+    else:
+        assert not other, 'Un collegamento a un DF di un\'altra piattaforma che il prodotto non ha.'
     ids = set()
     for item in data['items']:
         assert all(item.get(k) for k in ['id', 'version', 'title']), 'Voce incompleta.'
@@ -1518,7 +1734,8 @@ def check_navigation_with_answers(navigation, data):
         let nextNode = document.querySelector('.feedback-primary .tests').nextElementSibling;
         while (nextNode && !nextNode.getBoundingClientRect().height) nextNode = nextNode.nextElementSibling;
         // A product's first rounds have no archive and may have nothing after the tests
-        // (Android's DF, Quaderno): then the gap is a card's margin under the last test.
+        // (Aomidori's Android DF, Quaderno; AIV's 1.8.4): then the gap is a card's margin under the
+        // last test, and the null here was a crash, not a finding.
         const next = nextNode ? nextNode.getBoundingClientRect() : { top: previous.bottom + 24 };
         const offset = document.querySelector('.dashboard').getBoundingClientRect().height + 12;
         window.scrollTo(0, window.scrollY + (previous.bottom + next.top)/2 - offset);
@@ -2512,8 +2729,8 @@ def check_theme_key_and_devices(page):
     assert page.evaluate("document.documentElement.dataset.theme") != theme, 'T non cambia il tema.'
     page.keyboard.press('t')
     assert page.evaluate("document.documentElement.dataset.theme") == theme
-    # The Mac lives on the download row and changes in a modal (the user's request for
-    # AIV, 2026-10-06): OK writes it, Annulla leaves it as it was.
+    # The devices live on the download row and change in a modal (the user's request for AIV,
+    # 2026-10-06): OK writes them, Annulla leaves them as they were.
     expect(page.locator('#device')).to_be_hidden()
     # On a phone (his mockup, 2026-10-06) no modifica line: the device row is half
     # transparent, fades out on the right, and has its own icon, which opens the modal
@@ -2528,48 +2745,161 @@ def check_theme_key_and_devices(page):
         b.opacity,b.width,b.borderTopLeftRadius,b.backgroundColor===getComputedStyle(el).color]}""")
     assert row_style == ['1','0.7',True,'0.225','20px','0px',True], row_style
     # A long device name fades before the icon and never pushes the row off the screen.
-    page.evaluate("document.querySelector('#device-shown').textContent='MacBook Pro 14 pollici con M4 Pro, macOS 27 Golden Gate e altro testo'")
+    page.evaluate("document.querySelector('#device-shown').textContent='Un nome molto lungo del primo dispositivo, con il modello, la versione del sistema e altro testo'")
     row_right = page.locator('.device-row').first.evaluate('(el)=>el.getBoundingClientRect().right')
     assert row_right <= 390 - 15, row_right
     page.evaluate("syncDevices()")
     # The icon moves right by the empty part of its canvas, so its ink ends where the row does.
-    mac_icon = page.locator(P['edit']).bounding_box()
-    mac_row = page.locator('.device-row').first.bounding_box()
-    assert abs(mac_icon['x'] + mac_icon['width'] - P['ink'] * 20 - (mac_row['x'] + mac_row['width'])) <= 0.5, (mac_icon, mac_row)
+    first_icon = page.locator(P['edit']).bounding_box()
+    first_row = page.locator('.device-row').first.bounding_box()
+    assert abs(first_icon['x'] + first_icon['width'] - P['ink'] * 20 - (first_row['x'] + first_row['width'])) <= 0.5, (first_icon, first_row)
     page.locator(P['edit']).click()
     expect(page.locator('#devices-dialog')).to_be_visible()
     expect(page.locator('#device')).to_be_focused()
     page.keyboard.press('t')
     assert page.evaluate("document.documentElement.dataset.theme") == theme, 'T cambia il tema mentre si scrive.'
     expect(page.locator('#device')).to_have_value(re.compile('t$'))
-    page.locator('#device').fill('Mac del modale')
+    page.locator('#device').fill('Dispositivo del modale')
     page.locator('#devices-cancel').click()
     expect(page.locator('#devices-dialog')).to_be_hidden()
     expect(page.locator('#device-shown')).to_have_text('non indicato')
     page.locator(P['edit']).click()
     expect(page.locator('#device')).to_have_value('')
-    page.locator('#device').fill('Mac del modale')
+    page.locator('#device').fill('Dispositivo del modale')
     page.locator('#devices-ok').click()
     expect(page.locator('#devices-dialog')).to_be_hidden()
-    expect(page.locator('#device-shown')).to_have_text('Mac del modale')
-    assert page.evaluate('draft.device') == 'Mac del modale'
+    expect(page.locator('#device-shown')).to_have_text('Dispositivo del modale')
+    assert page.evaluate('draft.device') == 'Dispositivo del modale'
     page.locator(P['edit']).click()
     page.locator('#device').fill('')
     page.locator('#devices-ok').click()
+    if P.get('tablet'):
+        check_tablet(page)
+
+
+def check_tablet(page):
+    """The second device of the Android DFs (AIV's tablet): its own row, an icon whose ink ends where the row
+    does and that opens the dialog with the caret in its field, and the optional `tablet` key of
+    the draft, written on OK only and kept apart from `device`."""
+    from playwright.sync_api import expect
+    edit, ink = P['tablet']
+    assert page.locator('.device-row').count() == 2
+    page.evaluate("document.querySelector('#tablet-shown').textContent='Xiaomi Pad 6 Tablet 11 pollici, Android 14 / HyperOS 2.0.16.0 e altro testo'")
+    assert page.locator('.device-row').nth(1).evaluate('(el)=>el.getBoundingClientRect().right') <= 390 - 15
+    page.evaluate("syncDevices()")
+    icon = page.locator(edit).bounding_box()
+    row = page.locator('.device-row').nth(1).bounding_box()
+    assert abs(icon['x'] + icon['width'] - ink * 20 - (row['x'] + row['width'])) <= 0.5, (icon, row)
+    page.locator(edit).click()
+    expect(page.locator('#devices-dialog')).to_be_visible()
+    expect(page.locator('#tablet')).to_be_focused()
+    page.locator('#tablet').fill('Tablet del modale')
+    page.locator('#devices-cancel').click()
+    expect(page.locator('#tablet-shown')).to_have_text('non indicato')
+    page.locator(edit).click()
+    expect(page.locator('#tablet')).to_have_value('')
+    page.locator('#tablet').fill('Tablet del modale')
+    page.locator('#devices-ok').click()
+    expect(page.locator('#tablet-shown')).to_have_text('Tablet del modale')
+    assert page.evaluate('draft.tablet') == 'Tablet del modale' and page.evaluate('draft.device') == ''
+    assert 'Tablet: Tablet del modale' in page.evaluate('summary()')
+    page.locator(edit).click()
+    page.locator('#tablet').fill('')
+    page.locator('#devices-ok').click()
+
+
+def check_download_row(page, data):
+    """A row with a label and links (AIV's, the user's requests of 2026-11-02, Rimando, and of
+    2026-11-10): one line on any screen, the label as plain text, then the links (AIV's GitHub
+    straight to the round's APK, Play Store to AIV Play's page) and the checkbox. Where the row
+    does not fit, the label goes and the links stay on the row. The row of links above Altro
+    (2026-11-06) is gone, and on a desktop Altro starts level with the first card, measured with
+    the boxes. A product with one link or a line of text has nothing to measure here."""
+    from playwright.sync_api import expect
+    if not P.get('links'):
+        return
+    assert page.locator('a[href^="https://roccobot.github.io/design"]').count() == 0, 'Il link al design system è ancora nella pagina.'
+    assert 'Design System' not in page.locator('body').inner_text(), 'La pagina scrive ancora Design System.'
+    assert page.locator('.release-links').count() == 0, 'La riga dei link sopra Altro è ancora nella pagina.'
+    source = page.locator('.intro-install > .install-source')
+    expect(source.locator('.install-verb')).to_have_text(P['verb'])
+    assert source.locator('.install-verb a').count() == 0 and source.evaluate('(e) => e.firstElementChild.tagName') == 'SPAN', 'L\'etichetta della riga non è testo semplice.'
+    links = source.locator(':scope > a')
+    expect(links).to_have_text([text for text, _ in P['links']])
+    for i, (_, href) in enumerate(P['links']):
+        expect(links.nth(i)).to_have_attribute('href', href.format(version=data['version']))
+    for i in range(len(P['links'])):
+        expect(links.nth(i)).to_have_attribute('target', '_blank')
+        expect(links.nth(i)).to_have_attribute('rel', 'noopener noreferrer')
+    expect(page.locator('.installed-check')).to_have_text('installata')
+    middle = lambda el: el.evaluate('(e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2)')
+    for width in [300, 360, 390, 412, 900, 1100, 1280, 1920]:
+        page.set_viewport_size({'width': width, 'height': 900})
+        page.evaluate('window.scrollTo(0, 0)')
+        page.wait_for_timeout(100)
+        # One line: the two links and the checkbox share their middle, at every width.
+        check = middle(page.locator('.installed-check'))
+        for i in range(len(P['links'])):
+            assert abs(middle(links.nth(i)) - check) <= 2, (width, i, middle(links.nth(i)), check)
+        # The whole text, measured with the label shown: it is cut only when it does not fit.
+        fits = page.evaluate("""() => { const row = document.querySelector('.intro-install');
+            const short = row.classList.contains('is-short'); row.classList.remove('is-short');
+            const fits = row.lastElementChild.getBoundingClientRect().top < row.firstElementChild.getBoundingClientRect().bottom;
+            row.classList.toggle('is-short', short); return fits; }""")
+        shown = source.evaluate('(el) => el.innerText.replace(/\\s+/g, " ").trim()')
+        names = ' '.join(text for text, _ in P['links'])
+        assert shown == (P['verb'] + ' ' + names if fits else names), (width, shown)
+        # AIV's whole row fits from about 340px: 300px still exercises the short one.
+        if width <= 300:
+            assert not fits, f'A {width}px la riga intera entra: la prova non esercita la riga corta.'
+        if width >= P['fits_from']:
+            assert fits, f'A {width}px la riga intera non entra.'
+        if width >= 1100:
+            # Altro level with the first card (his note of 2026-11-10: no step between the two).
+            tops = page.evaluate("""() => [document.querySelector('#extra-section'), document.querySelector('.card.test')]
+                .map((el) => el.getBoundingClientRect().top)""")
+            assert abs(tops[0] - tops[1]) < 1, (width, tops)
+
+
+def check_platform_switch(page, switch):
+    """The link to the other platform's DF of the same product (Aomidori's, round 1.0.5): on a desktop
+    it starts over the test column, on a phone it is hidden."""
+    from playwright.sync_api import expect
+    link_to_other = switch.locator('a.df-other-platform')
+    expect(link_to_other).to_have_attribute('href', P['other'][1])
+    expect(link_to_other).to_have_text(P['other'][0])
+    expect(switch.locator(':scope > span[aria-hidden="true"]')).to_have_text('→')
+    switch_box = switch.bounding_box()
+    card_box = page.locator('.test').first.bounding_box()
+    assert 0 <= switch_box['x'] - card_box['x'] <= 6, (switch_box, card_box)
+    page.set_viewport_size({'width': 390, 'height': 850})
+    expect(switch).to_be_hidden()
+    page.set_viewport_size({'width': 1280, 'height': 900})
 
 
 def check_desktop_intro(page, data):
-    """On a desktop: the Mac on the download row and no other link there, the wheel over Altro, the
-    download link, the first test right after the strip, and the theme's icon before the title."""
+    """On a desktop: the devices on the download row, the other platform's link when the product has
+    one and no other link, the wheel over Altro, the download row, the first test right after the
+    strip, and the theme's icon before the title."""
     from playwright.sync_api import expect
-    # Desktop: Scarica e installa, the checkbox and the Mac share one row, the Mac on
+    # Desktop: the install row, the checkbox and the devices share one row, the devices on
     # the right; the page goes from the strip straight to the first test.
     page.set_viewport_size({'width': 1280, 'height': 900})
     # On a desktop the small modifica stays, and the row icons do not show.
     expect(page.locator('#devices-edit')).to_be_visible()
     expect(page.locator(P['edit'])).to_be_hidden()
-    # The download row holds no other link than the round's build.
-    assert page.locator('.intro-actions a:not(.install-source)').count() == 0, 'La riga di download ha ancora un link.'
+    # Since 2026-11-06 no DF links to Aomidori Flex's changelog or to the design system (Rocco's
+    # request, card 'Ritocco: aggiornamenti ai tre DF'). The only other link is to the opposite
+    # platform's document of the same product (Aomidori's round 1.0.5).
+    switch = page.locator('.intro-actions .df-platform-switch')
+    if P.get('other'):
+        check_platform_switch(page, switch)
+    else:
+        expect(switch).to_have_count(0)
+    assert page.locator('.intro-actions a:not(.install-source, .install-source a, .df-other-platform)').count() == 0, 'La riga di download ha ancora un link.'
+    gone = page.evaluate("""() => [...document.querySelectorAll('[href]')].map((el) => el.getAttribute('href'))
+        .filter((href) => href.includes('aomidori_flex_changelog') || href.includes('roccobot.github.io/design'))""")
+    assert not gone, ('Il DF ha ancora i link alla Flex o al Design System.', gone)
     # A wheel over Altro never scrolls the page (his request, 2026-10-06), not even
     # where Altro has nothing to scroll.
     page.evaluate('window.scrollTo(0, 300)')
@@ -2584,13 +2914,17 @@ def check_desktop_intro(page, data):
     devices = page.locator('.devices').bounding_box()
     assert abs(link['y'] + link['height'] / 2 - devices['y'] - devices['height'] / 2) < 4, (link, devices)
     assert devices['x'] + devices['width'] > 1280 - 30, devices
-    # The round's build is linked to the full version's GitHub releases; a profile without an
-    # address names its channel as text.
+    # The round's build: Difform's full version on its GitHub releases, AIV's APK and Play Store
+    # (check_download_row), Aomidori Android's APK; the Mac's Aomidori is in TestFlight (Sportello,
+    # 2026-10-19), which has no link to a build for an internal tester, so its header names it as text.
     source = page.locator('.intro-install > .install-source')
-    expect(source).to_have_text(P['install'].format(version=data['version']))
+    if P.get('links'):
+        expect(source.locator(':scope > a').first).to_have_attribute('href', P['links'][0][1].format(version=data['version']))
+    else:
+        expect(source).to_have_text(P['install'].format(version=data['version']))
     if P.get('href'):
         assert (source.get_attribute('href') or '').startswith(P['href']), source.get_attribute('href')
-    else:
+    elif not P.get('links'):
         assert page.locator('.intro-install a').count() == 0, 'L\'intestazione ha ancora un link di download.'
     # The tests come first in the main column. Since 6.29 (H13) their section opens with a
     # heading for screen readers only, so the first card is the first one of the list.
@@ -3127,6 +3461,11 @@ def check_thumbnails_and_summary(second, data):
     expect(second.locator('#action-message')).to_contain_text('Riepilogo copiato')
     clipboard = second.evaluate('navigator.clipboard.readText()')
     assert all(name in clipboard for name in ['Osservazioni libere di verifica', 'feedback.png', 'notes.zip', 'sources.zip', 'dropped.zip'])
+    # The devices with the names of the header (AIV's choice Riepilogo-01 of 2026-11-13: until then
+    # the summary said Telefono where the header says Smartphone), in the header's order.
+    names = '|'.join(re.escape(name) for name in P['devices'])
+    devices = [line.split(':')[0] for line in clipboard.splitlines() if re.match(rf'^({names}): ', line)]
+    assert devices == P['devices'], devices
 
 
 def panel_at(page, zoom, height):
@@ -3260,7 +3599,7 @@ def check_reset_and_dark_theme(second):
 # Puts a draft in the page's IndexedDB, where the page keeps it between visits.
 PUT_DRAFT = """async draft => {
     const db = await new Promise((resolve, reject) => {
-        const request = indexedDB.open('difform-feedback', 1);
+        const request = indexedDB.open(spec.project.split(' ')[0].toLowerCase() + '-feedback', 1);
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
     });
@@ -3278,7 +3617,7 @@ PUT_DRAFT = """async draft => {
 # every attached file next to the size it declares.
 GET_DRAFT = """async () => {
     const db = await new Promise((resolve, reject) => {
-        const request = indexedDB.open('difform-feedback', 1);
+        const request = indexedDB.open(spec.project.split(' ')[0].toLowerCase() + '-feedback', 1);
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
     });
@@ -3315,6 +3654,16 @@ def reopen_with(page, draft):
     expect(page.locator('#save')).to_be_enabled()
 
 
+def round_key(version):
+    """The order of a round, as round_key of feedback-build.py and roundOrder of the page: SlimVer
+    as a decimal number, SemVer part by part, every SemVer after every SlimVer; with `semver_only`
+    (Difform) a version of two numbers is SemVer with the patch left out."""
+    parts = version.split('.')
+    if P.get('semver_only'):
+        return (1, *map(int, parts + ['0'] * (3 - len(parts))))
+    return (1, *map(int, parts)) if len(parts) == 3 else (0, float(version), 0, 0)
+
+
 def check_cumulative_round(migration, legacy, data):
     """A cumulative document keeps Altro of the round it continues, and of a page in the middle of
     the series, and resets only 'installed'."""
@@ -3322,6 +3671,14 @@ def check_cumulative_round(migration, legacy, data):
     # A cumulative document (the user's rule of 2026-10-12) goes on with a round he has not
     # sent yet: a draft of that round, or of any page of the series up to this one, keeps
     # Altro and the answers to tests still listed; only 'installed' resets.
+    # The order of rounds across the change of scheme (AIV's `Ripartenza`): `Number('1.0.0')` is not
+    # a number, and until then the page compared rounds with it. A version in neither scheme never
+    # goes on with a round (Aomidori's guard).
+    pairs = [('1.1', '1.2.0'), ('1.9.0', '1.10.0')] if P.get('semver_only') else \
+        [('8.80', '8.81'), ('8.81', '1.0.0'), ('1.0.0', '1.0.1'), ('1.9.0', '1.10.0')]
+    for first, then in pairs:
+        assert migration.evaluate('([a, b]) => roundOrder(a, b)', [first, then]) < 0, first + ' prima di ' + then
+    assert migration.evaluate("Number.isNaN(roundOrder('abc', '1.0.0'))"), 'Una versione non valida ha un ordine.'
     if not data.get('continues'):
         return
     reopen_with(migration, dict(legacy, version=data['continues'], installed=data['continues'],
@@ -3339,12 +3696,9 @@ def check_cumulative_round(migration, legacy, data):
     # go-ahead of 2026-10-15): a draft saved on a page in the middle of the series is
     # the same round, and keeps Altro too. Until 6.22 the page kept it only for a
     # draft of the round named, and emptied Altro of a draft saved on the 6.21 page.
-    # Difform's versions are SemVer (1.0, 1.3.0): they compare part by part, as the page does.
-    def key(text):
-        parts = [int(part) for part in text.split('.')]
-        return tuple(parts + [0] * (3 - len(parts)))
     middle = sorted({item['version'] for item in data['items']
-                     if key(data['continues']) < key(item['version']) < key(data['version'])}, key=key)
+                     if round_key(data['continues']) < round_key(item['version']) < round_key(data['version'])},
+                    key=round_key)
     if middle:
         reopen_with(migration, dict(legacy, version=middle[-1], installed=middle[-1],
                                     notes='Altro salvato sulla pagina di mezzo'))
@@ -3402,7 +3756,10 @@ def check_draft_migration(browser, url, data, errors, exported, exported_files):
     assert not kept_decisions['entries'], 'Risposte di un giro inviato rimaste: ' + str(kept_decisions['entries'])
     assert not kept_decisions['labels'], 'Etichette di un giro inviato rimaste: ' + str(kept_decisions['labels'])
     expect(migration.locator('#installed-confirm')).not_to_be_checked()
-    expect(migration.locator('.intro-install > .install-source')).to_have_text(P['install'].format(version=data['version']))
+    if P.get('links'):
+        expect(migration.locator('.intro-install > .install-source > a').first).to_have_attribute('href', re.compile(re.escape('/v' + data['version'] + '/')))
+    else:
+        expect(migration.locator('.intro-install > .install-source')).to_have_text(P['install'].format(version=data['version']))
     expect(migration.locator('.test').first.locator('.image-list img')).to_have_count(0)
     for item in data['items']:
         expect(migration.locator(f'[data-id="{item["id"]}"] .item-state')).to_have_count(0)
@@ -3425,6 +3782,7 @@ def check(path):
     own, then one Chromium for the page itself, where each check starts from the state the one
     before it left (answers, attachments, the export the import and the migration read)."""
     data = check_page_data(path)
+    _settle_after_resize()
     # First, before any check that opens the page: most of them wait for a test card, and the
     # copy with the synthetic test runs them all through this same function.
     if not data['items']:
@@ -3432,6 +3790,7 @@ def check(path):
         return
     check_declared_round(path)
     check_round_identifiers(path)
+    check_gone_keys(path)
     check_scroll_writes(path)
     check_emoji_pieces(path)
     check_questions_and_labels(path)
@@ -3448,6 +3807,7 @@ def check(path):
     check_line_ends(path)
     check_account_chip(path)
     check_platform_marks(path)
+    check_android_mark(path)
     from playwright.sync_api import sync_playwright, expect
 
     handler = functools.partial(Quiet, directory=str(Path(path).resolve().parent))
@@ -3471,6 +3831,7 @@ def check(path):
             check_altro_overlay(page)
             check_theme_key_and_devices(page)
             check_desktop_intro(page, data)
+            check_download_row(page, data)
             check_response_states(page)
             check_outcome_colors(page)
             check_fields_and_links(page)

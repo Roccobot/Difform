@@ -5,7 +5,7 @@ on:
     branches: [main]
     # The DF's source and its register of approved labels start it too, so a commit that touches
     # only one of them runs --check.
-    paths: &feedback-paths ['cloud/feedback/**', 'publish/**', 'docs/Feedback.md', 'docs/Labels-approved.json', 'scripts/hub.py', 'scripts/feedback-cloud-check.py', 'scripts/feedback-release-check.py', 'scripts/feedback-check.py', 'scripts/feedback-interactive-check.py', 'scripts/feedback-build.py', 'scripts/feedback-page.html.in', 'scripts/feedback-read*.mjs', '.github/workflows/feedback-cloud.yml']
+    paths: &feedback-paths ['cloud/feedback/**', 'publish/**', 'docs/Feedback.md', 'docs/Labels-approved.json', 'scripts/hub.py', 'scripts/feedback-cloud-check.py', 'scripts/feedback-release-check.py', 'scripts/feedback-check.py', 'scripts/feedback-interactive-check.py', 'scripts/feedback-build.py', 'scripts/feedback-page.html.in', 'scripts/feedback_profiles.py', 'scripts/feedback-read*.mjs', '.github/workflows/feedback-cloud.yml']
   # The repository is public, so its Actions minutes are free: the check runs on pull requests too
   # (Aomidori's, private, runs it on main only). The deploy stays on main.
   pull_request:

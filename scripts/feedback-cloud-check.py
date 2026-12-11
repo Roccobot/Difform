@@ -111,19 +111,26 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as temporary:
     first.locator('#reset').click()
     expect(first.locator('#saved')).to_contain_text('Salvato nel cloud')
     legacy=Path(temporary)/'legacy.json'
-    legacy.write_text(json.dumps({'schema':1,'project':'Difform','version':'3.24','installed':'3.24',
+    project = first.evaluate('spec.project')
+    legacy.write_text(json.dumps({'schema':1,'project':project,'version':'3.24','installed':'3.24',
                                  'device':'Mac precedente','notes':'','entries':{},'decisions':{},'extra':{'images':[]},
                                  'completed':'2026-10-01T10:00:00.000Z'}))
     with first.expect_file_chooser() as chooser:
         first.locator('#extra-section .file-button').click()
     chooser.value.set_files(str(legacy))
     expect(first.locator('#device')).to_have_value('Mac precedente')
+    # A device other than the first (the Android DFs' tablet) is optional: a draft from before it has none.
+    tablet = first.locator('#tablet').count() > 0
+    if tablet:
+        expect(first.locator('#tablet')).to_have_value('')
     expect(first.locator('#saved')).to_contain_text('Salvato nel cloud')
     # 6.29 (H17): a JSON exported after 'Invia' does not bring the send with it.
     assert first.evaluate('fetch("/api/feedback").then(response=>response.json()).then(draft=>draft.completed)') is None
-    # The Mac changes in a modal: OK writes it.
+    # The devices change in a modal: OK writes them.
     first.locator('#devices-edit').click()
-    first.locator('#device').fill('Mac di prova, macOS 27')
+    first.locator('#device').fill('Dispositivo di prova, versione 27')
+    if tablet:
+        first.locator('#tablet').fill('Tablet di prova, Android 15', timeout=2000)
     first.locator('#devices-ok').click()
     using_proof = first.locator('.test').count() > 0
     comment_editor(first).fill('Dal primo browser')
@@ -132,13 +139,19 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as temporary:
     first.locator('#send').click()
     expect(first.locator('#action-message')).to_contain_text('Giro reso leggibile')
     sent = first.evaluate('summary()')
-    assert 'Mac: Mac di prova, macOS 27' in sent
+    # The devices with the names of the header (AIV's Riepilogo-01, 2026-11-13).
+    names = [name.strip() for name in first.locator('.device-shown strong').all_text_contents()]
+    assert names[0] + ': Dispositivo di prova, versione 27' in sent, sent
+    if tablet:
+        assert names[1] + ': Tablet di prova, Android 15' in sent, sent
     assert first.evaluate('localStorage.length')==0
     # Since 2026-10-06 (R2) the only browser store is the safety copy of the cloud draft.
-    assert first.evaluate('indexedDB.databases().then(values=>values.map(value=>value.name))')==['difform-feedback-backup']
+    assert first.evaluate('indexedDB.databases().then(values=>values.map(value=>value.name))')==[project.split(' ')[0].lower() + '-feedback-backup']
     second_context=context()
     second=page(second_context)
-    expect(second.locator('#device')).to_have_value('Mac di prova, macOS 27')
+    expect(second.locator('#device')).to_have_value('Dispositivo di prova, versione 27')
+    if tablet:
+        expect(second.locator('#tablet')).to_have_value('Tablet di prova, Android 15')
     expect(comment_editor(second)).to_have_text('Dal primo browser')
     expect(second.locator('#saved')).to_contain_text('ripristinate dal cloud')
     comment_editor(second).fill('Dal secondo browser')
@@ -193,12 +206,14 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as temporary:
     with zipfile.ZipFile(output) as container:
         assert container.testzip() is None
         exported=json.loads(container.read('feedback.json'))
-        assert exported['device']=='Mac di prova, macOS 27'
+        assert exported['device']=='Dispositivo di prova, versione 27'
+        if tablet:
+            assert exported['tablet']=='Tablet di prova, Android 15'
         attached=exported['entries'][first_id]['images'] if using_proof else exported['extra']['images']
         assert [file['name'] for file in attached]==['disegno originale.svg','fonti originali.zip']
         assert container.read(attached[0]['file'])==svg
         assert container.read(attached[1]['file'])==archive.getvalue()
-    assert third.evaluate('indexedDB.databases().then(values=>values.map(value=>value.name))')==['difform-feedback-backup']
+    assert third.evaluate('indexedDB.databases().then(values=>values.map(value=>value.name))')==[project.split(' ')[0].lower() + '-feedback-backup']
     # Failure remains visible; it must not pretend to be a successful cloud save.
     third.route('**/api/feedback',lambda route:route.abort() if route.request.method=='PUT' else route.continue_())
     altro_editor(third).fill('Modifica senza connessione')
@@ -245,7 +260,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as temporary:
     third.locator('#floating-save').click()
     expect(third.locator('#saved')).to_contain_text('Non salvato')
     third.evaluate('''() => new Promise((resolve, reject) => {
-      const request = indexedDB.open("difform-feedback-backup", 1);
+      const request = indexedDB.open(BACKUP_NAME, 1);
       request.onsuccess = () => {
         const store = request.result.transaction("copies", "readwrite").objectStore("copies");
         const read = store.get("cloud");
@@ -354,10 +369,10 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as temporary:
     # DF-09, second half: a copy of another round that never reached the cloud is offered as a
     # file, and then let go; until then it was dropped without a word.
     third.evaluate('''() => new Promise((resolve, reject) => {
-      const request = indexedDB.open("difform-feedback-backup", 1);
+      const request = indexedDB.open(BACKUP_NAME, 1);
       request.onsuccess = () => {
         const store = request.result.transaction("copies", "readwrite").objectStore("copies");
-        store.put({draft:{schema:1,project:"Difform",version:"0.01",installed:"",device:"",notes:"Giro vecchio",
+        store.put({draft:{schema:1,project:spec.project,version:"0.01",installed:"",device:"",notes:"Giro vecchio",
           entries:{},decisions:{},extra:{images:[]}},at:"2026-11-01T10:00:00.000Z",from:"x"}, "cloud");
         store.delete("arrived");
         store.transaction.oncomplete = () => { request.result.close(); resolve(); };
@@ -371,7 +386,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as temporary:
     third.on('dialog',export_old)
     with third.expect_download() as old_round:
         third.reload()
-    assert old_round.value.suggested_filename=='Difform-feedback-0.01.zip', old_round.value.suggested_filename
+    expected = project.replace(' ', '-') + '-feedback-0.01.zip'
+    assert old_round.value.suggested_filename==expected, old_round.value.suggested_filename
     assert any('giro 0.01' in message for message in asked), asked
     third.remove_listener('dialog',export_old)
     asked.clear()

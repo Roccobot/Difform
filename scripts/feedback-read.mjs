@@ -40,10 +40,13 @@ const pause=ms=>new Promise(resolve_=>setTimeout(resolve_,ms));
  *                                    its attachments next to it, and only then removes D with the key.
  */
 // The document to read: the workflow's `document` input, which picks the tables
-// (cloud/feedback/feedback-name.mjs, where Difform's is the only one).
-const feedbackDocument='difform';
-// A round must name the project of the document it was asked from: the table of names lives in
-// feedback-name.mjs, as for the service that writes it.
+// (cloud/feedback/feedback-name.mjs). The first name of the table, or with `--android` the Android
+// DF of a product that has two (Aomidori's, Quaderno, 2026-11-02).
+const firstDocument=Object.keys(FEEDBACKS)[0];
+const feedbackDocument=args.includes('--android') ? firstDocument+'-android' : firstDocument;
+if (!FEEDBACKS[feedbackDocument]) throw Error('Documento sconosciuto: '+feedbackDocument+'.');
+// A round must name the project of the document it was asked from ('Aomidori Android' for
+// Android's): the table of names lives in feedback-name.mjs, as for the service that writes it.
 function checkRound(payload,document) {
   if (payload.schema!==1 || payload.project!==FEEDBACKS[document]?.project || !payload.completed) throw Error('Giro recuperato non valido.');
 }
@@ -76,7 +79,7 @@ async function openEnvelope(file,dir) {
   if (!inside.startsWith('..') && !isAbsolute(inside)) throw Error('--output deve stare fuori da --dir, che si cancella dopo l\'apertura.');
   const request=JSON.parse(await readFile(join(dir,'request.json'),'utf8'));
   const payload=open(JSON.parse(await envelopeFrom(file)),await readFile(join(dir,'key.pem'),'utf8'),request.request_id);
-  // The document is the request's, written by --prepare.
+  // The document is the request's, written by --prepare, so --open needs no --android.
   checkRound(payload,request.document);
   await mkdir(dirname(output),{recursive:true,mode:0o700});
   // Every attachment becomes a file with its own name, numbered, next to the round.
@@ -116,10 +119,11 @@ if (prepareMode || openFile) {
 let temporary;
 try {
   const verifyOnly=args.includes('--verify-only');
-  const output=resolve(option('--output',join(tmpdir(),'difform-feedback-'+randomUUID(),'feedback.json')));
+  const output=resolve(option('--output',join(tmpdir(),firstDocument+'-feedback-'+randomUUID(),'feedback.json')));
   const version=option('--version');
   if (version && !versionPattern.test(version)) throw Error('Versione non valida.');
-  const repo='Roccobot/Difform',requestId=randomUUID();
+  // The repository is named after the product (Roccobot/Difform, Roccobot/AIV, Roccobot/Aomidori).
+  const repo='Roccobot/'+FEEDBACKS[firstDocument].project.split(' ')[0],requestId=randomUUID();
   // The private key exists only in this process, never in a workflow or repository.
   const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:3072});
   const input={request_id:requestId,public_key:Buffer.from(publicKey.export({format:'pem',type:'spki'})).toString('base64'),version,verify_only:String(verifyOnly),requested_at:new Date().toISOString(),document:feedbackDocument};
@@ -133,7 +137,7 @@ try {
     await pause(3000);
   }
   if (!run || run.status!=='completed' || run.conclusion!=='success') throw Error('Recupero non completato. Verifica il workflow Leggi feedback inviato e la presenza di un giro inviato.');
-  temporary=await mkdtemp(join(tmpdir(),'difform-feedback-transfer-'));
+  temporary=await mkdtemp(join(tmpdir(),firstDocument+'-feedback-transfer-'));
   await gh(['run','download',String(run.databaseId),'--repo',repo,'--name','feedback-envelope','--dir',temporary]);
   const envelopePath=join(temporary,'feedback-envelope.json');
   if ((await stat(envelopePath)).size>60*1024*1024) throw Error('Trasferimento troppo grande.');

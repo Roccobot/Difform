@@ -733,6 +733,21 @@ fitTitleRow();
 document.fonts.ready.then(fitTitleRow);
 window.addEventListener("resize", fitTitleRow);
 
+/* The download row (AIV's, the user's requests of 2026-11-02 and 2026-11-10): a label and the
+   links, and Installata, on one line, measured on the page; where they do not fit, at any width,
+   the label goes and the links stay. A row with one link has no label, and nothing changes. */
+function fitInstallRow() {
+  const row = document.querySelector(".intro-install");
+  if (!row || !row.querySelector(".install-verb")) return;
+  const first = row.firstElementChild;
+  const last = row.lastElementChild;
+  row.classList.remove("is-short");
+  if (last.getBoundingClientRect().top >= first.getBoundingClientRect().bottom) row.classList.add("is-short");
+}
+fitInstallRow();
+document.fonts.ready.then(fitInstallRow);
+window.addEventListener("resize", fitInstallRow);
+
 /* The devices (the Mac, or the devices of another profile) are shown on the download row and changed
    in a modal (as in AIV, where the user asked: *inutile lasciarli sempre compilabili: non cambio
    dispositivi ad ogni giro*). The fields write the draft only on OK; Annulla, Escape and the scrim
@@ -981,7 +996,7 @@ async function exportZip(source = draft, version = spec.version) {
     const zip = await feedbackZip.write([{ name: "feedback.json", blob: json }, ...files]);
     const url = URL.createObjectURL(zip), a = el("a");
     a.href = url;
-    // Difform-feedback-1.0.zip.
+    // Difform-feedback-1.0.zip, Aomidori-Android-feedback-1.0.0.zip.
     a.download = `${spec.project.replace(/ /g, "-")}-feedback-${version}.zip`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);

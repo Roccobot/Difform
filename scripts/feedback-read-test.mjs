@@ -7,19 +7,23 @@ import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {seal} from '../cloud/feedback/feedback-transfer.mjs';
+import {FEEDBACKS} from '../cloud/feedback/feedback-name.mjs';
 
 const tool=join(dirname(fileURLToPath(import.meta.url)),'feedback-read.mjs');
-const base=mkdtempSync(join(tmpdir(),'difform-read-test-'));
+// The product's first document, and its project as the rounds name it (feedback-name.mjs). The
+// version is SemVer, which every DF's scheme accepts (versions.mjs).
+const document=Object.keys(FEEDBACKS)[0],project=FEEDBACKS[document].project,version='1.0.0';
+const base=mkdtempSync(join(tmpdir(),document+'-read-test-'));
 try {
   const dir=join(base,'key'),output=join(base,'out','giro.json');
-  const inputs=JSON.parse(execFileSync('node',[tool,'--prepare','--dir',dir,'--version','1.0'],{encoding:'utf8'}));
+  const inputs=JSON.parse(execFileSync('node',[tool,'--prepare','--dir',dir,'--version',version],{encoding:'utf8'}));
   assert.match(inputs.request_id,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-  assert.equal(inputs.version,'1.0');
-  // The workflow's `document` input: Difform's DF.
-  assert.equal(inputs.document,'difform');
+  assert.equal(inputs.version,version);
+  // The workflow's `document` input: the product's DF.
+  assert.equal(inputs.document,document);
   assert.equal(statSync(join(dir,'key.pem')).mode & 0o777,0o600);
   const pem=Buffer.from(inputs.public_key,'base64').toString('utf8');
-  const payload={schema:1,project:'Difform',version:'1.0',completed:'2026-10-06T00:00:00Z',notes:'Nota di prova',
+  const payload={schema:1,project,version,completed:'2026-10-06T00:00:00Z',notes:'Nota di prova',
     extra:{images:[{name:'prova.svg',type:'image/svg+xml',data:'data:image/svg+xml;base64,'+Buffer.from('<svg/>').toString('base64')},
       // The types of Bobina (2026-11-13): each file is named by its own extension, `.txt` for text/plain.
       ...[['text/plain','riga'],['application/json','{}'],['video/mp4','mp4']].map(([type,text])=>
@@ -46,9 +50,26 @@ try {
   const otherDir=join(base,'other'),otherOutput=join(base,'out-other','giro.json');
   const otherInputs=JSON.parse(execFileSync('node',[tool,'--prepare','--dir',otherDir],{encoding:'utf8'}));
   const otherPem=Buffer.from(otherInputs.public_key,'base64').toString('utf8');
-  writeFileSync(envelope,JSON.stringify(seal({...payload,project:'Aomidori'},otherPem,otherInputs.request_id)));
+  writeFileSync(envelope,JSON.stringify(seal({...payload,project:project==='Difform'?'Aomidori':'Difform'},otherPem,otherInputs.request_id)));
   assert.throws(()=>execFileSync('node',[tool,'--open',envelope,'--dir',otherDir,'--output',otherOutput],{stdio:'pipe'}),
     'a round of another project must not open');
   assert(existsSync(join(otherDir,'key.pem')),'a refused round must keep the key');
-  console.log('Recupero senza gh: preparazione, apertura, allegati, chiave cancellata e giro di un altro progetto rifiutato verificati.');
+  // A product with a second DF (Aomidori's Android, Quaderno) names its rounds after it: `--android`
+  // asks for that document, which opens them and refuses a round of the first (until 2026-11-08 the
+  // tool took only 'Aomidori', and Android's 0.10 round was refused after a successful decryption).
+  const android=FEEDBACKS[document+'-android'];
+  if (android) {
+    const androidDir=join(base,'android'),androidOutput=join(base,'out-android','giro.json');
+    const androidInputs=JSON.parse(execFileSync('node',[tool,'--prepare','--dir',androidDir,'--android'],{encoding:'utf8'}));
+    assert.equal(androidInputs.document,document+'-android');
+    const androidPem=Buffer.from(androidInputs.public_key,'base64').toString('utf8');
+    writeFileSync(envelope,JSON.stringify(seal(payload,androidPem,androidInputs.request_id)));
+    assert.throws(()=>execFileSync('node',[tool,'--open',envelope,'--dir',androidDir,'--output',androidOutput],{stdio:'pipe'}),
+      'a round of the first document must not open as the second\'s');
+    writeFileSync(envelope,JSON.stringify(seal({...payload,project:android.project},androidPem,androidInputs.request_id)));
+    execFileSync('node',[tool,'--open',envelope,'--dir',androidDir,'--output',androidOutput],{stdio:'pipe'});
+    assert.equal(JSON.parse(readFileSync(androidOutput,'utf8')).project,android.project);
+  }
+  console.log('Recupero senza gh: preparazione, apertura, allegati, chiave cancellata e giro di un altro progetto rifiutato'
+    +(android?', giro di Android':'')+' verificati.');
 } finally { rmSync(base,{recursive:true,force:true}); }
