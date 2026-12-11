@@ -10,9 +10,12 @@ Prima di distribuire, il workflow verifica SQL, privilegi, due sessioni del brow
 credenziali dell'app GitHub e salvataggio/conflitti/allegati sul progetto Supabase reale.
 Distribuisce quindi la versione candidata su un Worker Cloudflare temporaneo. Chromium
 apre la pagina pubblicata, salva una risposta di prova e la rilegge in una seconda sessione.
-La prova usa il proprietario 0 e una chiave di sessione separata. Il Worker di prova viene
-rimosso anche se il controllo fallisce. Finché questo passaggio non riesce, il documento
-pubblico resta alla versione precedente.
+La prova usa il proprietario 0, una chiave di sessione separata e credenziali GitHub finte,
+quindi nessuno può accedere al Worker di prova. Il Worker di prova è rimosso anche se il
+controllo non riesce; se la rimozione non è confermata, la corsa si ferma, e la corsa
+successiva rimuove per prima cosa ogni Worker di prova rimasto, o si ferma prima di
+pubblicarne un altro. Finché questo passaggio non riesce, il documento pubblico resta alla
+versione precedente.
 La pagina GitHub conserva la bozza locale finché il proprietario non la trasferisce nel
 cloud e ne conferma il recupero su un secondo dispositivo.
 

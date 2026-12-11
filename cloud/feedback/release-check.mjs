@@ -16,19 +16,46 @@ const {
 const python = process.argv[2];
 if (!account || !token || !storageKey || !python) throw Error('Configurazione della prova cloud incompleta.');
 
-const worker = feedbackOf(process.env).worker + '-check-' + randomBytes(9).toString('hex');
+const prefix = feedbackOf(process.env).worker + '-check-';
+const temporary = new RegExp('^' + prefix + '[0-9a-f]{18}$');
+const worker = prefix + randomBytes(9).toString('hex');
 const config = 'cloud/feedback/wrangler.toml';
 const wrangler = 'cloud/feedback/node_modules/.bin/wrangler';
 const directory = mkdtempSync(join(tmpdir(), 'feedback-release-'));
 const secrets = join(directory, 'secrets.json');
 const sessionSecret = randomBytes(32).toString('hex');
+const scripts = `https://api.cloudflare.com/client/v4/accounts/${account}/workers/scripts`;
+const authorization = {Authorization:'Bearer '+token};
 let deployed = false;
+
+// Wrangler lets the process environment override the secrets file: none of these names may
+// reach it, or a real value could replace the check's own.
+const wranglerEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
+  !['GITHUB_CLIENT_ID','GITHUB_CLIENT_SECRET','SUPABASE_SECRET_KEY','SESSION_SECRET','OWNER_ID'].includes(name)));
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {encoding:'utf8', stdio:'inherit', ...options});
   if (result.error) throw result.error;
   if (result.status !== 0) throw Error('Controllo del candidato interrotto: ' + command);
   return result.stdout;
+}
+
+async function remove(name) {
+  const response = await fetch(`${scripts}/${name}`, {
+    method:'DELETE', headers:authorization, signal:AbortSignal.timeout(15000),
+  }).catch(() => null);
+  return Boolean(response && (response.ok || response.status === 404));
+}
+
+// A run whose cleanup failed leaves its Worker online, holding the storage key: every run first
+// removes those, and stops if one stays, so they can never pile up.
+const listing = await fetch(scripts, {headers:authorization, signal:AbortSignal.timeout(15000)});
+if (!listing.ok) throw Error('Impossibile elencare i Worker dell\'account.');
+const {result:existing = [], success} = await listing.json();
+if (!success) throw Error('Impossibile elencare i Worker dell\'account.');
+for (const {id} of existing.filter(({id}) => temporary.test(id))) {
+  if (!await remove(id)) throw Error('Worker di prova rimasto e non rimosso: ' + id);
+  console.log('Rimosso il Worker di prova rimasto da una corsa precedente: ' + id);
 }
 
 try {
@@ -41,7 +68,7 @@ try {
     SESSION_SECRET:sessionSecret,
   }), {mode:0o600});
   deployed = true;
-  run(wrangler, ['deploy','--config',config,'--name',worker,'--var','OWNER_ID:0','--secrets-file',secrets]);
+  run(wrangler, ['deploy','--config',config,'--name',worker,'--var','OWNER_ID:0','--secrets-file',secrets], {env:wranglerEnv});
   const page = run(process.execPath, ['cloud/feedback/deploy-check.mjs',worker], {stdio:['ignore','pipe','inherit']}).trim();
   run(python, ['scripts/feedback-release-check.py',page], {
     env:{...browserEnv, FEEDBACK_RELEASE_SESSION:sessionSecret},
@@ -50,10 +77,7 @@ try {
   rmSync(directory, {recursive:true, force:true});
   if (deployed) {
     // The exact name was generated for this run, so cleanup cannot hit the public Worker.
-    const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/workers/scripts/${worker}`, {
-      method:'DELETE', headers:{Authorization:'Bearer '+token}, signal:AbortSignal.timeout(15000),
-    }).catch(() => null);
-    if (!response || (!response.ok && response.status !== 404)) {
+    if (!await remove(worker)) {
       console.error('Rimozione del Worker temporaneo non confermata: ' + worker);
       process.exitCode = 1;
     }
