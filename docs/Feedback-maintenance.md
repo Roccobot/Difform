@@ -32,8 +32,8 @@ coi passi descritti qui sotto.
   la sessione è impegnata in altre attività o se la modifica riguarda un'altra area (un'altra app,
   un altro sito, un altro servizio).
 - **Una modifica al funzionamento vale per tutti i DF**, quelli di AIV, di Aomidori (Mac e Android)
-  e questo: chi la fa la porta anche negli altri se ne ha gli strumenti, altrimenti la passa a
-  `Tools` nello stesso turno.
+  e di Difform: chi la fa la porta anche negli altri se ne ha gli strumenti, altrimenti la passa a
+  `Tools` nello stesso turno (§ 'Un sistema solo per tutti i DF').
 - **I ripieghi**: se la sessione titolare è impegnata, non risponde o non è disponibile, agisce
   chi ha gli strumenti e le autorizzazioni giusti; senza nessuno si diagnostica il guasto, perché il
   lavoro torni a lei.
@@ -67,6 +67,37 @@ coi passi descritti qui sotto.
 - Le versioni dei file nei link (`?v=`) le calcola `feedback-build.py` dal contenuto di
   ogni file: dopo una modifica a CSS o JS si rigenera la pagina, e `--check` lo ricorda.
 
+### Un sistema solo per tutti i DF
+
+Dal 2026-12-11 (richiesta di Rocco) i DF di AIV, di Aomidori (Mac e Android) e di
+Difform hanno gli stessi file, copiati identici da un repo all'altro: il generatore
+(`scripts/feedback-build.py`), il modello (`scripts/feedback-page.html.in`), lo stile e gli script della
+pagina, le prove (`feedback-check.py`, `feedback-interactive-check.py`, `feedback-cloud-check.py`,
+`feedback-release-check.py`, `feedback-read-test.mjs`, `js-tests/feedback-lines.js`), il lettore
+dei giri (`scripts/feedback-read.mjs`) e l'hook `.githooks/pre-commit`. Quello che è di un prodotto vive
+in un file solo, `scripts/feedback_profiles.py`, accanto al generatore:
+
+- **`PROFILES`**: un profilo per pagina, con la fonte, il registro delle etichette, la pagina, da
+  dove si leggono la versione dell'app e i testi italiani (`plist`, `gradle`, `localizable`,
+  `android`), il titolo, la classe dell'icona, i segni del sistema, i dispositivi, la riga di
+  download (`install`) e il link al DF dell'altra piattaforma (`other`). `semver_only` dice che il
+  prodotto non ha mai avuto giri SlimVer (Difform): una versione a due numeri vale allora SemVer
+  senza la patch (`1.1` è `1.1.0`). Senza `--profile` il generatore usa il primo profilo.
+- **`CHECKS`**: quello che le prove si aspettano dalla pagina di ogni progetto (titolo, dispositivi,
+  riga di download, misure dei segni), col nome del progetto come chiave; la prova lo sceglie dal
+  progetto scritto nella pagina.
+
+Restano di ogni prodotto anche i testi del DF (fonte, registro, pagina generata), le icone e la
+favicon, `publish/feedback-start.js`, che apre la base di dati del browser col nome del prodotto, e
+in `cloud/feedback` i nomi (`feedback-name.mjs`) e lo schema delle versioni (`versions.mjs`). Gli
+altri file nominano un prodotto solo attraverso il profilo o `spec.project`: anche i nomi delle basi
+di dati del browser (`<prodotto>-feedback`, `<prodotto>-feedback-backup`) si ricavano dal progetto
+della pagina, perché copiando un file da un DF all'altro non cambino. Le chiavi di un'etichetta sono
+quelle del commento `<!-- chiavi: -->`, sulla stessa riga separate da spazi o una per riga (le
+chiavi di Difform sono frasi inglesi con gli spazi), e solo senza commento la chiave è l'id senza
+`e-`. Una modifica al funzionamento si fa in un repo e si copia negli altri due nello stesso giro:
+confrontate dopo aver tolto i nomi dei prodotti e delle cartelle, le copie non hanno differenze.
+
 Il giro della pagina è quello della prima riga di `docs/Feedback.md`, `Versione **x.y**` (o
 `x.y.z` per una correzione); `CFBundleShortVersionString` in `Resources/Info.plist`, la fonte unica
 della versione di Difform, fa da tetto, e un giro oltre di lei ferma il generatore. Così fra il
@@ -75,24 +106,13 @@ una nuova versione dell'app.
 
 Le versioni di Difform sono SemVer: a due numeri fino alla 1.1 (`1.0`, `1.1`), sempre a tre dalla
 1.2.0 (`1.3.0`); generatore, Worker, pagina e recupero del giro accettano le due forme.
-⚠️⚠️ **Due adattamenti propri di Difform, che i DF di AIV e di Aomidori non hanno**, perché le loro
-versioni sono SlimVer e qui no (scritti dalla sessione `Tools` il 2026-11-30, voce `Diorama`, e
-completati lo stesso giorno col giro della 1.3.0):
-- **Le versioni si confrontano numero per numero, come interi**, completate a tre numeri (`1.1` vale
-  `1.1.0`, prima di `1.2.0`): `round_key` in `scripts/feedback-build.py` (il tetto della versione
-  dell'app e l'ordine dei giri), `roundOrder` in `publish/feedback-data.js` (il giro cumulativo) e
-  la stessa chiave in `check_cumulative_round` di `scripts/feedback-interactive-check.py`. I DF di
-  AIV e di Aomidori leggono una versione a due numeri come SlimVer, cioè un numero decimale: qui il
-  generatore metteva `999.00` prima di `1.3.0` e non si fermava, e la pagina, con `Number('1.3.0')`,
-  che non è un numero, avrebbe tolto `Altro` e le risposte del giro 1.0 alla prima pagina
-  cumulativa. La prova è `check_cumulative_round`, che col confronto decimale non passa.
-- **Le chiavi delle etichette si scrivono una per riga** nel commento `<!-- chiavi: -->`, perché qui
-  le chiavi sono le frasi inglesi del codice, con gli spazi (`L("...")`); scritte sulla stessa riga
-  di `chiavi:`, si separano agli spazi come in AIV e in Aomidori.
-
-Non sono divergenze funzionali (`Roccobot.md` § '🔁 Il giro del collaudo'): la pagina fa le stesse
-cose, con le versioni di Difform. Il confronto numero per numero dà lo stesso ordine anche alle
-versioni SlimVer a due cifre, quindi portarlo negli altri DF non cambierebbe niente.
+Le versioni si confrontano numero per numero, come interi, completate a tre numeri (`1.1` vale
+`1.1.0`, prima di `1.2.0`): è `semver_only` del profilo (§ 'Un sistema solo per tutti i DF'), che
+vale per `round_key` del generatore (il tetto della versione dell'app e l'ordine dei giri), per
+`roundOrder` di `publish/feedback-data.js` (il giro cumulativo) e per la prova
+`check_cumulative_round`. Letta come SlimVer, cioè come numero decimale, una versione a due numeri
+metteva `999.00` prima di `1.3.0`, e la pagina, con `Number('1.3.0')`, che non è un numero, avrebbe
+tolto `Altro` e le risposte del giro 1.0 alla prima pagina cumulativa (voce `Diorama`, 2026-11-30).
 
 Il sistema è copiato da quello di Aomidori il 2026-11-29 (`Diorama`, richiesta di Rocco: *prepara
 un DF, per il momento clone di Aomidori*) e adattato: un solo dispositivo, il Mac; la build del giro
@@ -116,7 +136,7 @@ del collaudo': una divergenza funzionale non deve esistere).
   riepilogo sotto il titolo è tolta dal 2026-11-08 nei tre DF (scelta `Riepilogo-01` di Rocco,
   `docs/Removed.md` del repo di Aomidori). Nel DF di Difform la riga di download è il link
   `Scarica Difform x.y da GitHub` all'ultima release del repo, la versione completa
-  (`install_href` del profilo in `scripts/feedback-build.py`). Un link a un documento esterno (per esempio una proposta di interfaccia)
+  (`install` del profilo `mac` in `scripts/feedback_profiles.py`). Un link a un documento esterno (per esempio una proposta di interfaccia)
   va in testa, subito dopo quella riga, **finché serve**: chiusa la decisione che lo riguarda,
   si toglie.
 - ⚠️⚠️ **Ogni file che una prova cita ha la sua scorciatoia nel documento** (regola di Rocco,
@@ -523,7 +543,12 @@ del collaudo': una divergenza funzionale non deve esistere).
     gli spazi), per raccogliere in una scheda le stringhe della stessa funzione;
   - letto il giro e applicate le sue riscritture, `python3 scripts/feedback-build.py
     --approve-labels` scrive nel registro il testo in vigore di ogni chiave coperta, e le
-    etichette escono dal DF successivo.
+    etichette escono dal DF successivo;
+  - **una chiave che l'app non ha più esce dal registro da sé** (richiesta di Rocco del
+    2026-11-14, quando il giro 1.2.0 di AIV ne ha trovate 30, rimaste dopo che le stringhe erano
+    state tolte): ogni costruzione della pagina, e `--approve-labels`, la tolgono e la nominano, e
+    `--check` si ferma su un registro che ne ha ancora una, quindi un commit del DF non ne
+    contiene. Lo prova `check_gone_keys` di `scripts/feedback-interactive-check.py`.
 
   Quando una feature introduce o aggiorna copy italiano di
   interfaccia (paragrafi, pulsanti, toast, voci, ...), l'agente può redigere la proposta e
@@ -752,7 +777,7 @@ conservazione illimitata né considerare un dump SQL una copia degli allegati St
    introduce o aggiorna prove di collaudo per una **nuova versione app**. Un ritocco **solo
    UX/documentale** del DF (layout, Altro, controlli, copy di manutenzione) si pubblica subito su
    Feedback cloud **senza** una build nuova. L'intestazione della pagina rimanda all'ultima release
-   di GitHub (`install_text` e `install_href` del profilo in `scripts/feedback-build.py`): se la
+   di GitHub (`install` del profilo `mac` in `scripts/feedback_profiles.py`): se la
    build del giro non è ancora pubblicata là, la voce del giro dice dove trovarla, col percorso e il
    pulsante `Copia`. Per l'edizione del Mac App Store, quando avrà un giro suo, il canale è
    TestFlight, come in Aomidori.
@@ -774,30 +799,30 @@ conservazione illimitata né considerare un dump SQL una copia degli allegati St
    node scripts/js-tests/feedback-lines.js publish/feedback.html
    ```
 
-   Il controllo misura anche le righe vere della pagina, in Chromium (`check_line_ends`, come in
-   AIV), e l'ultimo comando le misura in WebKit, il motore di Safari (una volta sola, prima:
-   `npm install --prefix scripts/js-tests`; WebKit c'è sul Mac, non nei container del cloud), alla larghezza di un
-   telefono e di un desktop: nessuna riga finisce con una parola di una o due lettere, né con un numero la cui
-   unità va a capo (Legatura, 2.10). Il generatore lega quelle parole a ciò che segue con uno
+   Il controllo misura anche le righe vere della pagina, in Chromium (`check_line_ends`), e
+   l'ultimo comando le misura in WebKit, il motore di Safari (una volta sola, prima: `npm install
+   --prefix scripts/js-tests`; WebKit c'è sul Mac, non nei container del cloud), a 360, 390, 412 e
+   1280 px: nessuna riga finisce con una parola di una o due lettere, né con un numero la cui unità
+   va a capo (`Legatura`, 2026-10-17). Il generatore lega quelle parole a ciò che segue con uno
    spazio unificatore, anche nel codice e nei titoli delle etichette; il testo proposto di
-   un'etichetta resta com'è. Dal 2026-11-13 (rilievi DF-12 e DF-13 del giro `Vaglio`, portati da
-   AIV) lega anche i segni consequenziali (`→`, `›`, `>`) alla parola prima e a quella dopo, anche
-   nel codice, e l'ultima parola di un titolo sotto i dieci caratteri alla precedente (`bind_title`,
-   per prove, etichette e domande); i due controlli guardano anche quelli, a 360, 390, 412 e 1280
-   px. Una catena lunga legata per intero può uscire dalla pagina a 320 e 360 px: si riscrive in due
-   pezzi nella fonte, come AIV ha fatto con due delle sue. Dal 2026-10-17 lega anche lo spazio dopo un grassetto, un corsivo
-   o un link che finisce con una parola corta (`tie_after`: in *note A e* seguito da un **B** in
-   grassetto lo spazio dopo la B appartiene al testo che segue, dove `bind` non vede la parola),
-   e la frase fissa delle etichette in `scripts/feedback-page.html.in` ha i suoi `&nbsp;` scritti
-   a mano, perché il modello non passa dal generatore. Li ha trovati la prova gemella di AIV, che
-   misura le stesse righe in Chromium.
+   un'etichetta resta com'è. Dal 2026-11-13 (rilievi DF-12 e DF-13 del giro `Vaglio`) lega anche i
+   segni consequenziali (`→`, `›`, `>`) alla parola prima e a quella dopo, anche nel codice, e
+   l'ultima parola di un titolo sotto i dieci caratteri alla precedente (`bind_title`, per prove,
+   etichette e domande); i due controlli guardano anche quelli. Una catena lunga legata per intero
+   può uscire dalla pagina a 320 e 360 px: si riscrive in due pezzi nella fonte. Lega anche lo
+   spazio dopo un grassetto, un corsivo o un link che finisce con una parola corta (`tie_after`: in
+   *note A e* seguito da un **B** in grassetto lo spazio dopo la B appartiene al testo che segue,
+   dove `bind` non vede la parola), e la frase fissa delle etichette in `scripts/feedback-page.html.in`
+   ha i suoi `&nbsp;` scritti a mano, perché il modello non passa dal generatore. Nel foglio di
+   stile, `text-wrap: pretty` su tutta la pagina.
 
-   Dal 2026-10-17 i primi tre comandi, senza quello in WebKit, sono anche il cancello del
-   flusso `feedback-cloud.yml`, che non pubblica una pagina diversa dalle fonti o che non
-   supera il controllo. Dal 2026-11-13 (scelta `Controllo-01` di Rocco sul rilievo DF-05 del giro
-   `Vaglio`) il secondo, `--check` per le due pagine, gira anche nell'hook `.githooks/pre-commit`
-   quando il commit tocca una fonte, un registro delle etichette, una pagina o il generatore: il
-   flusso parte solo dopo il merge, e una pagina non rigenerata si ferma prima, senza minuti.
+   I primi tre comandi, senza quello in WebKit, sono anche il cancello del flusso
+   `feedback-cloud.yml`, che non pubblica una pagina diversa dalle fonti o che non supera il
+   controllo. Dal 2026-11-13 (scelta `Controllo-01` di Rocco sul rilievo DF-05 del giro `Vaglio`)
+   `--check` gira anche nell'hook `.githooks/pre-commit`, per ogni profilo di
+   `scripts/feedback_profiles.py`, quando il commit tocca una fonte, un registro delle etichette, una
+   pagina, il generatore o i profili: il flusso parte solo dopo il merge, e una pagina non
+   rigenerata si ferma prima, senza minuti.
 
    Con un giro senza prove aperte il controllo verifica che la pagina parta senza errori e
    senza schede, poi genera una copia temporanea con una prova di sintesi (lo stesso

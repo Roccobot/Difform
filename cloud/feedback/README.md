@@ -31,6 +31,14 @@ HttpOnly, SameSite=Lax, scade dopo sette giorni. Token e secret rimangono sul se
 nessuna credenziale di GitHub o Cloudflare entra nei file pubblicati o nella memoria
 persistente del browser. Le scritture richiedono l'origine corretta e una versione ETag.
 
+I nomi del servizio vivono in un posto solo, [feedback-name.mjs](feedback-name.mjs) (dal
+2026-11-13, rilievo DF-17 del giro `Vaglio`): il Worker `difform-feedback`, il bucket con lo stesso
+nome, le tabelle e le funzioni `difform_feedback_*`, il progetto che una bozza deve dichiarare (`Difform`)
+e la pagina servita a `/feedback`. È la forma del DF di Aomidori, che con lo stesso codice serve
+il documento del Mac e quello di Android: un confronto fra i repo dei DF mostra così le sole
+differenze di progetto. `worker-test.mjs` controlla che siano i nomi di `wrangler.toml` e di
+`supabase-setup.sql`, che restano scritti per esteso.
+
 Il documento sul Worker usa il cloud come unica memoria persistente. La copia su GitHub Pages
 non è più pubblicata dal 2026-10-03: una vecchia bozza locale, se mai servisse, si recupera
 aprendo in locale la pagina presa dalla storia git, esportando il JSON e importandolo sul Worker.

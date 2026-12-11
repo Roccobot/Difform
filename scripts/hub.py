@@ -6,7 +6,7 @@ them in the same two places the git hooks look (`.githooks/pre-commit`): the hub
 repo, or, on GitHub, the `.roccobot-hub` folder that the workflow checks out (like the hub's own
 `dependencies.yml`).
 
-Use, from a tool of this folder (scripts/) (run as a script, so this folder is on `sys.path`):
+Use, from a tool of this folder (run as a script, so this folder is on `sys.path`):
     import hub
     _spec = importlib.util.spec_from_file_location('browser', hub.script('browser.py'))
 

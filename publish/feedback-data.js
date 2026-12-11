@@ -42,8 +42,8 @@ const allowedMime = ["image/png", "image/jpeg", "image/webp", "image/gif", "imag
 // from 2026-10-03 to then the page asked none). Answers to questions no longer on the page are
 // kept as they are: the Worker requires the key, and an import must give them back unchanged.
 // The devices of the page, from the fields of its dialog (feedback-build.py's profile): `device`
-// for the Mac, the key schema 1 has always had; a profile with more devices adds its own keys, as
-// AIV's `tablet`.
+// for the Mac or the phone, the key schema 1 has always had; a profile with more devices adds its
+// own keys, as the `tablet` of the Android DFs.
 const DEVICE_KEYS = [...document.querySelectorAll("#devices-dialog input")].map((field) => field.id);
 const blank = () => ({
   schema: 1,
@@ -130,7 +130,7 @@ function validate(raw) {
       throw Error("Campo non valido: " + key);
     clean[key] = raw[key];
   }
-  // A device other than `device` is optional, as AIV's `tablet`: a draft from before it has none.
+  // A device other than `device` is optional, as the `tablet`: a draft from before it has none.
   for (const key of DEVICE_KEYS.filter((key) => key !== "device")) {
     if (raw[key] === undefined) continue;
     if (typeof raw[key] !== "string" || raw[key].length > 100000)
@@ -234,17 +234,26 @@ function validate(raw) {
   }
   return clean;
 }
-// The order of two Difform versions, SemVer compared part by part as integers and padded to
-// three (1.1 is 1.1.0, before 1.2.0): negative when a comes first, zero when equal.
+// The order of two rounds, negative when a comes first, as round_key of feedback-build.py: SlimVer
+// as a decimal number, SemVer part by part, every SemVer after every SlimVer (AIV's `Ripartenza`).
+// A document with `semverOnly` (Difform, which never used SlimVer) reads a version of two numbers
+// as SemVer with the patch left out: 1.1 is 1.1.0, before 1.2.0. A version in neither scheme gives
+// NaN, so a draft that has one never goes on with a round (Aomidori's guard, 2026-12-04).
 function roundOrder(a, b) {
-  const parts = (text) => [...String(text).split(".").map(Number), 0, 0].slice(0, 3);
-  const [x, y] = [parts(a), parts(b)];
-  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  const key = (v) => {
+    if (!/^\d+\.\d+(?:\.\d+)?$/.test(v)) return null;
+    const parts = String(v).split(".").map(Number);
+    if (spec.semverOnly) return [1, ...parts, 0].slice(0, 4);
+    return parts.length === 3 ? [1, ...parts] : [0, Number(v), 0, 0];
+  };
+  const x = key(a), y = key(b);
+  if (!x || !y) return NaN;
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
   return 0;
 }
 function alignDocumentVersion() {
   // A new release of the document clears the free fields (rounds 3.25-3.30, 3.37 note A).
-  // The Mac stays, and so do decisions. The 'I installed this version' confirmation resets: it
+  // The devices stay, and so do decisions. The 'I installed this version' confirmation resets: it
   // belongs to the new round.
   // A new round that does not go on with the previous one starts from scratch (the user's choice
   // B1 of 2026-10-16): the round he sent delivered every answer and label revision, so a test
@@ -260,11 +269,9 @@ function alignDocumentVersion() {
   // version to install. The round can go on for more releases in a row (6.20, 6.21 and 6.22,
   // the user's go-ahead of 2026-10-15), so a draft saved on any page of the series keeps them,
   // from the round named up to this one. Until 6.22 only a draft of the round named did, and a
-  // draft saved on the 6.21 page lost Altro on the 6.22 one. Difform's versions are SemVer, with
-  // two numbers up to 1.1 and three from 1.2.0, so they compare part by part as integers
-  // (roundOrder, like round_key of feedback-build.py). AIV's and Aomidori's pages compare
-  // SlimVer as decimal numbers: here Number('1.3.0') is NaN, and the 1.3.0 page dropped Altro
-  // and the answers of the 1.0 round it continues.
+  // draft saved on the 6.21 page lost Altro on the 6.22 one. Versions compare with roundOrder,
+  // like round_key of feedback-build.py: as decimal numbers, `Number('1.3.0')` is NaN, and
+  // Difform's 1.3.0 page dropped Altro and the answers of the 1.0 round it continues.
   if (draft.version === spec.version) return;
   const goesOn =
     Boolean(spec.continues) &&
@@ -295,10 +302,14 @@ function alignDocumentVersion() {
 // - the copy keeps the cloud revision it starts from (`from`), and is offered back when the cloud
 //   is still at that revision. Until 6.28 the device's clock was compared with the server's, and a
 //   phone a few seconds behind hid the very edit the copy was there to save.
+// The database is named after the product's first word, `difform-feedback-backup`,
+// `aiv-feedback-backup`, `aomidori-feedback-backup` (Aomidori's Mac and Android pages live on two
+// origins, so one name serves both): the names the three DFs had before they shared this file.
+const BACKUP_NAME = spec.project.split(" ")[0].toLowerCase() + "-feedback-backup";
 let backupBase = null;
 function backupStore(mode) {
   if (!backupBase) backupBase = new Promise((resolve, reject) => {
-    const request = indexedDB.open("difform-feedback-backup", 1);
+    const request = indexedDB.open(BACKUP_NAME, 1);
     request.onupgradeneeded = () => request.result.createObjectStore("copies");
     request.onerror = () => { backupBase = null; reject(request.error); };
     request.onsuccess = () => {
@@ -408,7 +419,7 @@ function summary() {
     draft.installed === spec.version
       ? `Versione installata: ${spec.version} (confermata)`
       : `Versione installata: non confermata`,
-    // Each device with its name as the header shows it: Mac, or Telefono and Tablet.
+    // Each device with its name as the header shows it: Mac, or the phone and the tablet.
     ...[...document.querySelectorAll(".device-row")].map((row) =>
       `${row.querySelector("strong").textContent}: ${draft[row.querySelector(".device-edit").dataset.field] || "Non indicato"}`),
     "",

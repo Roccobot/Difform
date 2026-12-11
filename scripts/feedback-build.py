@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Build the static feedback document from the canonical Markdown and app version."""
+"""Build the static feedback document from the canonical Markdown and app version.
+
+One generator for every DF (AIV, Aomidori's Mac and Android, Difform), the same file in each
+repository: what belongs to a product (its source, page, version, interface texts and header)
+lives in the profiles of feedback_profiles.py, next to this file. `--profile NAME` picks one;
+without it, the first of the table."""
 from pathlib import Path
 import hashlib
 import html
@@ -7,62 +12,89 @@ import json
 import plistlib
 import re
 import sys
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
+SELF = Path(__file__).resolve().relative_to(ROOT).as_posix()
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from feedback_profiles import PROFILES  # noqa: E402
+
+# A round is `x.yy` (SlimVer) or `x.y.z` (SemVer); a test is its round and a number. Historical
+# SlimVer rounds keep their identifiers after a product moves to SemVer.
+VERSION_PATTERN = r'\d+\.\d+(?:\.\d+)?'
+IDENTIFIER_PATTERN = VERSION_PATTERN + r'-\d+'
 # The three outcomes are written here only: the page reads them from the embedded data, and the
 # CSS colours an outcome through its kind, never through its label.
 OUTCOMES = [('Tutto OK', 'ok'), ('Accettabile', 'warn'), ('Non approvato', 'bad')]
 
 
-def plist_version():
-    """The Mac app's version, CFBundleShortVersionString in Resources/Info.plist, its only source."""
-    return plistlib.loads((ROOT / 'Resources/Info.plist').read_bytes())['CFBundleShortVersionString']
+def plist_version(path):
+    """A Mac app's version, CFBundleShortVersionString in its Info.plist, its only source."""
+    return plistlib.loads((ROOT / path).read_bytes())['CFBundleShortVersionString']
+
+
+def gradle_version(path):
+    """An Android app's version, versionName in its build.gradle.kts, its only source."""
+    found = re.search(r'^\s*versionName\s*=\s*"(' + VERSION_PATTERN + r')"', (ROOT / path).read_text(encoding='utf-8'), re.M)
+    if not found:
+        raise SystemExit(f'versionName non trovato in {path}')
+    return found[1]
 
 
 def strings_localizable(path):
     """The Mac's Italian interface texts, `"key" = "text";` per line, with \\" and \\n unescaped."""
     texts = {}
     entry = re.compile(r'^"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)";\s*$')
-    for line in path.read_text(encoding='utf-8').splitlines():
+    for line in (ROOT / path).read_text(encoding='utf-8').splitlines():
         match = entry.match(line)
         if match:
             texts[match[1]] = re.sub(r'\\(.)', lambda m: '\n' if m[1] == 'n' else m[1], match[2])
     return texts
 
 
-# The profile of the document: the product's source, page, version, interface texts and header. One
-# generator, template and set of page scripts, cloned from Aomidori's DF (Diorama, 2026-11-29);
-# `--profile` picks another product's when the table has one. Where the tester gets the round's
-# build is the product's own channel, the one the gate of docs/Feedback-maintenance.md checks
-# before a round goes out: the full version's GitHub releases.
-PROFILES = {
-    'mac': dict(
-        project='Difform', source='docs/Feedback.md', output='publish/feedback.html',
-        approved='docs/Labels-approved.json', version=plist_version,
-        strings=lambda: strings_localizable(ROOT / 'Resources/it.lproj/Localizable.strings'),
-        strings_name='it.lproj/Localizable.strings',
-        install_text='Scarica Difform {version} da GitHub',
-        install_href='https://github.com/Roccobot/Difform/releases/latest',
-        # The app icon as the site shows it (roccobot.github.io/Difform/images/icon.png), and its
-        # dark look, rendered by Icon Composer from Assets/Icon/Difform.icon at the same size
-        # (ictool, rendition Dark, 512px, on a GitHub Mac: Rocco's choice Icona-01, 2026-11-30).
-        icons=('assets/icon.png', 'assets/icon-dark.png'),
-        # The header's title: the app's name, and its platform as marks beside it (Rocco's choice
-        # Titoli-03 for Aomidori, 2026-11-02): Apple's apple and a laptop. `title_short`, when a
-        # profile has one, replaces the title on a screen where it does not fit (feedback-ui.js,
-        # fitTitleRow).
-        title='Difform', platform='macOS', marks=['os-apple', 'device-laptop'],
-        # The devices of the round, each with its key in the draft (`device` is schema 1's), its row
-        # in the header and its field in the dialog.
-        devices_title='Il tuo Mac',
-        devices=[dict(key='device', label='Mac', edit='device-edit-mac', aria='Modifica il Mac',
-                      field='Modello e versione di macOS', example='Per esempio: MacBook Pro M4, macOS 26')]),
-}
-PROFILE_NAME = sys.argv[sys.argv.index('--profile') + 1] if '--profile' in sys.argv else 'mac'
+def android_text(element):
+    """A text of an Android resource as the app shows it: `\\'`, `\\"`, `\\n`, `\\t` and `\\uXXXX`
+    unescaped, as the resource compiler does (until 2026-12-11 AIV's DF showed `\\'`)."""
+    text = ''.join(element.itertext())
+    return re.sub(r'\\(u[0-9a-fA-F]{4}|.)',
+                  lambda m: chr(int(m[1][1:], 16)) if len(m[1]) == 5 else {'n': '\n', 't': '\t'}.get(m[1], m[1]),
+                  text)
+
+
+def strings_android(folder):
+    """Android's Italian interface texts: every XML of the folder, as Android merges them (since
+    AIV's 6.30, F50 of the 6.25 review: the six strings of `healing.xml` were never seen as new
+    or changed). A plural is its quantities, an array its items; the untranslatable texts are
+    left out (they are names, not texts to approve). No folder yet, no texts yet."""
+    texts = {}
+    for file in sorted((ROOT / folder).glob('*.xml')):
+        for element in ET.parse(file).getroot():
+            name = element.get('name')
+            if element.get('translatable') == 'false':
+                continue
+            if element.tag == 'string':
+                texts[name] = android_text(element)
+            elif element.tag == 'plurals':
+                texts[name] = ' | '.join(f"{item.get('quantity')}: {android_text(item)}" for item in element)
+            elif element.tag == 'string-array':
+                texts[name] = ' | '.join(android_text(item) for item in element)
+    return texts
+
+
+READERS = {'plist': plist_version, 'gradle': gradle_version,
+           'localizable': strings_localizable, 'android': strings_android}
+PROFILE_NAME = sys.argv[sys.argv.index('--profile') + 1] if '--profile' in sys.argv else next(iter(PROFILES))
 if PROFILE_NAME not in PROFILES:
-    raise SystemExit(f'Profilo sconosciuto: {PROFILE_NAME} (mac)')
+    raise SystemExit(f'Profilo sconosciuto: {PROFILE_NAME} ({", ".join(PROFILES)})')
 PROFILE = PROFILES[PROFILE_NAME]
 PROJECT = PROFILE['project']
+BUILD_COMMAND = SELF + ('' if PROFILE_NAME == next(iter(PROFILES)) else ' --profile ' + PROFILE_NAME)
+
+
+def read(spec):
+    """A profile's `version` or `strings`: the reader's name and its path."""
+    kind, path = spec
+    return READERS[kind](path)
 
 
 def option(name, default):
@@ -75,30 +107,34 @@ def option(name, default):
 
 
 md = option('--source', ROOT / PROFILE['source']).read_text(encoding='utf-8')
-# The round of the page is the one the source declares on its first line, `Versione **x.yy**`, since
-# AIV's 6.29 (H34 of the 6.25 review); the app's version, CFBundleShortVersionString in
-# Resources/Info.plist, only bounds it. Until then the round came from the app's version, so between
-# the version bump and its release the page could not be rebuilt (a touch to its CSS or JS changes
-# the `?v=`) without moving it to a round whose ZIP did not exist yet.
-app_version = PROFILE['version']()
-declared = re.search(r'^Versione \*\*(\d+\.\d+(?:\.\d+)?)\*\*', md, re.M)
+# The round of the page is the one the source declares on its first line, `Versione **x.yy**` or
+# `Versione **x.y.z**`, since AIV's 6.29 (H34 of the 6.25 review); the app's version only bounds it.
+# Until then the round came from the app's version, so between the version bump and its release
+# the page could not be rebuilt (a touch to its CSS or JS changes the `?v=`) without moving it to a
+# round whose build did not exist yet.
+app_version = read(PROFILE['version'])
+declared = re.search(r'^Versione \*\*(' + VERSION_PATTERN + r')\*\*', md, re.M)
 if not declared:
-    raise SystemExit(f'{PROFILE["source"]} deve dire il suo giro nella prima riga: Versione **x.yy**')
+    raise SystemExit(f'{PROFILE["source"]} deve dire il suo giro nella prima riga: Versione **x.yy** o **x.y.z**')
 version = declared[1]
 
 
 def round_key(text):
-    """The order of a round or version. Difform never used SlimVer: its 1.0 and 1.1 were SemVer
-    with two numbers, and from 1.2.0 it has three, so every version compares part by part as
-    integers, padded to three (1.1 is 1.1.0, before 1.2.0). AIV's and Aomidori's generators
-    read a two-part version as SlimVer, which here put 999.00 before 1.3.0."""
-    parts = [int(part) for part in text.split('.')]
-    return tuple(parts + [0] * (3 - len(parts)))
+    """The order of a round or version, as roundOrder in feedback-data.js. SlimVer compares as a
+    decimal number, SemVer part by part, and every SemVer comes after every SlimVer (AIV's
+    `Ripartenza`; DF-14 of the Vaglio review, 2026-11-13, for the order of Aggiornamenti recenti).
+    A profile with `semver_only` never used SlimVer: there a version of two numbers is SemVer with
+    the patch left out (Difform's 1.0 and 1.1 come before 1.2.0), and read as SlimVer it put
+    999.00 before 1.3.0."""
+    parts = text.split('.')
+    if PROFILE.get('semver_only'):
+        return (1, *map(int, parts + ['0'] * (3 - len(parts))))
+    return (1, *map(int, parts)) if len(parts) == 3 else (0, float(text), 0, 0)
 
 
 if round_key(version) > round_key(app_version):
     raise SystemExit(f'Il giro {version} di {PROFILE["source"]} supera la versione dell\'app {app_version}.')
-identifiers = re.findall(r'^\| (\d+\.\d+(?:\.\d+)?-\d+) \|', md, re.M)
+identifiers = re.findall(r'^\| (' + IDENTIFIER_PATTERN + r') \|', md, re.M)
 items = []
 # The words that may not end a line (Legatura, the user's note on the 2.01 round: a word of one or
 # two letters left alone at the end of a line, `a`, `di`, `il`, or a number apart from its unit):
@@ -175,8 +211,9 @@ def inline_md(text):
                 code = text[i + 1:j]
                 if LOCAL_PATH.match(code):
                     # A path has no spaces: a break opportunity after each slash lets a long one
-                    # (`~/Developer/_TestFiles/Difform/Assenza`, 347px) wrap on a 320px phone
-                    # instead of widening the page. Copia still copies it whole, from data-path.
+                    # wrap on a 320px phone instead of widening the page (Difform's 1.3.0 round,
+                    # 2026-11-30: a 347px path made its page 408px wide, and the floating keys
+                    # could not be tapped). Copia still copies it whole, from data-path.
                     out.append("<code>" + "/<wbr>".join(html.escape(part) for part in code.split("/")) + "</code>")
                 else:
                     out.append("<code>" + html.escape(bind(code)) + "</code>")
@@ -281,7 +318,7 @@ if len(blocks) != len(identifiers):
 for match in re.finditer(r'^## (\d+)\. ([^\n]+)\n(.*?)(?=^## |\Z)', md, re.M | re.S):
     number = int(match[1])
     identifier = identifiers[number - 1]
-    others = sorted(set(re.findall(r'(?<![\d.])(\d+\.\d+(?:\.\d+)?-\d+)\b', match[3])) & set(identifiers) - {identifier})
+    others = sorted(set(re.findall(r'(?<![\d.])(' + IDENTIFIER_PATTERN + r')\b', match[3])) & set(identifiers) - {identifier})
     if others:
         raise SystemExit(f'Contrassegno: il blocco {number} è la scheda {identifier}, ma nel testo nomina '
                          f'{", ".join(others)}; una scheda ha una sigla sola, la sua.')
@@ -293,12 +330,10 @@ for match in re.finditer(r'^## (\d+)\. ([^\n]+)\n(.*?)(?=^## |\Z)', md, re.M | r
     items.append(dict(id=identifier, version=identifier.rsplit('-', 1)[0], title=match[2],
                       paragraphs=paragraphs))
 # Optional "Etichette testuali" section: each `### id[ · title]` heading plus its body is the
-# proposed Italian text. The string keys a label covers are its id without `e-` and the ones
-# named in a `<!-- chiavi: a b c -->` comment, so one card can hold a family of short strings.
+# proposed Italian text. The string keys a label covers are the ones named in a `<!-- chiavi: a b c
+# -->` comment, so one card can hold a family of short strings, or else its id without `e-`.
 labels = []
 label_keys = set()
-# The keys taken from a label's id, which may be only a name for the card (e-aggiornamenti).
-id_keys = set()
 labels_match = re.search(r'^## Etichette testuali\n(.*?)(?=^## |\Z)', md, re.M | re.S)
 if labels_match:
     for lm in re.finditer(r'^### ([^\n]+)\n(.*?)(?=^### |\Z)', labels_match[1], re.M | re.S):
@@ -320,16 +355,20 @@ if labels_match:
         if a11y:
             entry['a11y'] = True
         labels.append(entry)
-        id_key = entry['id'][2:] if entry['id'].startswith('e-') else entry['id']
-        label_keys.add(id_key)
-        id_keys.add(id_key)
+        # The card's id is its key only when it names no keys of its own (AIV's 8.61: `e-fabulous`
+        # lists its five keys, and `fabulous`, the product name, is not translated, so
+        # --approve-labels stopped on it). Keys with spaces (Difform's are English sentences) are
+        # written one per line after `chiavi:`; on the same line they are split at spaces.
+        named_keys = []
         for comment in re.findall(r'<!--(.*?)-->', raw, re.S):
             named = re.match(r'\s*chiavi:(.*)', comment, re.S)
             if named:
-                # Difform's keys are English sentences with spaces: written one per line after
-                # `chiavi:`, each line is a key; on the same line they are split at spaces.
                 lines = [line.strip() for line in named[1].split('\n')[1:] if line.strip()]
-                label_keys.update(lines or named[1].replace(',', ' ').split())
+                named_keys.extend(lines or named[1].replace(',', ' ').split())
+        if named_keys:
+            label_keys.update(named_keys)
+        else:
+            label_keys.add(entry['id'][2:] if entry['id'].startswith('e-') else entry['id'])
 
 
 # Optional "Domande" section, after the tests and before the labels (the user's rule of
@@ -385,25 +424,56 @@ if len({question['id'] for question in questions}) != len(questions):
 # 2026-10-08 after the DFs from 4.02 to 4.64 showed none while 64 texts came in). The approved
 # texts live in docs/Labels-approved.json; `--approve-labels` records the current text of every
 # key the labels cover, once his answers to them are applied. A throwaway build (`--source`)
-# skips the check: it exercises the page, it is not a document.
-APPROVED = ROOT / PROFILE['approved']
-italian_strings = PROFILE['strings']
+# skips the check: it exercises the page, it is not a document. `--approved FILE` points the
+# build to another registry, so `feedback-interactive-check.py` can exercise the cleanup below.
+APPROVED = option('--approved', ROOT / PROFILE['approved'])
+
+
+def italian_strings():
+    return read(PROFILE['strings'])
+
+
+def save_approved(approved):
+    APPROVED.write_text(json.dumps(dict(sorted(approved.items())), ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+
+
+def drop_gone(approved, current):
+    """A key the app no longer has leaves the registry (Rocco's request of 2026-11-14, after AIV's
+    1.2.0 round found 30 of them, kept since the strings were removed: until then nothing took
+    a key out). Every build that writes the page cleans the registry, and `--check` stops on a
+    registry that still has one, so a commit of the DF never carries them."""
+    gone = sorted(key for key in approved if key not in current)
+    if gone and '--check' in sys.argv:
+        raise SystemExit('Il registro ' + APPROVED.name + ' ha ' + str(len(gone)) + ' chiavi che l\'app non ha più: ' +
+                         ', '.join(gone) + '. Esegui ' + BUILD_COMMAND + ', che le toglie.')
+    for key in gone:
+        del approved[key]
+        print(f'tolta dal registro {key}: non è più in {PROFILE["strings_name"]}')
+    return bool(gone)
 
 
 if '--approve-labels' in sys.argv:
     current, approved = italian_strings(), json.loads(APPROVED.read_text(encoding='utf-8'))
+    drop_gone(approved, current)
     for key in sorted(label_keys):
-        if key not in current and key in id_keys:
-            continue
         if key not in current:
             raise SystemExit(f'Etichetta {key}: la chiave non esiste in {PROFILE["strings_name"]}')
         approved[key] = current[key]
         print(f'approvata {key}: {current[key]}')
-    APPROVED.write_text(json.dumps(dict(sorted(approved.items())), ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    save_approved(approved)
     sys.exit(0)
+if '--source' not in sys.argv or '--approved' in sys.argv:
+    current, approved = italian_strings(), json.loads(APPROVED.read_text(encoding='utf-8'))
+    if drop_gone(approved, current):
+        save_approved(approved)
 if '--source' not in sys.argv:
-    approved = json.loads(APPROVED.read_text(encoding='utf-8'))
-    unsubmitted = [key for key, text in italian_strings().items()
+    # A label whose key is not a text of the app could not be approved after the round (Aomidori's
+    # 0.96 card `e-comic_fit`, whose texts are `comic_fit_width` and `comic_fit_height`): stop here.
+    unknown = sorted(label_keys - current.keys())
+    if unknown:
+        raise SystemExit('Etichette con chiavi che non esistono in ' + PROFILE['strings_name'] + ': ' + ', '.join(unknown) +
+                         '. La chiave della card è un testo dell\'app, oppure le chiavi vanno nel commento "chiavi:".')
+    unsubmitted = [key for key, text in current.items()
                    if approved.get(key) != text and key not in label_keys]
     if unsubmitted:
         raise SystemExit('Testi italiani nuovi o cambiati senza etichetta nel DF (' + str(len(unsubmitted)) +
@@ -415,12 +485,14 @@ data = dict(project=PROJECT, version=version,
             items=[{key: item[key] for key in ('id', 'version', 'title')} for item in items],
             questions=questions, labels=labels,
             outcomes=[dict(label=label, kind=kind) for label, kind in OUTCOMES])
+if PROFILE.get('semver_only'):
+    data['semverOnly'] = True
 # A cumulative document (the rule of 2026-10-12: with the exception the new version is released and
 # the document goes on at once) names the round it continues on a line of its own,
 # `Prosegue il giro **2.00**.`; the page keeps a draft's Altro for that round and for the cumulative
 # pages that came after it, up to this one (the user's choice A1 of 2026-10-15, ported from AIV).
 # It must be an older round with tests still on the page, or the line would keep the notes of nothing.
-continued = re.search(r'^Prosegue il giro \*\*(\d+\.\d+(?:\.\d+)?)\*\*', md, re.M)
+continued = re.search(r'^Prosegue il giro \*\*(' + VERSION_PATTERN + r')\*\*', md, re.M)
 if continued:
     if round_key(continued[1]) >= round_key(version) or not any(item['version'] == continued[1] for item in items):
         raise SystemExit(f'Prosegue il giro {continued[1]}: deve essere un giro precedente con prove ancora in pagina')
@@ -448,7 +520,7 @@ concluded_match = re.search(r'^## Aggiornamenti recenti\n(.*?)(?=^## |\Z)', md, 
 if concluded_match:
     for line in concluded_match[1].splitlines():
         cells = [c.strip() for c in line.strip().strip('|').split('|')]
-        if len(cells) < 5 or not re.fullmatch(r'\d+\.\d+(?:\.\d+)?-\d+', cells[1]):
+        if len(cells) < 5 or not re.fullmatch(IDENTIFIER_PATTERN, cells[1]):
             continue
         concluded.append(cells[:5])
 def part(label, text):
@@ -510,12 +582,27 @@ if questions:
     parts.append('</section>')
     questions_html = ''.join(parts)
 
-install_text = html.escape(PROFILE['install_text'].format(version=version))
-if PROFILE['install_href']:
+# Where the tester gets the round's build (AIV's Sportello, 2026-10-19) is the product's own
+# channel, the one the gate of docs/Feedback-maintenance.md checks before a round goes out: one link
+# (`href`), several after a label (`verb` and `links`, AIV's row since 2026-11-10, where the label
+# goes when the row does not fit: fitInstallRow), or, without an address, a line that says where.
+install = PROFILE['install']
+if install.get('links'):
+    install_html = ('<span class="install-source"><span class="install-verb">' + html.escape(install['verb']) + '</span>'
+                    + ''.join('<a target="_blank" rel="noopener noreferrer" href="' + html.escape(href.format(version=version))
+                              + '">' + html.escape(text) + '</a>' for text, href in install['links'])
+                    + '</span>')
+elif install.get('href'):
     install_html = ('<a class="install-source" target="_blank" rel="noopener noreferrer" href="'
-                    + html.escape(PROFILE['install_href'].format(version=version)) + '">' + install_text + '</a>')
+                    + html.escape(install['href'].format(version=version)) + '">'
+                    + html.escape(install['text'].format(version=version)) + '</a>')
 else:
-    install_html = '<span class="install-source">' + install_text + '</span>'
+    install_html = '<span class="install-source">' + html.escape(install['text'].format(version=version)) + '</span>'
+# The other platform's DF of the same product (Aomidori's Mac and Android), when there is one.
+other = PROFILE.get('other')
+other_html = ('<span class="df-platform-switch"><span aria-hidden="true">→</span> '
+              + '<a class="df-other-platform" target="_blank" rel="noopener noreferrer" href="'
+              + html.escape(other['href']) + '">' + html.escape(other['title']) + '</a></span>') if other else ''
 # The title: the app's name, the short one when the profile has it (shown by fitTitleRow when the
 # name does not fit), and the platform's marks, named for a screen reader.
 title_html = (f'<span class="df-title">{html.escape(PROFILE["title"])}</span>'
@@ -535,7 +622,7 @@ device_fields = ''.join(
     for d in devices)
 tpl = (Path(__file__).resolve().parent / 'feedback-page.html.in').read_text(encoding='utf-8')
 page = (tpl
-    .replace('__PROJECT__', html.escape(PROJECT))
+    .replace('__PAGE_TITLE__', html.escape(PROFILE.get('page_title', 'DF ' + PROJECT)))
     .replace('__TITLE__', title_html)
     .replace('__ICON_CLASS__', ' ' + PROFILE['icon_class'] if PROFILE.get('icon_class') else '')
     .replace('__ICON_LIGHT__', PROFILE['icons'][0])
@@ -545,6 +632,7 @@ page = (tpl
     .replace('__DEVICE_FIELDS__', device_fields)
     .replace('__ACCEPT__', ACCEPT)
     .replace('__INSTALL__', install_html)
+    .replace('__OTHER_PLATFORM__', other_html)
     .replace('__TOTAL__', str(len(items)))
     .replace('__VERSION__', version)
     .replace('__CARDS__', '\n'.join(cards))
@@ -567,8 +655,7 @@ if '__HASH__' in page:
 output = option('--output', ROOT / PROFILE['output'])
 if '--check' in sys.argv:
     if not output.exists() or output.read_text(encoding='utf-8') != page:
-        sys.exit(f'Il documento HTML non corrisponde a {PROFILE["source"]}: esegui scripts/feedback-build.py'
-                 + (' --profile ' + PROFILE_NAME if PROFILE_NAME != 'mac' else '') + '.')
+        sys.exit(f'Il documento HTML non corrisponde a {PROFILE["source"]}: esegui {BUILD_COMMAND}.')
     print(f'Documento HTML allineato alle {len(items)} prove, {len(questions)} domande, {len(labels)} etichette e alla versione {version}')
 else:
     output.write_text(page, encoding='utf-8')
