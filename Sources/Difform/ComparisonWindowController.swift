@@ -4,6 +4,67 @@ import DifformCore
 import SwiftUI
 
 /// One comparison window. AppKit owns the window (fast to open, native tabs); SwiftUI draws it.
+final class ComparisonWindow: NSWindow {
+    weak var leftDropRegion: DropZoneClickRegion.View?
+    weak var rightDropRegion: DropZoneClickRegion.View?
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown, attachedSheet == nil {
+            let point = event.locationInWindow
+            // Clicking outside the paste field removes its focus even on a non-focusable surface.
+            if let field = firstResponder as? PasteTargetView, !field.bounds.contains(field.convert(point, from: nil)) {
+                makeFirstResponder(nil)
+            }
+            if let region = leftDropRegion, region.contains(point) {
+                region.select()
+            } else if let region = rightDropRegion, region.contains(point) {
+                region.select()
+            }
+        }
+        super.sendEvent(event)
+    }
+}
+
+/// Marks the SwiftUI pane for window-level click handling while leaving its controls and drop
+/// destination in charge of their own events.
+struct DropZoneClickRegion: NSViewRepresentable {
+    let side: Side
+    let select: () -> Void
+
+    func makeNSView(context: Context) -> View {
+        View(side: side, select: select)
+    }
+
+    func updateNSView(_ view: View, context: Context) { view.select = select }
+
+    final class View: NSView {
+        private let side: Side
+        var select: () -> Void
+
+        init(side: Side, select: @escaping () -> Void) {
+            self.side = side
+            self.select = select
+            super.init(frame: .zero)
+        }
+
+        required init?(coder: NSCoder) { fatalError("not used") }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window = window as? ComparisonWindow else { return }
+            if side == .left { window.leftDropRegion = self } else { window.rightDropRegion = self }
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        func contains(_ windowPoint: NSPoint) -> Bool {
+            guard window != nil, !isHiddenOrHasHiddenAncestor else { return false }
+            return NSBezierPath(roundedRect: bounds, xRadius: 44, yRadius: 44)
+                .contains(convert(windowPoint, from: nil))
+        }
+    }
+}
+
 @MainActor
 final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NSMenuItemValidation, NSToolbarItemValidation {
     let model: ComparisonModel
@@ -11,7 +72,7 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
 
     init(model: ComparisonModel, activate: Bool = true) {
         self.model = model
-        let window = NSWindow(
+        let window = ComparisonWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1180, height: 760),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,

@@ -64,12 +64,11 @@ public enum AgentQuit {
     /// The file Difform leaves in its folder when it quits, so its helpers know.
     public static let signalFileName = "person-quit"
 
-    /// Whether a helper may start Difform, which is not running.
-    /// - personQuit: Difform left its signal when it last quit.
+    /// Whether a helper may activate Difform's local connection.
     /// - tool: the connector's tool being called (nil for the difform command).
     /// - byPerson: the person runs the helper themself (the difform command).
-    public static func mayLaunch(personQuit: Bool, tool: String?, byPerson: Bool) -> Bool {
-        !personQuit || byPerson || tool == "start_session"
+    public static func mayLaunch(tool: String?, byPerson: Bool) -> Bool {
+        byPerson || tool == "start_session"
     }
 
     /// Whether this call means the person wants Difform again, so the signal goes.

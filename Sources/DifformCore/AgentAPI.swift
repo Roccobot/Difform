@@ -125,37 +125,109 @@ public enum AgentAPI {
         return nil
     }
 
-    /// Returns the endpoint of the running app, starting the app when needed and allowed
-    /// (AgentQuit): `tool` is the connector's tool being called, `byPerson` true for the difform
-    /// command, which the person runs.
+    public static let activationNotification = Notification.Name("com.roccobot.difform.activate-agent")
+    public static func activationObject(for instance: String?) -> String {
+        instance.map { "instance:" + $0 } ?? "main"
+    }
+
+    private static func instancePIDFile(_ instance: String?) -> URL {
+        supportDirectory(of: instance).appendingPathComponent("instance.pid")
+    }
+
+    private static func activationFile(_ instance: String?) -> URL {
+        supportDirectory(of: instance).appendingPathComponent("agent-activation")
+    }
+
+    // The sleeping app publishes only its process ID. No listener or polling timer is needed.
+    public static func registerRunningInstance() {
+        let folder = supportDirectory(of: Instance.current)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
+        try? String(getpid()).write(to: instancePIDFile(Instance.current), atomically: true, encoding: .utf8)
+    }
+
+    public static func unregisterRunningInstance() {
+        let file = instancePIDFile(Instance.current)
+        if (try? String(contentsOf: file, encoding: .utf8)) == String(getpid()) {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
+    public static func runningInstance(_ instance: String?) -> Bool {
+        guard let text = try? String(contentsOf: instancePIDFile(instance), encoding: .utf8),
+              let pid = Int32(text), pid > 0 else { return false }
+        let app = NSRunningApplication(processIdentifier: pid)
+        return app?.bundleIdentifier == bundleIdentifier && app?.isTerminated == false
+    }
+
+    /// The local helper creates this short-lived request before notifying the process. A
+    /// distributed notification alone cannot wake the server.
+    public static func consumeActivation() -> Bool {
+        let file = activationFile(Instance.current)
+        guard let text = try? String(contentsOf: file, encoding: .utf8),
+              let deadline = Double(text),
+              (try? FileManager.default.removeItem(at: file)) != nil else { return false }
+        return Date().timeIntervalSince1970 < deadline
+    }
+
     public static func ensureRunning(timeout: TimeInterval = 15, tool: String? = nil, byPerson: Bool = false) throws -> Endpoint {
+        let instance = targetInstance
         if AgentQuit.clearsSignal(tool: tool, byPerson: byPerson) { setPersonQuit(false) }
-        if let ep = readEndpoint(), (try? call("status", endpoint: ep, timeout: 2)) != nil { return ep }
-        guard AgentQuit.mayLaunch(personQuit: personQuit, tool: tool, byPerson: byPerson) else { throw ClientError.personQuit }
+        if let ep = respondingEndpoint(of: instance) { return ep }
+        guard AgentQuit.mayLaunch(tool: tool, byPerson: byPerson) else {
+            if personQuit { throw ClientError.personQuit }
+            throw ClientError.server("Difform's local connection is off. Call start_session only when the person asks to use Difform.")
+        }
         let appURL = enclosingAppURL() ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier)
         guard let appURL else { throw ClientError.launchFailed("Difform.app was not found.") }
-        let config = NSWorkspace.OpenConfiguration()
-        config.activates = false
-        config.addsToRecentItems = false
-        // No window of its own: the agent opens what it needs, on the screen or off it.
-        config.arguments = ["--launched-by-agent"]
-        // A helper of another instance starts that instance, beside the user's own copy.
-        if let instance = targetInstance {
-            config.environment = [Instance.variable: instance]
-            config.createsNewApplicationInstance = true
-        }
-        let sem = DispatchSemaphore(value: 0)
-        let launchError = Box<Error?>(nil)
-        NSWorkspace.shared.openApplication(at: appURL, configuration: config) { _, error in
-            launchError.value = error
-            sem.signal()
-        }
-        _ = sem.wait(timeout: .now() + timeout)
-        if let error = launchError.value { throw ClientError.launchFailed(error.localizedDescription) }
+        return try activate(instance: instance, appURL: appURL, timeout: timeout)
+    }
+
+    private static func respondingEndpoint(of instance: String?) -> Endpoint? {
+        guard let ep = readEndpoint(of: instance),
+              (try? call("status", helper: nil, endpoint: ep, timeout: 1)) != nil else { return nil }
+        return ep
+    }
+
+    /// Only explicit requests get here: serialize concurrent launches of one instance, then
+    /// wake an existing copy without activating it or launch a copy with no comparison window.
+    public static func activate(instance: String?, appURL: URL, timeout: TimeInterval = 15) throws -> Endpoint {
+        let folder = supportDirectory(of: instance)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        let fd = open(folder.appendingPathComponent("agent-activation.lock").path, O_CREAT | O_RDWR, 0o600)
+        guard fd >= 0 else { throw ClientError.launchFailed("Cannot prepare the local connection.") }
+        defer { close(fd) }
+        guard flock(fd, LOCK_EX) == 0 else { throw ClientError.launchFailed("Cannot lock the local connection.") }
+        if let ep = respondingEndpoint(of: instance) { return ep }
+
         let deadline = Date().addingTimeInterval(timeout)
+        let request = activationFile(instance)
+        try String(deadline.timeIntervalSince1970).write(to: request, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: request) }
+        if !runningInstance(instance) {
+            let config = NSWorkspace.OpenConfiguration()
+            config.activates = false
+            config.addsToRecentItems = false
+            config.arguments = ["--launched-by-agent"]
+            if let instance {
+                config.environment = [Instance.variable: instance]
+                config.createsNewApplicationInstance = true
+            }
+            let sem = DispatchSemaphore(value: 0)
+            let launchError = Box<Error?>(nil)
+            NSWorkspace.shared.openApplication(at: appURL, configuration: config) { _, error in
+                launchError.value = error
+                sem.signal()
+            }
+            _ = sem.wait(timeout: .now() + timeout)
+            if let error = launchError.value { throw ClientError.launchFailed(error.localizedDescription) }
+        }
         while Date() < deadline {
-            if let ep = readEndpoint(), (try? call("status", endpoint: ep, timeout: 2)) != nil { return ep }
-            Thread.sleep(forTimeInterval: 0.1)
+            if let ep = respondingEndpoint(of: instance) { return ep }
+            DistributedNotificationCenter.default().postNotificationName(activationNotification,
+                object: activationObject(for: instance), userInfo: nil, deliverImmediately: true)
+            Thread.sleep(forTimeInterval: 0.15)
         }
         throw ClientError.notRunning
     }

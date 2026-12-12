@@ -48,11 +48,10 @@ struct AgentQuitTests {
         #expect(AgentQuit.check(chat, since: start, askedAt: asked, now: asked.addingTimeInterval(15 * 60)) == .quit)
     }
 
-    @Test func afterThePersonQuitsOnlyTheyOrStartSessionLaunchDifform() {
-        #expect(AgentQuit.mayLaunch(personQuit: false, tool: "get_differences", byPerson: false))
-        #expect(!AgentQuit.mayLaunch(personQuit: true, tool: "get_differences", byPerson: false))
-        #expect(AgentQuit.mayLaunch(personQuit: true, tool: "start_session", byPerson: false))
-        #expect(AgentQuit.mayLaunch(personQuit: true, tool: nil, byPerson: true))
+    @Test func onlyExplicitRequestsActivateDifform() {
+        #expect(!AgentQuit.mayLaunch(tool: "get_differences", byPerson: false))
+        #expect(AgentQuit.mayLaunch(tool: "start_session", byPerson: false))
+        #expect(AgentQuit.mayLaunch(tool: nil, byPerson: true))
         #expect(AgentQuit.clearsSignal(tool: "start_session", byPerson: false))
         #expect(!AgentQuit.clearsSignal(tool: "open_comparison", byPerson: false))
     }

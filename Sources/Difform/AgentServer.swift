@@ -19,20 +19,24 @@ final class AgentServer: @unchecked Sendable {
             params.allowLocalEndpointReuse = true
             let listener = try NWListener(using: params)
             listener.newConnectionHandler = { [weak self] connection in self?.accept(connection) }
-            listener.stateUpdateHandler = { [weak self] state in
-                guard let self else { return }
+            listener.stateUpdateHandler = { [weak self, weak listener] state in
+                guard let self, let listener, self.listener === listener else { return }
                 if case .ready = state, let port = listener.port?.rawValue { self.writeEndpoint(port: port) }
             }
-            listener.start(queue: queue)
             self.listener = listener
+            listener.start(queue: queue)
         } catch {
             NSLog("Difform: the agent endpoint could not start: \(error)")
         }
     }
 
     func stop() {
-        listener?.cancel()
-        try? FileManager.default.removeItem(at: AgentAPI.endpointFile)
+        queue.sync {
+            listener?.stateUpdateHandler = nil
+            listener?.cancel()
+            listener = nil
+            try? FileManager.default.removeItem(at: AgentAPI.endpointFile)
+        }
     }
 
     private func writeEndpoint(port: UInt16) {
@@ -81,19 +85,40 @@ final class AgentServer: @unchecked Sendable {
         let method = String(request.path.dropFirst(4))
         let params = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any] ?? [:]
         let agent = request.headers["x-difform-agent"]
-        let helper = request.headers[AgentLease.header.lowercased()]
+        let helper = request.headers[AgentLease.header.lowercased()].flatMap { $0.isEmpty ? nil : $0 }
         let paramsBox = Box(params)
         let arrived = Date()
         Task { @MainActor in
-            // Every call of a connector keeps its lease, its goodbye ends it (AgentLease).
-            if method == "agent_goodbye", let helper {
-                AgentPresence.shared.goodbye(helper: helper)
+            let presence = AgentPresence.shared
+            let opening = method == "tool_call" && paramsBox.value["name"] as? String == "start_session"
+            // The copy that presents the chooser uses this handoff only after the person confirms.
+            if method == "agent_begin", let helper {
+                presence.heard(helper: helper, agent: agent, at: arrived)
                 self.respond(connection, status: 200, body: ["result": ["ok": true]])
                 return
             }
-            AgentPresence.shared.heard(helper: helper, agent: agent, at: arrived)
+            if method == "agent_goodbye" {
+                if let helper { presence.goodbye(helper: helper) }
+                self.respond(connection, status: 200, body: ["result": ["ok": true]])
+                return
+            }
+            if helper != nil || agent != nil || opening {
+                guard let helper, opening || presence.hasConnector(helper) else {
+                    self.respond(connection, status: 200, body: ["error": "Start a Difform session first."])
+                    return
+                }
+                if !opening { presence.heard(helper: helper, agent: agent, at: arrived) }
+            }
+            AppController.shared.agentRequestBegan()
+            defer { AppController.shared.agentRequestEnded() }
             do {
                 let result = try await AgentHandler.handle(method: method, params: paramsBox.value, agent: agent, helper: helper)
+                // A chooser can stay open longer than the lease. Lease only the copy chosen
+                // by the person after confirmation; a separate instance leases its own calls.
+                if opening, let answer = result as? [String: Any], answer["instance"] != nil,
+                   (answer["instance"] as? String) == Instance.current {
+                    presence.heard(helper: helper, agent: agent, at: Date())
+                }
                 self.respond(connection, status: 200, body: ["result": result])
             } catch {
                 self.respond(connection, status: 200, body: ["error": error.localizedDescription])
@@ -441,12 +466,17 @@ enum AgentHandler {
                 }
             } else {
                 let endpoint = try await OtherCopy.reach(instance)
+                _ = try await OtherCopy.call("agent_begin", [:], agent: agent, helper: helper, on: endpoint)
                 for (method, stepParams) in steps {
                     if let answer = try await OtherCopy.call(method, stepParams, agent: agent, helper: helper, on: endpoint) as? [String: Any],
                        let id = answer["comparison_id"] { out["comparison_id"] = id }
                 }
             }
             return out
+
+        case "end_session":
+            if let helper { AgentPresence.shared.goodbye(helper: helper) }
+            return ["ok": true]
 
         case "set_agent_mode":
             guard let mode = (params["mode"] as? String).flatMap(AgentWorkMode.init(rawValue:)) else {
@@ -611,10 +641,8 @@ enum AgentHandler {
             switch params["side"] as? String {
             case "left": origin = .side(.left)
             case "right": origin = .side(.right)
-            default: origin = .generic
+            default: origin = .agent
             }
-            // An agent's paste goes on the empty side, whatever the pointer.
-            c.model.hoveredSide = nil
             c.model.pasteText(text, origin: origin)
             activity(c, L("pasted a text"))
             try await waitForResult(c.model)
@@ -711,6 +739,15 @@ enum AgentHandler {
             try await Task.sleep(for: .milliseconds(400))
             return describe(c.model)
 
+        case "debug_paste_local" where AppController.withoutWindowsTest:
+            let c = try target()
+            let clipboard = NSPasteboard.withUniqueName()
+            defer { clipboard.releaseGlobally() }
+            clipboard.setString(params["text"] as? String ?? "", forType: .string)
+            c.model.paste(from: clipboard, origin: .generic, in: c.window)
+            try await waitForResult(c.model)
+            return describe(c.model)
+
         case "debug_chat" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             // For tests only: the person writes a message in the agent panel.
             let c = try target()
@@ -722,6 +759,8 @@ enum AgentHandler {
             let c = try target()
             return ["editing": c.model.editing.map { "\($0.side) row \($0.rowIndex)" } ?? "none",
                     "editing_note": c.model.editingNoteID ?? "none", "unlocked": c.model.editingUnlocked,
+                    "paste_side": c.model.selectedPasteSide?.letter ?? "none",
+                    "paste_field_focused": (c.window?.firstResponder as? PasteTargetView)?.isEngaged ?? false,
                     "free_caret": c.model.fullCaret.map { "\($0.side) \($0.line)" } ?? "none",
                     "free_current": c.model.fullCurrent ?? -1,
                     "mode": c.model.editMode.rawValue,
@@ -755,7 +794,8 @@ enum AgentHandler {
                 for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                     if let e = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                                   windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1) {
-                        NSApp.postEvent(e, atStart: false)
+                        if AppController.withoutWindowsTest { window.sendEvent(e) }
+                        else { NSApp.postEvent(e, atStart: false) }
                     }
                 }
             }

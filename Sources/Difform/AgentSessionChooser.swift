@@ -179,6 +179,11 @@ final class SessionChooser: NSObject, ObservableObject, NSWindowDelegate {
 
     /// Shows the window in front and waits: the person's choice, or nil when they cancel or close it.
     static func ask(agent: String, preset: AgentSessionChoice? = nil) async -> AgentSessionChoice? {
+        if AppController.withoutWindowsTest {
+            // The test is already a separate instance. Accept only the explicit headless preset.
+            guard let preset, preset.copy == .same, preset.mode == .headless else { return nil }
+            return preset.effective
+        }
         current?.finish(nil)
         let chooser = SessionChooser(choice: preset ?? lastChoice.opening)
         current = chooser
@@ -251,21 +256,11 @@ final class SessionChooser: NSObject, ObservableObject, NSWindowDelegate {
 @MainActor
 enum OtherCopy {
     static func reach(_ instance: String?) async throws -> AgentAPI.Endpoint {
-        if let ep = AgentAPI.readEndpoint(of: instance), await answers(ep) { return ep }
-        if let instance { copySettings(to: instance) }
-        let config = NSWorkspace.OpenConfiguration()
-        config.activates = false
-        config.addsToRecentItems = false
-        config.arguments = ["--launched-by-agent"]
-        // Another copy of this same app may be running: a new process, never that one brought forward.
-        config.createsNewApplicationInstance = true
-        if let instance { config.environment = [Instance.variable: instance] }
-        _ = try await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config)
-        for _ in 0..<150 {
-            if let ep = AgentAPI.readEndpoint(of: instance), await answers(ep) { return ep }
-            try await Task.sleep(for: .milliseconds(100))
-        }
-        throw AgentError("The other copy of Difform did not start.")
+        if let instance, !AgentAPI.runningInstance(instance) { copySettings(to: instance) }
+        let appURL = Bundle.main.bundleURL
+        return try await Task.detached {
+            try AgentAPI.activate(instance: instance, appURL: appURL)
+        }.value
     }
 
     /// Calls a method on another copy, off the main thread (the call waits for the answer).

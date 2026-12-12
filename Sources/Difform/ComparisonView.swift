@@ -308,12 +308,12 @@ struct PathBarView: View {
             let aStart = max(0, columnA) + Self.inset
             HStack(spacing: 0) {
                 Color.clear.frame(width: aStart)
-                side("A", model.left, dirty: model.pending(.left), sideID: .left)
+                side(model.left, dirty: model.pending(.left), sideID: .left)
                     .frame(width: max(0, middle - Self.swapWidth / 2 - aStart - 6))
                 Color.clear.frame(width: 6)
                 swapButton
                 Color.clear.frame(width: Self.inset - Self.swapWidth / 2)
-                side("B", model.right, dirty: model.pending(.right), sideID: .right)
+                side(model.right, dirty: model.pending(.right), sideID: .right)
                     .frame(width: max(0, min(geo.size.width, columnBEnd) - middle - Self.inset - 6))
                 Spacer(minLength: 0)
             }
@@ -347,9 +347,9 @@ struct PathBarView: View {
         .disabled(model.left == nil || model.right == nil)
     }
 
-    private func side(_ letter: String, _ source: Source?, dirty: Bool, sideID: Side) -> some View {
+    private func side(_ source: Source?, dirty: Bool, sideID: Side) -> some View {
         HStack(spacing: 6) {
-            SideBadge(letter: letter, fontSize: 11, size: 18, cornerRadius: 4, behind: Theme.barBackground)
+            SideBadge(side: sideID, fontSize: 11, size: 18, behind: Theme.barBackground)
             if let source {
                 if let url = source.url {
                     // Inside a .difform package the folder shown is the package, not its A or B.
@@ -417,8 +417,6 @@ struct UnsavedDot: View {
 /// Two drop areas shown until both sides are known.
 struct EmptyComparisonView: View {
     @ObservedObject var model: ComparisonModel
-    @ObservedObject private var prefs = Prefs.shared
-    @Environment(\.colorScheme) private var colorScheme
     @State private var width: CGFloat = 0
 
     var body: some View {
@@ -428,7 +426,8 @@ struct EmptyComparisonView: View {
             }
             dropZones
         }
-        .padding(24)
+        .padding(.horizontal, 38)
+        .padding(.vertical, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(GeometryReader { g in
             Color.clear
@@ -446,51 +445,50 @@ struct EmptyComparisonView: View {
         }
     }
 
-    /// One card split in two: A on the left, B on the right, the compare sign on the line
-    /// between them. Each half takes the files dropped on it.
     private var dropZones: some View {
-        let card = RoundedRectangle(cornerRadius: 18, style: .continuous)
-        return ZStack {
-            HStack(spacing: 0) {
-                DropZone(letter: "A", side: .left, source: model.left, model: model) { urls in
-                    if urls.count >= 2 { model.accept(urls: urls) } else if let u = urls.first { model.setSides(left: .file(u), right: model.right) }
-                }
-                Theme.divider.frame(width: 1).padding(.vertical, 28)
-                DropZone(letter: "B", side: .right, source: model.right, model: model) { urls in
-                    if urls.count >= 2 { model.accept(urls: urls) } else if let u = urls.first { model.setSides(left: model.left, right: .file(u)) }
+        HStack(spacing: 0) {
+            DropZone(side: .left, source: model.left, model: model) { urls in
+                if urls.count >= 2 { model.accept(urls: urls) } else if let url = urls.first {
+                    model.setSides(left: .file(url), right: model.right)
                 }
             }
-            .background(Theme.surface)
-            .clipShape(card)
-            .overlay(card.strokeBorder(Theme.divider, lineWidth: 1))
-            .shadow(color: .black.opacity(colorScheme == .light ? 0.05 : 0), radius: 8, y: 2)
-            ZStack {
-                Circle().fill(Theme.background)
-                Circle().strokeBorder(Theme.divider, lineWidth: 1)
-                Image(systemName: "arrow.left.arrow.right")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Theme.recentColors(palette: prefs.diffPalette).ink)
+            VStack(spacing: 5) {
+                Image(systemName: "arrow.right")
+                Image(systemName: "arrow.left")
             }
-            .frame(width: 34, height: 34)
+            .font(.system(size: 19, weight: .medium))
+            .foregroundStyle(Theme.startOutline)
+            .frame(width: 40)
             .accessibilityHidden(true)
+            DropZone(side: .right, source: model.right, model: model) { urls in
+                if urls.count >= 2 { model.accept(urls: urls) } else if let url = urls.first {
+                    model.setSides(left: model.left, right: .file(url))
+                }
+            }
+        }
+        .onDisappear {
+            model.selectedPasteSide = nil
+            model.hoveredSide = nil
         }
     }
 }
 
-/// One half of the start screen's card: what to drop or choose, then, after a separator, the
+/// One pane of the start screen: what to drop or choose, then, after a separator, the
 /// Paste button and the paste field (the owner's 1.13.0 request). A side that holds something
 /// shows it as a small sheet with the start of its text. Where the window is short the half
 /// gives up first the separator, then the sheet (a 48-point icon instead) and the field.
 struct DropZone: View {
-    let letter: String
-    var side: Side = .left
+    let side: Side
     let source: Source?
     /// The comparison the zone belongs to, where a saved comparison dropped on it opens.
-    var model: ComparisonModel? = nil
+    @ObservedObject var model: ComparisonModel
     let accept: ([URL]) -> Void
     @State private var targeted = false
+    @State private var hovering = false
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 44)
+        let selected = model.selectedPasteSide == side
         ViewThatFits(in: .vertical) {
             layout(.roomy)
             layout(.snug)
@@ -498,15 +496,22 @@ struct DropZone: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // The half takes a light accent veil while a file is dragged over it.
-        .background(Theme.accent.opacity(targeted ? 0.12 : 0))
+        .background(shape.fill(targeted || hovering ? Theme.startHover : Theme.startPane))
+        .background(DropZoneClickRegion(side: side, select: select))
+        .overlay {
+            shape.strokeBorder(selected ? Theme.startSelection : Theme.startOutline,
+                               style: StrokeStyle(lineWidth: selected ? 3 : 2, dash: [10, 7]))
+                .allowsHitTesting(false)
+        }
+        .contentShape(shape)
+        .onHover { hovering = $0 }
         .onDrop(of: [.fileURL, .plainText], isTargeted: $targeted) { providers in
             // A text dragged from another app goes on this side, as when it is pasted here.
-            if loadDroppedText(providers, then: { [model, side] text in model?.pasteText(text, origin: .side(side)) }) { return true }
+            if loadDroppedText(providers, then: { [model, side] text in model.pasteText(text, origin: .side(side)) }) { return true }
             loadURLs(providers) { dropped in
                 // Saved comparisons open as comparisons (Bivio-11); the rest are files to compare.
                 let saved = dropped.filter(AppController.isSavedComparison)
-                if !saved.isEmpty, let model { AppController.shared.openSaved(saved, droppedOn: model) }
+                if !saved.isEmpty { AppController.shared.openSaved(saved, droppedOn: model) }
                 let urls = dropped.filter { !saved.contains($0) }
                 guard !urls.isEmpty else { return }
                 let ok = SupportedFiles.filter(urls)
@@ -522,13 +527,13 @@ struct DropZone: View {
     private func layout(_ room: Room) -> some View {
         VStack(spacing: 0) {
             VStack(spacing: room == .tight ? 8 : 12) {
-                SideBadge(letter: letter, fontSize: 22, size: 40, cornerRadius: 8, behind: Theme.background)
+                SideBadge(side: side, fontSize: 22, size: 40, behind: Theme.startPane)
                 if let source {
-                    SidePreview(source: source, compact: room != .roomy) { [model, side] in model?.clearSide(side) }
+                    SidePreview(source: source, compact: room != .roomy) { [model, side] in model.clearSide(side) }
                 } else {
                     Text(L("Drop a file or folder here")).font(.headline)
                     if room != .tight {
-                        Text(L("Or drop two files at once, here or on the Dock icon.")).font(.subheadline).foregroundStyle(Theme.secondaryText).multilineTextAlignment(.center)
+                        Text(L("Two files at once also work here or on the Dock icon.")).font(.subheadline).foregroundStyle(Theme.secondaryText).multilineTextAlignment(.center)
                     }
                 }
                 if room != .tight { chooseButton }
@@ -539,9 +544,9 @@ struct DropZone: View {
                 Color.clear.frame(height: room == .snug ? 16 : 10)
             }
             HStack(spacing: 10) {
-                PasteSideButton { paste() }
+                PasteSideButton(side: side) { select(); paste() }
                 if room != .tight {
-                    PasteTargetField(onPaste: paste)
+                    PasteTargetField(onPaste: paste, onSelect: select)
                 } else {
                     chooseButton
                 }
@@ -550,8 +555,11 @@ struct DropZone: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
+    private func select() { model.selectedPasteSide = side }
+
     private var chooseButton: some View {
         Button(L("Choose…")) {
+            select()
             let panel = NSOpenPanel()
             panel.canChooseDirectories = true
             panel.allowsMultipleSelection = true
@@ -565,7 +573,7 @@ struct DropZone: View {
 
     /// The Paste button and the paste field paste on this side, replacing what it has (with Undo).
     private func paste() {
-        model?.paste(from: .general, origin: .side(side), in: NSApp.keyWindow)
+        model.paste(from: .general, origin: .side(side), in: NSApp.keyWindow)
     }
 }
 
@@ -749,20 +757,17 @@ struct Supercircle: Shape {
 }
 
 struct SideBadge: View {
-    let letter: String
+    let side: Side
     let fontSize: CGFloat
     let size: CGFloat
-    let cornerRadius: CGFloat
     /// The surface the badge sits on.
     let behind: Color
     @Environment(\.colorScheme) private var colorScheme
-    /// The badge takes the color of the palette, like the recent comparisons.
-    @ObservedObject private var prefs = Prefs.shared
-
     var body: some View {
+        let letter = side.letter
         let shift = SideBadge.inkCenterShift(letter, size: fontSize)
         ZStack {
-            Supercircle().fill(Theme.recentColors(palette: prefs.diffPalette).edge)
+            Supercircle().fill(Theme.sideBadge(side))
             Text(letter)
                 .font(.system(size: fontSize, weight: .bold))
                 .foregroundStyle(colorScheme == .light ? behind : Theme.background)

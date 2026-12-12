@@ -80,20 +80,16 @@ difform git-setup                # use Difform for git difftool
 Install the command from the Difform menu, 'Install command line tool…'.
 
 ### AI agents
-In Settings, Integrations, copy the line for Claude Code:
-```
-claude mcp add --scope user difform -- "/Applications/Difform.app/Contents/Helpers/difform-mcp"
-```
+Open Settings, Integrations, and copy the command that starts one Claude Code session with
+Difform enabled. The command uses `--mcp-config` for that session instead of registering Difform
+for all sessions. For the integrated chat, use the separate command shown there.
 
-The connector keeps no list of tools: it asks the running app for them, and when Difform
-restarts with a different set it tells the agent, which reloads the list on its own. A session
-that is already open sees the tools of a new build without reconnecting. Only a change to the
-connector itself (`difform-mcp`) needs a reconnection: `/mcp` in Claude Code.
+Other clients can use the JSON in Settings for a session opened for Difform. The connector
+requires the `--session` argument. An old global registration without it exits immediately.
+Discovery uses the bundled catalog without waking the app. `start_session` asks the person
+which copy and mode to use. `end_session` closes the connector. If no tool is called for
+two minutes, the helper also exits and Difform closes the local listener once it is idle.
 
-For a continuous chat in agent mode, start Claude Code with Difform as a channel:
-```
-claude --dangerously-load-development-channels server:difform
-```
 What you write in Difform's chat panel then reaches the session by itself, and the agent answers
 there without you writing in the terminal. Without it the agent reads the panel only while it is
 working on a request of yours.
@@ -146,20 +142,14 @@ l'accordo di Rocco (un accordo di licenza del contributore).
 - I file .dre e .difform hanno le loro icone e si aprono in Difform; Impostazioni › Integrazioni
   › Verifica associazioni se ne accerta.
 - Comando `difform` per il Terminale e per `git difftool`.
-- Un connettore MCP: un agente AI come Claude Code apre confronti, legge le differenze, sposta la
-  vista, lascia note nella finestra, modifica e salva, salva i confronti, cambia un lato, usa i
-  confronti recenti, carica i file di prova, verifica le associazioni dei file e cambia
-  impostazioni, tema e lingua.
-  Si lavora in tre modi: senza finestre (con un'icona nella barra dei menu), dal vivo (ogni passo
-  davanti a te) e con la chat integrata (nello stesso pannello rispondi all'agente con cui stai già
-  parlando). Quando il connettore dell'agente se ne va, Difform se ne accorge in una decina di
-  secondi: la chat si chiude con un avviso, e un Difform aperto dall'agente e mai usato si chiude
-  dopo 30 secondi. Il connettore chiede gli strumenti all'app aperta e, quando
-  Difform riparte con strumenti diversi, avvisa l'agente, che rilegge l'elenco da solo: una
-  sessione già aperta vede gli strumenti di una versione nuova senza ricollegarsi. Serve ancora
-  ricollegarsi (`/mcp` in Claude Code) solo se cambia il connettore stesso, `difform-mcp`.
-- Chat continua in modalità agente: avvia Claude Code con
-  `claude --dangerously-load-development-channels server:difform`. Quello che scrivi nel pannello
+- Un connettore MCP su richiesta: un agente apre confronti, legge le differenze
+  e usa la chat integrata nella versione completa.
+- In Impostazioni › Integrazioni copia il comando per la sola sessione di Claude Code,
+  oppure il JSON per una sessione di un altro client. Il connettore richiede `--session`
+  e termina con `end_session` o dopo due minuti senza chiamate. Il server locale di
+  Difform si accende quando serve e si spegne alla fine della sessione.
+- Per la chat continua in modalità agente, usa il comando dedicato in Impostazioni ›
+  Integrazioni. Quello che scrivi nel pannello
   di Difform arriva da solo alla sessione e l'agente risponde lì, senza passare dal terminale.
   I canali sono un'anteprima di Claude Code che Anthropic attiva account per account: se Claude
   Code dice 'Channels are not currently available', sul tuo non sono ancora attivi, e l'agente legge

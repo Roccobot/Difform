@@ -72,6 +72,8 @@ func launch() {
         index += 1
     }
 
+    // Register the existing process-local AutoFill preference before AppKit initializes.
+    UserDefaults.standard.register(defaults: ["NSAutoFillHeuristicControllerEnabled": false])
     let app = NSApplication.shared
     if let loadingGIFFolder {
         LoadingRecorder.write(to: URL(fileURLWithPath: loadingGIFFolder))

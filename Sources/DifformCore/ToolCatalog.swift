@@ -125,6 +125,9 @@ public enum ToolCatalog {
         "copy": ["type": "string", "enum": ["same", "separate"], "description": "Their own copy, or a separate one."],
         "mode": ["type": "string", "enum": ["visible", "live", "headless"], "description": "Normal (visible), live, or out of sight (headless)."],
         "chat": ["type": "boolean", "description": "The integrated chat on or off."]])],
+    ["name": "end_session",
+     "description": "Call this as the last action when the person is done. It closes the MCP connection and releases the Difform session.",
+     "inputSchema": schema([:])],
     ["name": "set_agent_mode",
      "description": "How you work with Difform, as the person chose (see the server instructions): headless keeps the comparisons you open in windows off the screen, which every tool and screenshot still reach, with an icon in the menu bar telling the person Difform is in use; live brings the window of each comparison you act on to the front, with 'An agent is at work: don't edit by hand.' in its bottom bar; visible, when you are done, puts any hidden comparison on the screen and removes the icon.",
      "inputSchema": schema(["mode": ["type": "string", "enum": ["headless", "live", "visible"]]], required: ["mode"])],
@@ -179,7 +182,7 @@ public enum ToolCatalog {
     "go_to_difference": "go_to_difference", "go_to_line": "go_to_line", "add_note": "add_note", "list_notes": "list_notes",
     "remove_note": "remove_note", "clear_notes": "clear_notes", "set_status": "set_status", "swap_sides": "swap_sides",
     "set_options": "set_options", "close_comparison": "close_comparison", "apply_difference": "apply_difference",
-    "set_edit_mode": "set_edit_mode", "save": "save", "set_agent_mode": "set_agent_mode", "start_session": "start_session", "screenshot": "screenshot",
+    "set_edit_mode": "set_edit_mode", "save": "save", "set_agent_mode": "set_agent_mode", "start_session": "start_session", "end_session": "end_session", "screenshot": "screenshot",
     "set_appearance": "set_appearance", "set_language": "set_language", "show_tour": "show_tour",
     "replace_side": "replace_side", "paste_text": "paste_text", "list_recent_comparisons": "list_recent_comparisons",
     "remove_recent_comparison": "remove_recent_comparison", "clear_recent_comparisons": "clear_recent_comparisons",
@@ -236,7 +239,7 @@ public enum ToolCatalog {
     Live mode: each comparison you act on comes to the front, and its bottom bar asks the person \
     not to edit by hand.
     When you are done, call set_agent_mode with visible: hidden comparisons come on the screen and \
-    the icon goes away.
+    the icon goes away. Then call end_session as your last action so the helper process exits.
     When the person quits Difform while you work out of sight or in the chat, Difform stays only \
     to let you finish, for at most 15 minutes, then quits (with the chat at work it asks the \
     person first). Once it has quit, a tool doesn't start it again: the call answers that the \

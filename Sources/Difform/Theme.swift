@@ -138,6 +138,28 @@ enum Theme {
     /// The words an agent's note is about.
     static let agentMark = dynamic(0xB7E6DB, 0x1F5C52)
 
+    static let startPane = dynamic(0xFFFFFF, 0x28292C)
+    static let startHover = dynamic(0xEFF2F4, 0x34363A)
+    static let startOutline = dynamic(0x999E9D, 0x7E8386)
+    static let startSelection = dynamic(0x087F77, 0x53DCC2)
+    static let startFieldFocus = dynamic(0x60696D, 0xB9BABC)
+
+    private static let sideA = dynamic(0x2E5396, 0x93B7F6)
+    private static let sideB = dynamic(0x5C438A, 0xC9B2F0)
+    private static let textA = ns(0x2E466D, 0xC1D3F0)
+    private static let textB = ns(0x56436B, 0xDACEDF)
+
+    static func sideBadge(_ side: Side) -> Color { side == .left ? sideA : sideB }
+    static func sideText(_ side: Side?) -> Color { Color(nsColor: nsSideText(side)) }
+
+    static func nsSideText(_ side: Side?) -> NSColor {
+        switch side {
+        case .left: return textA
+        case .right: return textB
+        case nil: return nsText
+        }
+    }
+
     // MARK: Lookups
 
     static func background(_ kind: ChangeKind, selected: Bool) -> Color {

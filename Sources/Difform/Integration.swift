@@ -71,20 +71,22 @@ enum Integration {
         return .success(())
     }
 
-    /// The line to paste in Terminal to add the connector to Claude Code.
-    static var claudeCodeCommand: String { "claude mcp add --scope user difform -- \"\(mcpURL.path)\"" }
-    /// Starts Claude Code with Difform as a channel, so the agent-mode chat reaches the session
-    /// by itself (channels from servers not on Anthropic's list need this flag for now).
-    static let claudeChannelCommand = "claude --dangerously-load-development-channels server:difform"
+    /// Starts a single Claude Code session with Difform enabled, without registering it
+    /// permanently. Quote the compact JSON as a single shell argument.
+    static var claudeCodeCommand: String {
+        "claude --mcp-config '" + mcpConfig.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
 
-    /// The JSON block other agents (Claude Desktop, Cursor, Codex...) read.
-    static var mcpJSON: String {
-        """
-        {
-          "mcpServers": {
-            "difform": { "command": "\(mcpURL.path)" }
-          }
-        }
-        """
+    static var claudeChannelCommand: String {
+        claudeCodeCommand + " --dangerously-load-development-channels server:difform"
+    }
+
+    static var mcpJSON: String { encodeMCPConfig(options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) }
+    private static var mcpConfig: String { encodeMCPConfig(options: [.withoutEscapingSlashes]) }
+
+    private static func encodeMCPConfig(options: JSONSerialization.WritingOptions) -> String {
+        let config = ["mcpServers": ["difform": ["command": mcpURL.path, "args": ["--session"]] as [String: Any]]]
+        guard let data = try? JSONSerialization.data(withJSONObject: config, options: options) else { return "" }
+        return String(decoding: data, as: UTF8.self)
     }
 }

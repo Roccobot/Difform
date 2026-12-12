@@ -88,9 +88,10 @@ public enum PastedTexts {
     public enum Slot: Equatable, Sendable { case left, right }
 
     /// The side a plain ⌘V fills (the owner's rules): the empty one when the other is filled,
-    /// otherwise the one under the pointer, or A when the pointer is outside the window. Nil when
-    /// both sides are filled.
-    public static func target(leftFilled: Bool, rightFilled: Bool, hovered: Slot?) -> Slot? {
+    /// otherwise the one under the pointer, or A when the pointer is outside the window. An
+    /// explicitly selected side takes priority while the start screen is open.
+    public static func target(leftFilled: Bool, rightFilled: Bool, hovered: Slot?, selected: Slot? = nil) -> Slot? {
+        if let selected, !(leftFilled && rightFilled) { return selected }
         switch (leftFilled, rightFilled) {
         case (true, true): return nil
         case (true, false): return .right

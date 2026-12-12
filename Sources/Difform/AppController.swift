@@ -12,7 +12,22 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     private var settingsWindow: NSWindow?
     var screenshotMode = false
     var launchedByAgent = false
-    var agentServer: AgentServer?
+    private var agentServer: AgentServer?
+    private var agentIdle: Task<Void, Never>?
+    private var activeAgentRequests = 0
+
+    /// The separate, explicitly authorized test can exercise a cold start without opening
+    /// the first window. It still uses the normal on-demand activation.
+    static var withoutWindowsTest: Bool {
+        let instance = Instance.current
+        return (instance == "test" || instance?.hasPrefix("test-") == true)
+            && ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil
+            && ProcessInfo.processInfo.environment["DIFFORM_TEST_WITHOUT_WINDOWS"] == "1"
+    }
+
+    private var agentDebugging: Bool {
+        ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil && !Self.withoutWindowsTest
+    }
     /// The person has used this Difform, which the agent started (--launched-by-agent): it no
     /// longer quits on its own when the agent goes (AgentLoss).
     private var personUsedIt = false
@@ -39,8 +54,19 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         if !screenshotMode && !Edition.isAppStore {
             // Opened by the person: its helpers may start it again later (AgentQuit).
             if !launchedByAgent { AgentAPI.setPersonQuit(false) }
-            agentServer = AgentServer()
-            agentServer?.start()
+            DistributedNotificationCenter.default().addObserver(self,
+                selector: #selector(activateAgentConnection(_:)), name: AgentAPI.activationNotification,
+                object: AgentAPI.activationObject(for: Instance.current),
+                suspensionBehavior: .deliverImmediately)
+            AgentAPI.registerRunningInstance()
+            activateAgentConnection(nil)
+            if launchedByAgent && agentServer == nil {
+                // Older helpers can ask Launch Services to open a copy without an activation.
+                // Do not leave an invisible copy waiting for a connection that was never requested.
+                isTerminating = true
+                NSApp.terminate(nil)
+                return
+            }
             claimFileTypes()
             if launchedByAgent { watchForThePerson() }
         }
@@ -51,7 +77,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         DispatchQueue.main.async { [self] in
             // Started by the agent connector (--launched-by-agent): no window of its own, so an agent
             // working out of sight leaves the screen as it was.
-            guard !openedSomething && !screenshotMode && !launchedByAgent else { return }
+            guard !openedSomething && !screenshotMode && !launchedByAgent && !Self.withoutWindowsTest else { return }
             // The very first launch opens the two sample files and the short tour.
             if !AppDefaults.store.bool(forKey: "firstLaunchDone"), let samples = Self.copySamples() {
                 AppDefaults.store.set(true, forKey: "firstLaunchDone")
@@ -60,6 +86,41 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             } else {
                 newComparison(nil)
             }
+        }
+    }
+
+    @objc private func activateAgentConnection(_ notification: Notification?) {
+        guard !Edition.isAppStore, !screenshotMode else { return }
+        let requested = AgentAPI.consumeActivation()
+        guard requested || (notification == nil && agentDebugging) else { return }
+        if agentServer == nil {
+            agentServer = AgentServer()
+            agentServer?.start()
+        }
+        scheduleAgentStop(after: 10)
+    }
+
+    func agentRequestBegan() {
+        activeAgentRequests += 1
+        agentIdle?.cancel()
+    }
+
+    func agentRequestEnded() {
+        activeAgentRequests -= 1
+        scheduleAgentStop()
+    }
+
+    private func scheduleAgentStop(after seconds: Int = 2) {
+        agentIdle?.cancel()
+        agentIdle = nil
+        guard agentServer != nil, !agentDebugging, activeAgentRequests == 0,
+              !AgentPresence.shared.agentConnected else { return }
+        agentIdle = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled, let self else { return }
+            self.agentServer?.stop()
+            self.agentServer = nil
+            self.agentIdle = nil
         }
     }
 
@@ -128,7 +189,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        agentIdle?.cancel()
         agentServer?.stop()
+        if !Edition.isAppStore && !screenshotMode {
+            DistributedNotificationCenter.default().removeObserver(self)
+            AgentAPI.unregisterRunningInstance()
+        }
         for c in controllers { c.model.close() }
         // Its helpers don't start it again on their own (AgentQuit).
         if !Edition.isAppStore && !screenshotMode { AgentAPI.setPersonQuit(true) }
@@ -276,6 +342,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     /// The last agent is gone (AgentPresence). `announce` is true when it left something on the
     /// screen (the chat, hidden comparisons), which just went back to normal.
     func agentLeft(announce: Bool) {
+        scheduleAgentStop()
         if AgentLoss.quitsOnItsOwn(launchedByAgent: launchedByAgent, personUsedIt: personUsedIt, finishingAfterQuit: background != nil) {
             ToastCenter.shared.show(LF("The agent disconnected. Difform will quit in %d seconds.", Int(AgentLoss.quitDelay)),
                                     symbol: "power", seconds: 6)
