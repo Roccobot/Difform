@@ -90,6 +90,9 @@ struct PastedTextsTests {
 
     @Test func aPlainPasteFillsTheEmptySideOrTheOneUnderThePointer() {
         #expect(PastedTexts.target(leftFilled: false, rightFilled: false, hovered: nil) == .left)
+        #expect(PastedTexts.target(leftFilled: false, rightFilled: false, hovered: .left, selected: .right) == .right)
+        #expect(PastedTexts.target(leftFilled: true, rightFilled: false, hovered: .right, selected: .left) == .left)
+        #expect(PastedTexts.target(leftFilled: true, rightFilled: true, hovered: .left, selected: .left) == nil)
         #expect(PastedTexts.target(leftFilled: false, rightFilled: false, hovered: .right) == .right)
         #expect(PastedTexts.target(leftFilled: false, rightFilled: false, hovered: .left) == .left)
         // A side already filled sends the text to the other one, wherever the pointer is.

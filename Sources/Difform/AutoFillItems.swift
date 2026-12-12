@@ -15,9 +15,6 @@ final class AutoFillItems: NSObject, NSMenuDelegate {
     /// owner's 1.7.0 round, 19).
     static func install() {
         guard shared.observers.isEmpty else { return }
-        // The system's AutoFill suggestions, which add the item, are off for the whole app; a
-        // default in the registration domain, so nothing is written to the person's settings.
-        UserDefaults.standard.register(defaults: ["NSAutoFillHeuristicControllerEnabled": false])
         let center = NotificationCenter.default
         shared.observers.append(center.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
             guard let menu = note.object as? NSMenu else { return }

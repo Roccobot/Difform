@@ -365,7 +365,12 @@ struct BlocksRowView: View {
     }
 }
 
-enum Side { case left, right }
+enum Side {
+    case left, right
+
+    var letter: String { self == .left ? "A" : "B" }
+    var pasteSlot: PastedTexts.Slot { self == .left ? .left : .right }
+}
 
 /// Side A, the middle column and side B, the two sides exactly half of what the middle column
 /// leaves each: a stack shares the width by what each side holds, so a side with long lines
@@ -421,7 +426,7 @@ extension BlocksRowView {
         if editingSide == side {
             InlineEditor(initialText: lines[range].joined(separator: "\n"), lineCount: range.count, metrics: metrics,
                          language: SyntaxLanguage.forFile(side == .left ? comparison.left.title : comparison.right.title),
-                         tint: row.kind == .equal ? Theme.accent : Theme.line(row.kind),
+                         side: side, tint: row.kind == .equal ? Theme.accent : Theme.line(row.kind),
                          caretAtStart: caretAtStart,
                          onTextChange: { onEditorText($0) },
                          commit: { perform(.commit($0)) }, cancel: { perform(.cancel) })
@@ -535,7 +540,7 @@ struct SideBlockView: View {
             ForEach(Array(range.enumerated()), id: \.offset) { (offset, lineIndex) in
                 LineView(text: lines[lineIndex], number: lineIndex + 1,
                          highlights: offset < highlights.count ? highlights[offset] : [],
-                         kind: kind, selected: selected, metrics: metrics, prefs: prefs, forceInvisibles: spacesOnly, language: language,
+                         kind: kind, selected: selected, metrics: metrics, prefs: prefs, side: side, forceInvisibles: spacesOnly, language: language,
                          marks: marks(lineIndex), markColor: markColor,
                          onAddNote: addNote.map { add in { add(lineIndex) } },
                          found: found.ranges(lines[lineIndex]), foundColor: found.color, markerTip: false)
@@ -573,6 +578,7 @@ struct LineView: View {
     let selected: Bool
     let metrics: TextMetrics
     let prefs: RowStyle
+    var side: Side? = nil
     var markerOverride: String? = nil
     var secondNumber: Int? = nil
     var forceInvisibles = false
@@ -617,7 +623,7 @@ struct LineView: View {
                 .modifier(OptionalTip(text: markerTip ? Theme.markerMeaning(kind, sign: markerOverride ?? Theme.marker(kind)) : nil))
             content
                 .font(Font(metrics.font))
-                .foregroundStyle(Theme.text)
+                .foregroundStyle(Theme.sideText(side))
                 .lineLimit(prefs.wrapLines ? nil : 1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -666,14 +672,14 @@ struct UnifiedRowView: View {
             } else {
                 let highlights = comparison.highlights(of: row)
                 ForEach(Array(row.left.enumerated()), id: \.offset) { (offset, i) in
-                    LineView(text: comparison.left.lines[i], number: i + 1, highlights: offset < highlights.left.count ? highlights.left[offset] : [], kind: .deletion, selected: selected, metrics: metrics, prefs: prefs, markerOverride: "−", secondNumber: nil,
+                    LineView(text: comparison.left.lines[i], number: i + 1, highlights: offset < highlights.left.count ? highlights.left[offset] : [], kind: .deletion, selected: selected, metrics: metrics, prefs: prefs, side: .left, markerOverride: "−", secondNumber: nil,
                              marks: noteMarks(.left, i), markColor: markColor,
                              onAddNote: onAddNote.map { add in { add(.left, i) } },
                              found: found.ranges(comparison.left.lines[i]), foundColor: found.color)
                         .background(Theme.background(.deletion, selected: selected))
                 }
                 ForEach(Array(row.right.enumerated()), id: \.offset) { (offset, j) in
-                    LineView(text: comparison.right.lines[j], number: nil, highlights: offset < highlights.right.count ? highlights.right[offset] : [], kind: .insertion, selected: selected, metrics: metrics, prefs: prefs, markerOverride: "+", secondNumber: j + 1,
+                    LineView(text: comparison.right.lines[j], number: nil, highlights: offset < highlights.right.count ? highlights.right[offset] : [], kind: .insertion, selected: selected, metrics: metrics, prefs: prefs, side: .right, markerOverride: "+", secondNumber: j + 1,
                              marks: noteMarks(.right, j), markColor: markColor,
                              onAddNote: onAddNote.map { add in { add(.right, j) } },
                              found: found.ranges(comparison.right.lines[j]), foundColor: found.color)

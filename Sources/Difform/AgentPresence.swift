@@ -61,6 +61,10 @@ final class AgentPresence: NSObject, ObservableObject, NSMenuDelegate {
     /// An agent is connected (its connector's lease is alive).
     var agentConnected: Bool { lease.connected }
 
+    func hasConnector(_ helper: String) -> Bool {
+        lease.contains(helper)
+    }
+
     /// A call reached the app (AgentServer): its connector is alive.
     /// `arrived`: when the call reached the server, before it waited for the main thread.
     func heard(helper: String?, agent: String?, at arrived: Date) {
@@ -84,9 +88,13 @@ final class AgentPresence: NSObject, ObservableObject, NSMenuDelegate {
         lease.expire(at: Date())
         if agentConnected {
             if !hadAgent { hadAgent = true; AppController.shared.agentArrived() }
-        } else if hadAgent {
-            hadAgent = false
-            agentLost()
+        } else {
+            leaseTimer?.invalidate()
+            leaseTimer = nil
+            if hadAgent {
+                hadAgent = false
+                agentLost()
+            }
         }
     }
 

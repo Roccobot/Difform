@@ -60,13 +60,14 @@ struct AgentLeaseTests {
         #expect(!lease.connected)
     }
 
-    @Test func anOlderConnectorKeepsTheOldBehaviour() {
-        // It names no helper: Difform can't see it go, so it never counts as gone.
+    @Test func anOlderConnectorExpiresWhenItGoesSilent() {
         var lease = AgentLease()
         lease.heard(helper: nil, agent: "Claude Code", at: start)
-        lease.expire(at: start.addingTimeInterval(3600))
         #expect(lease.legacy)
         #expect(lease.connected)
+        lease.expire(at: start.addingTimeInterval(AgentLease.timeout))
+        #expect(!lease.legacy)
+        #expect(!lease.connected)
     }
 
     @Test func onlyAnUntouchedDifformStartedByTheAgentQuitsOnItsOwn() {

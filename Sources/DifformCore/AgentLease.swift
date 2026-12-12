@@ -5,7 +5,7 @@ import Foundation
 /// itself in every call (`header`), and asks for the chat at least once a second, which keeps its
 /// lease. A connector that says goodbye (end of its input, or a signal) or that is silent for
 /// `timeout` is gone. A connector of an older Difform names no helper: once one has called, the app
-/// can't tell when it goes, and keeps the behaviour it had before (`legacy`).
+/// uses the same silence timeout (`legacy`).
 /// Author: Rocco Casadei, a.k.a. Roccobot
 public struct AgentLease: Equatable, Sendable {
     /// The request header with the connector's own id, a new one for each process.
@@ -16,7 +16,8 @@ public struct AgentLease: Equatable, Sendable {
     /// The connectors heard from, with the time of their last call.
     private var lastSeen: [String: Date] = [:]
     /// An agent called through a connector that names no helper (an older one).
-    public private(set) var legacy = false
+    private var legacyLastSeen: Date?
+    public var legacy: Bool { legacyLastSeen != nil }
 
     public init() {}
 
@@ -26,8 +27,12 @@ public struct AgentLease: Equatable, Sendable {
         if let helper, !helper.isEmpty {
             lastSeen[helper] = now
         } else if agent != nil {
-            legacy = true
+            legacyLastSeen = now
         }
+    }
+
+    public func contains(_ helper: String) -> Bool {
+        lastSeen[helper] != nil
     }
 
     /// The connector said goodbye.
@@ -45,9 +50,11 @@ public struct AgentLease: Equatable, Sendable {
         defer { lastCheck = now }
         if let lastCheck, now.timeIntervalSince(lastCheck) >= Self.timeout {
             for helper in lastSeen.keys { lastSeen[helper] = now }
+            if legacy { legacyLastSeen = now }
             return
         }
         lastSeen = lastSeen.filter { now.timeIntervalSince($0.value) < Self.timeout }
+        if let legacyLastSeen, now.timeIntervalSince(legacyLastSeen) >= Self.timeout { self.legacyLastSeen = nil }
     }
 
     /// Whether an agent may still be connected.

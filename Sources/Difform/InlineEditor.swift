@@ -9,6 +9,7 @@ struct InlineEditor: View {
     let lineCount: Int
     let metrics: TextMetrics
     var language: SyntaxLanguage? = nil
+    var side: Side? = nil
     /// The edited block's own edge color, for the frame and the round Apply button.
     var tint: Color = Theme.accent
     /// The caret starts at the beginning instead of the end.
@@ -24,7 +25,7 @@ struct InlineEditor: View {
         // Cancel and Apply, with the keys that do the same, are in the window's status bar; Apply
         // is also the round button in the editor's corner.
         PlainTextEditor(text: $text, font: metrics.font, language: Prefs.shared.syntaxColors ? language : nil,
-                        caretAtEnd: !caretAtStart, arrowCorner: 32, onCommit: { commit(text) }, onCancel: cancel)
+                        side: side, caretAtEnd: !caretAtStart, arrowCorner: 32, onCommit: { commit(text) }, onCancel: cancel)
             .frame(height: CGFloat(min(max(lineCount + 1, 3), 18)) * metrics.lineHeight + 10)
             .background(RoundedRectangle(cornerRadius: 5).fill(Theme.surface))
             .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(tint, lineWidth: 1.5))
@@ -56,6 +57,7 @@ struct PlainTextEditor: NSViewRepresentable {
     @Binding var text: String
     let font: NSFont
     var language: SyntaxLanguage? = nil
+    var side: Side? = nil
     /// Where the caret starts: at the end for a block, at the top for a whole file.
     var caretAtEnd = true
     /// Whether the editor takes the keyboard when it appears.
@@ -337,12 +339,13 @@ struct PlainTextEditor: NSViewRepresentable {
 
         /// Colors the code, line by line, with the same rules as the comparison.
         var language: SyntaxLanguage?
+        var baseInk = Theme.nsText
         func highlight() {
             guard let storage = textStorage else { return }
             let full = NSRange(location: 0, length: storage.length)
             storage.beginEditing()
             storage.removeAttribute(.foregroundColor, range: full)
-            storage.addAttribute(.foregroundColor, value: Theme.nsText, range: full)
+            storage.addAttribute(.foregroundColor, value: baseInk, range: full)
             if let language {
                 let ns = string as NSString
                 var location = 0
@@ -408,7 +411,8 @@ struct PlainTextEditor: NSViewRepresentable {
         view.isGrammarCheckingEnabled = false
         view.drawsBackground = false
         view.font = font
-        view.textColor = Theme.nsText
+        view.baseInk = Theme.nsSideText(side)
+        view.textColor = view.baseInk
         view.insertionPointColor = Theme.nsText
         view.textContainerInset = NSSize(width: 4, height: 4)
         view.isVerticallyResizable = true
@@ -526,7 +530,7 @@ struct FullFileEditorView: View {
     private func editor(_ side: Side, metrics: TextMetrics) -> some View {
         PlainTextEditor(text: binding(side), font: metrics.font,
                         language: prefs.syntaxColors ? SyntaxLanguage.forFile(side == .left ? comparison.left.title : comparison.right.title) : nil,
-                        caretAtEnd: false, takesFocus: side == .left,
+                        side: side, caretAtEnd: false, takesFocus: side == .left,
                         caretLine: side == .left ? model.fullCaretLines.0 : model.fullCaretLines.1,
                         lineKinds: side == .left ? model.fullSnapshot.kinds.left : model.fullSnapshot.kinds.right,
                         numberFont: metrics.numberFont,

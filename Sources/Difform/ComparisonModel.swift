@@ -117,6 +117,7 @@ final class ComparisonModel: ObservableObject, Identifiable {
     @Published private(set) var state: ComparisonState = .empty { didSet { if holdsPasted { writeBackups() } } }
     /// The side under the pointer on the start screen, where a plain ⌘V pastes (nil: outside).
     var hoveredSide: Side?
+    @Published var selectedPasteSide: Side?
     /// The backups of the texts pasted in this comparison, still to let go.
     var ownedBackups: Set<URL> = []
     /// Backups an Undo can still bring back, kept until the toast is gone.

@@ -225,7 +225,7 @@ private struct SaveSideCard: View {
         let colors = Theme.recentColors(palette: prefs.diffPalette)
         Button(action: action) {
             HStack(spacing: 10) {
-                SideBadge(letter: letter, fontSize: 11, size: 20, cornerRadius: 5, behind: colors.fill)
+                SideBadge(side: letter == "A" ? .left : .right, fontSize: 11, size: 20, behind: colors.fill)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(LF("Save only %@", letter))
                         .font(.system(size: 10, weight: .medium))

@@ -147,6 +147,7 @@ extension ComparisonModel {
     enum PasteOrigin: Equatable {
         /// ⌘V with no field chosen: the side follows the owner's rules (PastedTexts.target).
         case generic
+        case agent
         /// The Paste button, the paste field or a text dropped on a side: always that side.
         case side(Side)
     }
@@ -222,9 +223,10 @@ extension ComparisonModel {
     private func side(for origin: PasteOrigin) -> Side? {
         switch origin {
         case .side(let s): return s
-        case .generic:
-            let hovered = hoveredSide.map { $0 == .left ? PastedTexts.Slot.left : .right }
-            switch PastedTexts.target(leftFilled: left != nil, rightFilled: right != nil, hovered: hovered) {
+        case .generic, .agent:
+            let hovered = origin == .generic ? hoveredSide?.pasteSlot : nil
+            let selected = origin == .generic ? selectedPasteSide?.pasteSlot : nil
+            switch PastedTexts.target(leftFilled: left != nil, rightFilled: right != nil, hovered: hovered, selected: selected) {
             case .left: return .left
             case .right: return .right
             case nil: return nil
@@ -338,16 +340,16 @@ extension ComparisonModel {
 /// The Paste button of a side: a squircle in the color of the A and B badges, with the paste
 /// glyph in negative (the owner's choice).
 struct PasteSideButton: View {
+    let side: Side
     var size: CGFloat = 30
     let action: () -> Void
     @State private var hovering = false
     @Environment(\.colorScheme) private var colorScheme
-    @ObservedObject private var prefs = Prefs.shared
 
     var body: some View {
         Button(action: action) {
             ZStack {
-                Supercircle().fill(Theme.recentColors(palette: prefs.diffPalette).edge)
+                Supercircle().fill(Theme.sideBadge(side))
                 Supercircle().fill(Color.black.opacity(hovering ? (colorScheme == .light ? 0.12 : 0) : 0))
                 Supercircle().fill(Color.white.opacity(hovering && colorScheme == .dark ? 0.12 : 0))
                 Image(systemName: PasteSymbol.name)
@@ -369,6 +371,7 @@ struct PasteSideButton: View {
 /// text: the text goes on the side at once.
 struct PasteTargetField: View {
     let onPaste: () -> Void
+    let onSelect: () -> Void
     var width: CGFloat = 200
     @State private var focused = false
 
@@ -376,14 +379,17 @@ struct PasteTargetField: View {
         ZStack(alignment: .leading) {
             RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.background)
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(focused ? Theme.accent : Theme.divider, lineWidth: focused ? 2 : 1)
+                .strokeBorder(focused ? Theme.startFieldFocus : Theme.divider, lineWidth: focused ? 2 : 1)
             Text(L("Or click here and paste"))
                 .font(.system(size: 12))
                 .foregroundStyle(Theme.secondaryText)
                 .lineLimit(1)
                 .padding(.horizontal, 10)
                 .allowsHitTesting(false)
-            PasteTargetRepresentable(onPaste: onPaste) { focused = $0 }
+            PasteTargetRepresentable(onPaste: onPaste) { engaged in
+                focused = engaged
+                if engaged { onSelect() }
+            }
         }
         .frame(width: width, height: 30)
     }

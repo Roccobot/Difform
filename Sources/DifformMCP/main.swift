@@ -7,10 +7,14 @@ import Foundation
 /// build of the app shows its new tools to a session that is already connected. Only a change
 /// to this helper itself needs the client to reconnect.
 
-setvbuf(stdout, nil, _IOLBF, 0)
+// An old, permanently registered client can still spawn this binary. Without a per-session
+// opt-in it exits immediately, without discovery, polling or contact with the app.
+guard CommandLine.arguments.dropFirst().contains("--session") else {
+    FileHandle.standardError.write(Data("Difform MCP is on demand. Enable --session only in a client session opened for Difform.\n".utf8))
+    exit(0)
+}
 
-// This connector's id in every call to the app, so the app knows when it is gone (AgentLease).
-AgentAPI.helperID = UUID().uuidString
+setvbuf(stdout, nil, _IOLBF, 0)
 
 // Stopped by its client (SIGTERM, SIGHUP, SIGINT): it says goodbye before it goes. A process
 // killed outright can't, and the app finds out from its silence.
@@ -27,23 +31,18 @@ let stopSignals = [SIGTERM, SIGHUP, SIGINT].map { number in
 
 /// The running app, reached through AgentAPI.
 final class AppLink: MCPAppLink {
+    private(set) var active = false
+
     func listTools() throws -> (tools: [[String: Any]], revision: String) {
-        // A client lists the tools as soon as it connects, long before it needs Difform: with no
-        // app running, the list this helper was built with, so connecting never starts Difform
-        // (card Cesoie). A newer app, once started, announces its own list.
-        guard let endpoint = AgentAPI.readEndpoint() else { return (ToolCatalog.tools, ToolCatalog.revision) }
-        let result = try AgentAPI.call("list_tools", endpoint: endpoint, timeout: 15) as? [String: Any] ?? [:]
+        guard active, let endpoint = AgentAPI.readEndpoint() else { return (ToolCatalog.tools, ToolCatalog.revision) }
+        let result = try AgentAPI.call("list_tools", helper: nil, endpoint: endpoint, timeout: 15) as? [String: Any] ?? [:]
         guard let tools = result["tools"] as? [[String: Any]], let revision = result["revision"] as? String else {
             throw AgentAPI.ClientError.server("This Difform is too old to list its tools: update it.")
         }
         return (tools, revision)
     }
 
-    func runningInstructions() -> String? {
-        guard let endpoint = AgentAPI.readEndpoint(),
-              let result = try? AgentAPI.call("list_tools", endpoint: endpoint, timeout: 2) as? [String: Any] else { return nil }
-        return result["instructions"] as? String
-    }
+    func runningInstructions() -> String? { nil }
 
     func pendingChat() -> [(comparisonID: String, messages: [String])] {
         guard let endpoint = AgentAPI.readEndpoint(),
@@ -56,24 +55,32 @@ final class AppLink: MCPAppLink {
 
     func callTool(_ name: String, arguments: [String: Any], agent: String) throws -> Any {
         // The chooser opens in the copy this connector belongs to, wherever the last choice sent it.
-        if name == "start_session" { follow(instance: Instance.current) }
+        if name == "start_session" {
+            if active { AgentAPI.sayGoodbye() }
+            active = false
+            AgentAPI.helperID = UUID().uuidString
+            follow(instance: Instance.current)
+        }
         // After the person quits, only start_session starts Difform again (AgentQuit).
         let endpoint = try AgentAPI.ensureRunning(tool: name)
         // start_session waits for the person to choose in its window.
         let timeout: TimeInterval = name == "start_session" ? 15 * 60 : 60
-        return try AgentAPI.call("tool_call", params: ["name": name, "arguments": arguments], agent: agent, endpoint: endpoint, timeout: timeout)
+        let result = try AgentAPI.call("tool_call", params: ["name": name, "arguments": arguments], agent: agent, endpoint: endpoint, timeout: timeout)
+        if name == "start_session" { active = (result as? [String: Any])?["instance"] != nil }
+        return result
     }
 
     /// The copy of Difform the person chose for this session in start_session's window.
     func follow(instance: String?) {
         AgentAPI.targetInstance = instance
-        lastPid = nil
+        revisionLock.withLock { lastPid = nil }
     }
 
     /// Cheap enough to ask every few seconds: the endpoint file, and `status` only when the app
     /// behind it is a new process.
     private var lastPid: Int32?
     private var lastRevision: String?
+    private let revisionLock = NSLock()
     func runningRevision() -> String? {
         guard let endpoint = AgentAPI.readEndpoint() else { lastPid = nil; return nil }
         if endpoint.pid == lastPid, let lastRevision { return lastRevision }
@@ -93,24 +100,67 @@ func send(_ object: [String: Any]) {
     FileHandle.standardOutput.write(Data("\n".utf8))
 }
 
-let session = MCPSession(link: AppLink())
-
-// Every second: what the person wrote in Difform's agent-mode chat goes straight into the
-// session. Every 3 seconds: if Difform restarted with a different list of tools, say so.
-Thread.detachNewThread {
-    var tick = 0
-    while true {
-        Thread.sleep(forTimeInterval: 1)
-        tick += 1
-        for notification in session.chatNotifications() { send(notification) }
-        if tick % 3 == 0, let notification = session.checkForChangedTools() { send(notification) }
-    }
+let link = AppLink()
+let session = MCPSession(link: link)
+let activityQueue = DispatchQueue(label: "com.roccobot.difform.mcp-activity")
+let expiry = DispatchSource.makeTimerSource(queue: activityQueue)
+expiry.setEventHandler {
+    AgentAPI.sayGoodbye()
+    exit(0)
 }
+let inactiveDeadline: DispatchTimeInterval = .seconds(120)
+expiry.schedule(deadline: .now() + inactiveDeadline)
+expiry.resume()
+
+// No timer contacts the app until the person confirms the session chooser.
+let polling = DispatchSource.makeTimerSource(queue: activityQueue)
+polling.schedule(deadline: .distantFuture)
+let ticks = Box(0)
+polling.setEventHandler {
+    guard AgentAPI.readEndpoint() != nil else { exit(0) }
+    ticks.value += 1
+    for notification in session.chatNotifications() { send(notification) }
+    if ticks.value % 3 == 0, let notification = session.checkForChangedTools() { send(notification) }
+}
+polling.resume()
 
 while let line = readLine(strippingNewline: true) {
     guard !line.isEmpty,
           let message = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { continue }
-    if let answer = session.handle(message) { send(answer) }
+    let params = message["params"] as? [String: Any]
+    let tool = (message["method"] as? String == "tools/call") ? params?["name"] as? String : nil
+    if tool == "end_session", let id = message["id"] {
+        AgentAPI.sayGoodbye()
+        send(["jsonrpc": "2.0", "id": id, "result": ["content": [["type": "text", "text": "Difform session ended."]]]])
+        polling.cancel()
+        expiry.cancel()
+        exit(0)
+    }
+    if !link.active, let tool, tool != "start_session", let id = message["id"] {
+        send(["jsonrpc": "2.0", "id": id, "result": [
+            "isError": true,
+            "content": [["type": "text", "text": "Open a Difform session with start_session when the person asks."]],
+        ]])
+        continue
+    }
+    if tool != nil { expiry.schedule(deadline: .distantFuture) }
+    if tool == "start_session" { polling.schedule(deadline: .distantFuture) }
+    if let answer = session.handle(message) {
+        send(answer)
+        if tool == "start_session" {
+            if link.active {
+                polling.schedule(deadline: .now(), repeating: .seconds(1))
+            } else {
+                // A cancelled or failed chooser may already have briefly leased the app.
+                AgentAPI.sayGoodbye()
+                polling.cancel()
+                expiry.cancel()
+                exit(0)
+            }
+        }
+    }
+    if tool != nil { expiry.schedule(deadline: .now() + inactiveDeadline) }
 }
-// The client closed the connection.
+polling.cancel()
+expiry.cancel()
 AgentAPI.sayGoodbye()
