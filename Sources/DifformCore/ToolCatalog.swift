@@ -101,6 +101,9 @@ public enum ToolCatalog {
     ["name": "list_recent_comparisons",
      "description": "The recent comparisons whose two items are still there, newest first (up to 10), as in File › Recent comparisons.",
      "inputSchema": schema([:])],
+    ["name": "open_recent_comparison",
+     "description": "Reopen a file pair, folder pair or saved package by its index in list_recent_comparisons, as in the Recents toolbar popover.",
+     "inputSchema": schema(["index": ["type": "integer"]], required: ["index"])],
     ["name": "remove_recent_comparison",
      "description": "Remove one pair from the recent comparisons, by its index in list_recent_comparisons.",
      "inputSchema": schema(["index": ["type": "integer"]], required: ["index"])],
@@ -185,7 +188,7 @@ public enum ToolCatalog {
     "set_edit_mode": "set_edit_mode", "save": "save", "set_agent_mode": "set_agent_mode", "start_session": "start_session", "end_session": "end_session", "screenshot": "screenshot",
     "set_appearance": "set_appearance", "set_language": "set_language", "show_tour": "show_tour",
     "replace_side": "replace_side", "paste_text": "paste_text", "list_recent_comparisons": "list_recent_comparisons",
-    "remove_recent_comparison": "remove_recent_comparison", "clear_recent_comparisons": "clear_recent_comparisons",
+    "open_recent_comparison": "open_recent_comparison", "remove_recent_comparison": "remove_recent_comparison", "clear_recent_comparisons": "clear_recent_comparisons",
     "load_test_files": "load_test_files", "check_file_associations": "check_file_associations",
     "reload_comparison": "reload_comparison", "check_for_updates": "check_for_updates",
     "save_comparison": "save_comparison", "open_saved_comparison": "open_saved_comparison", "export_files": "export_files",
@@ -208,7 +211,8 @@ public enum ToolCatalog {
     load_test_files (the tour's sample files, which open as they ship and can't be saved). A file \
     that can't be loaded leaves the other on its \
     half: list_comparisons says which side and why (left_error, right_error).
-    - Recent comparisons: list_recent_comparisons, remove_recent_comparison, \
+    - Recent comparisons (the Recents toolbar popover): list_recent_comparisons, open_recent_comparison, \
+    remove_recent_comparison, \
     clear_recent_comparisons.
     - Moving the view: go_to_difference, go_to_line.
     - Talking in the window: add_note, list_notes, remove_note, clear_notes (notes above a \

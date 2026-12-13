@@ -69,6 +69,7 @@ struct DropZoneClickRegion: NSViewRepresentable {
 final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NSMenuItemValidation, NSToolbarItemValidation {
     let model: ComparisonModel
     private var cancellables: Set<AnyCancellable> = []
+    private var recentsPopover: NSPopover?
 
     init(model: ComparisonModel, activate: Bool = true) {
         self.model = model
@@ -134,6 +135,8 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
     }
 
     func languageChanged() {
+        recentsPopover?.close()
+        recentsPopover = nil
         installToolbar()
         updateTitle()
     }
@@ -284,11 +287,46 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
     }
 
     func windowWillClose(_ notification: Notification) {
+        recentsPopover?.close()
         model.close()
         AppController.shared.windowClosed(self)
     }
 
     // MARK: Actions (reached through the responder chain from menus and shortcuts)
+
+    @objc func showRecents(_ sender: Any?) {
+        if let recentsPopover, recentsPopover.isShown {
+            recentsPopover.performClose(sender)
+            return
+        }
+        guard let window, let content = window.contentView else { return }
+        let area = window.contentLayoutRect
+        let point = content.convert(NSPoint(x: area.midX, y: area.maxY - 5), from: nil)
+        let popover = makeRecentsPopover(maxWidth: area.width - 76)
+        recentsPopover = popover
+        popover.show(relativeTo: NSRect(origin: point, size: NSSize(width: 1, height: 1)),
+                     of: content, preferredEdge: content.isFlipped ? .maxY : .minY)
+    }
+
+    func makeRecentsPopover(maxWidth: CGFloat) -> NSPopover {
+        let popover = NSPopover()
+        popover.behavior = .transient
+        let view = RecentPairsView(maxWidth: maxWidth) { [weak self, weak popover] pair in
+            popover?.close()
+            guard let self else { return }
+            // Reuse the start screen. Keep a comparison with a loaded side intact.
+            let empty = self.model.left == nil && self.model.right == nil && !self.model.isLoading
+            RecentPairs.open(pair, into: empty ? self.model : nil)
+        } clear: { [weak self, weak popover] in
+            guard let window = self?.window else { return }
+            popover?.close()
+            RecentsMenu.confirmClearing(in: window)
+        }
+        let host = NSHostingController(rootView: view)
+        host.sizingOptions = [.preferredContentSize]
+        popover.contentViewController = host
+        return popover
+    }
 
     @objc func nextChange(_ sender: Any?) { model.nextChange() }
     @objc func previousChange(_ sender: Any?) { model.previousChange() }
@@ -484,6 +522,7 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
     static let agentID = NSToolbarItem.Identifier("agentAtWork")
     /// Save the comparison, first on the left.
     static let saveID = NSToolbarItem.Identifier("saveComparison")
+    static let recentsID = NSToolbarItem.Identifier("recentComparisons")
     /// Fixed gaps, so the spacing is the same every time: wide between the groups of controls,
     /// narrower between the two view controls.
 
@@ -588,11 +627,12 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
     /// same gap (about 23 pt) everywhere.
     /// Swapping A and B is in the path bar, so the toolbar doesn't repeat it.
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, Self.agentID, Self.saveID, .space, .space, .space, Self.lockID, .space, .space, .space, Self.modeID]
+        [.flexibleSpace, Self.agentID, Self.recentsID, .space, .space, .space,
+         Self.saveID, .space, .space, .space, Self.lockID, .space, .space, .space, Self.modeID]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, .space, Self.agentID, Self.saveID, Self.lockID, Self.swapID, Self.modeID, Self.exportID]
+        [.flexibleSpace, .space, Self.agentID, Self.recentsID, Self.saveID, Self.lockID, Self.swapID, Self.modeID, Self.exportID]
     }
 
     /// A native group of toggle buttons: macOS draws its hover outline and selection itself.
@@ -647,6 +687,14 @@ final class ToolbarDelegate: NSObject, NSToolbarDelegate {
             lockGroup = g
             refreshLock()
             return g
+        case Self.recentsID:
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.label = L("Recents")
+            item.toolTip = L("Recent comparisons")
+            item.image = NSImage(systemSymbolName: "clock.arrow.circlepath", accessibilityDescription: L("Recents"))
+            item.target = controller
+            item.action = #selector(ComparisonWindowController.showRecents(_:))
+            return item
         case Self.saveID:
             let item = NSToolbarItem(itemIdentifier: id)
             saveItem = item

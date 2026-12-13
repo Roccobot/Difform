@@ -673,11 +673,19 @@ enum AgentHandler {
                 return e
             }]
 
-        case "remove_recent_comparison":
+        case "open_recent_comparison", "remove_recent_comparison":
             let list = RecentPairs.shared.available(limit: RecentPairs.inMenu)
             guard let i = params["index"] as? Int, list.indices.contains(i) else { throw AgentError("index must be one from list_recent_comparisons.") }
-            RecentPairs.shared.remove(list[i])
-            return ["removed": ["left": list[i].left, "right": list[i].right]]
+            let pair = list[i]
+            if method == "remove_recent_comparison" {
+                RecentPairs.shared.remove(pair)
+                return ["removed": ["left": pair.left, "right": pair.right]]
+            }
+            if let package = pair.package {
+                return try await handle(method: "open_saved_comparison", params: ["path": package], agent: agent, helper: helper)
+            }
+            return try await handle(method: "open_comparison",
+                                    params: ["left_path": pair.left, "right_path": pair.right], agent: agent, helper: helper)
 
         case "clear_recent_comparisons":
             RecentPairs.shared.clear()
@@ -938,6 +946,14 @@ enum AgentHandler {
             try await Task.sleep(for: .milliseconds(500))
             guard let path = params["path"] as? String else { throw AgentError("path is required.") }
             return ["ok": Screenshot.write(NSApp.windows.first { $0.title == L("About Difform") }, to: URL(fileURLWithPath: path))]
+
+        case "debug_recents_popover" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            let c = try target()
+            guard let window = c.window else { throw AgentError("No comparison window.") }
+            let popover = c.makeRecentsPopover(maxWidth: window.contentLayoutRect.width - 76)
+            let size = popover.contentViewController?.view.fittingSize ?? .zero
+            return ["width": size.width, "height": size.height, "transient": popover.behavior == .transient,
+                    "toolbar_button": window.toolbar?.items.contains { $0.itemIdentifier == ToolbarDelegate.recentsID } ?? false]
 
         case "debug_recents_menu" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             // For tests only: the titles of File › Recent comparisons, as the menu would show them.

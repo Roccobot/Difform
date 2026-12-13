@@ -37,9 +37,8 @@ final class RecentsMenu: NSObject, NSMenuDelegate {
 
     @objc private func clearRecents(_ sender: Any?) { Self.confirmClearing() }
 
-    /// Asks once, then clears the list: from this menu and from a recent's context menu on the
-    /// start screen (Bivio-08).
-    @MainActor static func confirmClearing() {
+    /// Ask in the comparison window when invoked from the toolbar popover.
+    @MainActor static func confirmClearing(in parent: NSWindow? = nil) {
         let alert = NSAlert()
         alert.messageText = L("Do you really want to clear the recent comparisons?")
         alert.addButton(withTitle: L("Clear"))
@@ -48,7 +47,7 @@ final class RecentsMenu: NSObject, NSMenuDelegate {
         let answer: (NSApplication.ModalResponse) -> Void = { response in
             if response == .alertFirstButtonReturn { RecentPairs.shared.clear() }
         }
-        if let window = NSApp.keyWindow { alert.beginSheetModal(for: window, completionHandler: answer) }
+        if let window = parent ?? NSApp.keyWindow { alert.beginSheetModal(for: window, completionHandler: answer) }
         else { answer(alert.runModal()) }
     }
 }

@@ -29,9 +29,9 @@ in the paid Mac App Store edition.
   side holds, pasted text or text file; replacing a side offers Undo for five seconds. Pasted
   texts live as `TempA_...txt` / `TempB_...txt` backups until you save them or close, then go
   to the Trash; after a crash File › Recoverable pasted texts shows them.
-- File › Recent comparisons lists the last ten pairs; a right click on a recent pair of the start
-  screen removes it. File › Load test files opens the two sample files: they open as they ship,
-  and nothing about them is kept (no recents, no save).
+- Recents in the toolbar opens the three latest comparisons in a popover. Right-click a pair to
+  remove it. File › Recent comparisons lists the last ten pairs. File › Load test files opens
+  the two sample files as they ship, with no entry in recents or changes saved.
 - Huge folders: contents compared in parallel on every core, with an animation while it works and
   a Cancel button (50,000 files a side in about two seconds).
 - Edit either side by hand and resolve differences: ⌘← copies B into A, ⌘→ copies A into B,
@@ -125,9 +125,10 @@ l'accordo di Rocco (un accordo di licenza del contributore).
   offre Annulla per cinque secondi. I testi incollati vivono come copie `TempA_...txt` /
   `TempB_...txt` finché non li salvi o chiudi, poi vanno nel Cestino; dopo un arresto anomalo
   File › Testi incollati recuperabili li mostra.
-- File › Confronti recenti elenca le ultime dieci coppie; il clic destro su una coppia recente
-  della schermata iniziale la toglie. File › Carica i file di prova apre i due file di esempio:
-  si aprono come sono stati distribuiti, e di loro non si conserva niente (né recenti, né salvataggi).
+- Recenti nella barra degli strumenti mostra gli ultimi tre confronti. Per rimuovere una coppia,
+  apri il suo menu con un clic destro. File › Confronti recenti elenca le ultime dieci coppie.
+  File › Carica i file di prova apre i due file di esempio come sono stati distribuiti, senza
+  aggiungerli ai recenti o salvarne le modifiche.
 - Cartelle enormi: contenuti confrontati in parallelo su tutti i core, con un'animazione mentre
   lavora e il pulsante Annulla (50.000 file per lato in circa due secondi).
 - Modifica a mano ciascun lato e risolvi le differenze: ⌘← copia B in A, ⌘→ copia A in B,
