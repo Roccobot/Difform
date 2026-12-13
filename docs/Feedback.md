@@ -1,51 +1,35 @@
 # Feedback Difform
 
-Versione **1.14.0**: schermata del nuovo confronto e connettore su richiesta.
+Versione **1.15.0**: confronti recenti nella barra degli strumenti e margini con un solo lato caricato.
 [il DF](https://difform-feedback.roccobot-b90.workers.dev/feedback).
-Commit prodotto su `main`: `385484d` (1.14.0, build 23).
+Commit prodotto su `main`: `c4c593a` (1.15.0, build 24).
 
-Questo è il documento condiviso da tutti gli agenti e le piattaforme.
-La [guida di manutenzione](Feedback-maintenance.md) spiega come prenderlo in carico e aggiornarlo.
-Giro **1.14.0**: sette prove nella versione completa scaricata da GitHub oppure installata con `Controlla aggiornamenti…`.
-Le etichette del giro precedente restano disponibili per la conferma.
+La [guida di manutenzione](Feedback-maintenance.md) spiega come prendere in carico il giro.
+Giro **1.15.0**: quattro prove nella versione completa scaricata da GitHub oppure installata con `Controlla aggiornamenti…`.
+Le etichette dei giri precedenti restano disponibili per la conferma.
 
 | Voce | Stato | Commento dell'utente | Azione successiva |
 |---|---|---|---|
-| 1.14.0-01 | Non provato | | Attendere il collaudo. |
-| 1.14.0-02 | Non provato | | Attendere il collaudo. |
-| 1.14.0-03 | Non provato | | Attendere il collaudo. |
-| 1.14.0-04 | Non provato | | Attendere il collaudo. |
-| 1.14.0-05 | Non provato | | Attendere il collaudo. |
-| 1.14.0-06 | Non provato | | Attendere il collaudo. |
-| 1.14.0-07 | Non provato | | Attendere il collaudo. |
+| 1.15.0-01 | Non provato | | Attendere il collaudo. |
+| 1.15.0-02 | Non provato | | Attendere il collaudo. |
+| 1.15.0-03 | Non provato | | Attendere il collaudo. |
+| 1.15.0-04 | Non provato | | Attendere il collaudo. |
 
-## 1. Riquadri e confronto recente
+## 1. Schermata iniziale e pulsante Recenti
 
-Apri un confronto vuoto con `⌘N`. Controlla che il badge di A sia blu, quello di B viola e i confronti recenti petrolio. Passa il puntatore su ciascun riquadro. Cambia la superficie interna, mentre il bordo resta neutro fino al clic. Dopo il clic il bordo diventa più spesso e più vivo. Ripeti in tema chiaro e scuro.
+Apri un confronto vuoto con `⌘N`. La schermata mostra i due riquadri e le frecce centrali. Clicca sul pulsante Recenti nella barra degli strumenti. L'elenco compare sotto la barra. Clicca fuori per chiuderlo, poi riaprilo e scegli una coppia. Se la finestra è vuota, il confronto si apre lì. Anche File › Confronti recenti apre i confronti.
 
-## 2. Ridimensionare la finestra
+## 2. Larghezza e azioni dell'elenco
 
-Parti dalla schermata vuota e riduci prima la larghezza e poi l'altezza della finestra. I due riquadri mantengono lo stesso margine laterale e le due frecce restano al centro. I comandi per scegliere e incollare restano accessibili anche quando la disposizione si compatta.
+Confronta due file che abbiano nomi brevi. Riapri l'elenco, poi aggiungi un confronto con nomi più lunghi e guarda quanto si allarga. In una finestra stretta, i nomi lunghi possono accorciarsi, lasciando leggibile la fine. Con un clic destro puoi rimuovere una coppia. Se scegli di rimuovere tutti i recenti, la finestra chiede conferma.
 
-## 3. Scegliere il lato per incollare
+## 3. Margini con un solo lato caricato
 
-Copia una riga di testo da un'altra app. In un confronto vuoto clicca sulla superficie di B, porta il puntatore sulla superficie di A e premi `⌘V`. Il testo va su B. In un altro confronto vuoto ripeti con A selezionato e il puntatore su B. Poi clicca nel campo di un lato e fuori dal campo. Il bordo del campo perde il segno di fuoco, mentre il riquadro cliccato indica la destinazione dell'incolla.
+Carica un solo file di testo in A e verifica la distanza tra la barra dei percorsi e l'inizio dei riquadri. Deve corrispondere alla distanza tra la fine dei riquadri e la barra inferiore. Ripeti con un testo incollato in B. Riduci l'altezza della finestra e controlla che i riquadri restino centrati.
 
-## 4. Trascinare uno o due file
+## 4. Riaprire un recente dal connettore
 
-Trascina un file di testo dal Finder sul riquadro B. La sua anteprima compare su B. Apri un confronto vuoto e trascina insieme due file di testo, prima su un riquadro e poi sull'icona di Difform nel Dock. In entrambi i casi si apre il confronto tra i due file. Puoi usare due file tuoi oppure crearne due di prova.
-
-## 5. Riconoscere i lati nel confronto
-
-Apri due testi con una riga in comune e una diversa, anche incollandoli. Controlla i colori del testo in vista affiancata e unificata, poi apri un editor in modifica limitata e uno in modifica libera. Il testo riprende il colore del lato. Gli sfondi delle aggiunte e delle rimozioni restano leggibili in tema chiaro e scuro.
-
-## 6. Aprire il connettore su richiesta
-
-Con Difform appena aperta, cerca `difform-mcp` in Monitoraggio Attività. Poi apri Impostazioni, Integrazioni, e usa il comando della singola sessione Claude Code, oppure avvia il client configurato per Difform. Chiedi all'agente di aprire una sessione. Difform ti lascia scegliere copia e modalità. Prova anche la copia separata e verifica che la tua finestra rimanga al suo posto.
-
-## 7. Chiudere il connettore
-
-Con una sessione attiva, chiedi all'agente di terminarla. Il processo `difform-mcp` scompare da Monitoraggio Attività. Ripeti chiudendo il client direttamente. Puoi avviare un'altra sessione su richiesta. Se lasci semplicemente inattivo un connettore, attendi due minuti dall'ultimo comando per vederlo uscire.
+Con una sessione su richiesta attiva, chiedi all'agente di elencare i confronti recenti e riaprirne uno, anche salvato come pacchetto. Il connettore apre il confronto nella modalità che hai scelto all'inizio della sessione.
 
 ## Etichette testuali
 
@@ -135,13 +119,19 @@ Two files at once also work here or on the Dock icon.
 -->
 Anche due file insieme, qui o sull'icona nel Dock.
 
+### e-recenti-barra · Pulsante della barra degli strumenti
+<!-- chiavi:
+Recents
+-->
+Recenti
+
 ## Aggiornamenti recenti
 
 | Funzione | Voce | Richiesta | Riscontro | Esito |
 |---|---|---|---|---|
-| Testo al volo e ritocchi precedenti | 1.13.0-01 | | Tutte le undici prove approvate | |
+| Nuovo confronto e connettore | 1.14.0-01 | | Tutte le sette prove approvate | Recenti spostati nella barra e margini corretti con un solo lato |
 
 ## Prossimi passi
 
-- **Adesso** verifica la schermata del nuovo confronto e il ciclo del connettore su richiesta.
-- **Poi** restano da confermare le etichette testuali dei due giri.
+- **Adesso** verifica il nuovo elenco dei recenti, la centratura con un solo lato e la riapertura di un recente dal connettore.
+- **Poi** restano da confermare le etichette testuali dei giri precedenti.
