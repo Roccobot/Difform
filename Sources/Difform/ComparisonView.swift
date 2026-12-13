@@ -37,7 +37,8 @@ struct ComparisonView: View {
                     .tourArea(.paths)
                     .padding(.horizontal, 10)
                     .padding(.top, 8)
-                    .padding(.bottom, 8)
+                    // A loaded single side still shows the drop areas, with their own inset.
+                    .padding(.bottom, model.left != nil && model.right != nil ? 8 : 0)
             }
             if model.findVisible { findBar; Divider() }
             HStack(spacing: 0) {
@@ -420,29 +421,23 @@ struct EmptyComparisonView: View {
     @State private var width: CGFloat = 0
 
     var body: some View {
-        VStack(spacing: 20) {
-            if model.left == nil && model.right == nil {
-                RecentPairsView { pair in RecentPairs.open(pair, into: model) }
+        dropZones
+            .padding(.horizontal, 38)
+            .padding(.vertical, 24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(GeometryReader { g in
+                Color.clear
+                    .onAppear { width = g.size.width }
+                    .onChange(of: g.size.width) { width = g.size.width }
+            })
+            // Plain ⌘V uses the half under the pointer when no side was selected.
+            .contentShape(Rectangle())
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let p): model.hoveredSide = p.x < width / 2 ? .left : .right
+                case .ended: model.hoveredSide = nil
+                }
             }
-            dropZones
-        }
-        .padding(.horizontal, 38)
-        .padding(.vertical, 24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(GeometryReader { g in
-            Color.clear
-                .onAppear { width = g.size.width }
-                .onChange(of: g.size.width) { width = g.size.width }
-        })
-        // The side under the pointer, where a plain ⌘V pastes: the window's halves, so the recent
-        // comparisons above count too; outside the window, none (then A).
-        .contentShape(Rectangle())
-        .onContinuousHover { phase in
-            switch phase {
-            case .active(let p): model.hoveredSide = p.x < width / 2 ? .left : .right
-            case .ended: model.hoveredSide = nil
-            }
-        }
     }
 
     private var dropZones: some View {

@@ -176,6 +176,7 @@
 "Swap %@ and %@" = "Scambia %@ e %@";
 "Copy to A and Copy to B exchange their shortcuts" = "Copia in A e Copia in B si scambiano le scorciatoie";
 "Recent comparisons" = "Confronti recenti";
+"Recents" = "Recenti";
 "compared with" = "confrontato con";
 "Open %@ and %@" = "Apri %@ e %@";
 "Save A only" = "Salva solo A";

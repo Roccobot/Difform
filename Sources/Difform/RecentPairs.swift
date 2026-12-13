@@ -101,7 +101,7 @@ final class RecentPairs: ObservableObject {
         save()
     }
 
-    /// Right click › Remove from recents, on the start screen.
+    /// Right click › Remove from recents, in the toolbar popover.
     func remove(_ pair: Pair) {
         pairs.removeAll { $0 == pair }
         save()
@@ -125,8 +125,8 @@ final class RecentPairs: ObservableObject {
         }, forKey: key)
     }
 
-    /// The pairs whose two items are still there, newest first: the first three on the start
-    /// screen, up to ten in the File menu.
+    /// The pairs whose two items are still there, newest first: three in the toolbar popover
+    /// and up to ten in the File menu.
     var available: [Pair] { available(limit: Self.shown) }
 
     func available(limit: Int) -> [Pair] {
@@ -160,32 +160,63 @@ final class RecentPairs: ObservableObject {
     }
 }
 
-/// The recent pairs above the two drop areas: each row opens both items together.
+/// Recent pairs in the toolbar popover. Rows keep a common centre axis as names grow.
 struct RecentPairsView: View {
-    @ObservedObject var recents = RecentPairs.shared
+    @ObservedObject private var recents = RecentPairs.shared
+    let maxWidth: CGFloat
     let open: (RecentPairs.Pair) -> Void
+    let clear: () -> Void
+
+    static func width(for pairs: [RecentPairs.Pair], limitedTo limit: CGFloat) -> CGFloat {
+        let nameFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        let folderFont = NSFont.systemFont(ofSize: 11)
+        func width(_ text: String, font: NSFont) -> CGFloat {
+            (text as NSString).size(withAttributes: [.font: font]).width
+        }
+        let centre = pairs.map { pair in
+            let names = [pair.leftURL.lastPathComponent, pair.rightURL.lastPathComponent]
+            if let title = pair.title {
+                let subtitle = names.joined(separator: "  \(RecentPairs.arrow)  ")
+                return max(width(title, font: nameFont), width(subtitle, font: folderFont)) + 8
+            }
+            let folders = [pair.leftURL, pair.rightURL].map { $0.deletingLastPathComponent().lastPathComponent }
+            let namesWidth = names.map { width($0, font: nameFont) }.max() ?? 0
+            let foldersWidth = folders.map { width($0, font: folderFont) }.max() ?? 0
+            return (max(namesWidth, foldersWidth) + 8) * 2 + RecentPairRow.arrowColumn
+        }.max() ?? 0
+        let sideColumns = 2 * (RecentPairRow.sideColumn + 10)
+        return min(limit, max(340, ceil(centre + sideColumns + 16)))
+    }
 
     var body: some View {
         let pairs = recents.available
-        if !pairs.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(L("Recent comparisons"))
-                    .font(.system(size: 12, weight: .semibold))
+        VStack(spacing: 6) {
+            Text(L("Recent comparisons"))
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.secondaryText)
+                .padding(.vertical, 4)
+            if pairs.isEmpty {
+                Text(L("No recent comparisons"))
                     .foregroundStyle(Theme.secondaryText)
-                    .padding(.leading, 4)
+                    .padding(.bottom, 10)
+            } else {
                 ForEach(pairs) { pair in
                     Group {
-                        if pair.package != nil { RecentPackageRow(pair: pair) { open(pair) } } else { RecentPairRow(pair: pair) { open(pair) } }
-                    }
-                        .contextMenu {
-                            Button(L("Remove from recents")) { recents.remove(pair) }
-                            Button(L("Remove all recents")) { RecentsMenu.confirmClearing() }
+                        if pair.package != nil {
+                            RecentPackageRow(pair: pair) { open(pair) }
+                        } else {
+                            RecentPairRow(pair: pair) { open(pair) }
                         }
+                    }
+                    .contextMenu {
+                        Button(L("Remove from recents")) { recents.remove(pair) }
+                        Button(L("Remove all recents"), action: clear)
+                    }
                 }
             }
-            // As wide as the drop areas below.
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(8)
+        .frame(width: Self.width(for: pairs, limitedTo: maxWidth))
     }
 }
 
@@ -201,6 +232,7 @@ struct RecentPairRow: View {
     }
 
     static let sideColumn: CGFloat = 92
+    static let arrowColumn: CGFloat = 34
 
     private var when: String {
         guard let date = pair.date else { return "" }
@@ -230,13 +262,13 @@ struct RecentPairRow: View {
                         Image(systemName: "arrow.left.arrow.right")
                             .font(.system(size: 11, weight: .bold))
                             .foregroundStyle(colors.ink)
-                            .frame(width: 34)
+                            .frame(width: Self.arrowColumn)
                             .accessibilityLabel(L("compared with"))
                         name(pair.rightURL.lastPathComponent).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     HStack(spacing: 0) {
                         place(folder(pair.leftURL)).frame(maxWidth: .infinity, alignment: .trailing)
-                        Color.clear.frame(width: 34, height: 1)
+                        Color.clear.frame(width: Self.arrowColumn, height: 1)
                         place(folder(pair.rightURL)).frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
