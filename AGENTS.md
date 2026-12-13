@@ -1,12 +1,9 @@
 # AGENTS.md: le regole di `Roccobot/Difform`
 
 > **Cos'è questo file.** Quello che ogni agente legge all'avvio in questo repo: Codex lo legge
-> da sé, Claude Code lo importa da `CLAUDE.md`. Contiene due blocchi: il
-> **nucleo universale**, copiato da `rules/Core.md` di `Roccobot/tools` e da modificare solo là,
-> e il **nucleo del repo**, cioè le sue regole in una riga col rimando a `Rules.md`, che ne dà il
-> testo completo e il perché.
-> ⚠️ **`Rules.md` non si carica da sé, su nessuna piattaforma**: si legge per intero prima di
-> lavorare su una cosa di cui parla, e le righe qui sotto dicono in quale sezione.
+> da sé, Claude Code lo importa da `CLAUDE.md`. Il blocco fra `core:begin` e `core:end` è il
+> nucleo universale, copiato da `rules/Core.md` di `Roccobot/tools`; sotto c'è la parte di questo
+> repo.
 
 <!-- core:begin (generated from rules/Core.md: edit there, never here) -->
 
@@ -101,36 +98,19 @@ Un file più specifico vince **dove parla**, e il suo silenzio non è una deroga
 
 <!-- core:end -->
 
-## 🔍 Il nucleo di `Difform`
+## 🧭 Il nucleo di `Difform`
 
-- **Che cos'è**: un'app per macOS nativa (Swift e SwiftUI, Apple Silicon, macOS 26 o successivo)
-  che confronta file di testo e cartelle; la 1.0 è pubblicata, licenza PolyForm Shield
-  1.0.0 (`Rules.md` § '🧭 Che cos'è').
-- **Il clone vive in `~/Developer/Difform`**, e `app/` del progetto di Craft Anything è un
-  collegamento a lui (`Rules.md` § '🧭 Che cos'è').
-- ⚠️⚠️ **`MECHANICS.md` e `mechanics.json` non entrano mai nel repo**, si aggiornano a ogni
-  modifica di una funzione, e nessun file del repo nomina i materiali che citano (`Rules.md`
-  § '🔒 Che cosa non entra mai nel repo').
-- **Dopo ogni modifica**: `make`, `make appstore` e `swift test`; due edizioni, un codice solo, con
-  `Edition.isAppStore` (`Rules.md` § '🧰 Build e prove').
-- ⚠️⚠️ **Ogni miglioria o funzione nuova rilevante entra negli strumenti e nel manuale del connettore
-  MCP** della versione completa; per lo Store niente in più (`Rules.md` § '🧰 Build e prove').
-- ⚠️⚠️ **Nessuna istanza di prova senza il sì di Rocco alla domanda a scelta multipla**, poi
-  `caffeinate` e nessuna domanda fino al resoconto (`Rules.md` § '🧪 Prove sull'app senza disturbare
-  Rocco').
-- **Le prove sull'app non disturbano Rocco**: in background, senza avvisi modali, e dopo si rimette
-  tutto com'era (`Rules.md` § '🧪 Prove sull'app senza disturbare Rocco').
-- **Interfaccia in inglese e italiano** con `L("...")` e `Localizable.strings` senza chiavi doppie;
-  commenti e messaggi di commit in inglese (`Rules.md` § '🗣️ Lingue').
-- **Ramo principale `main`**; versione SemVer a tre numeri (1.2.0) da `Resources/Info.plist`; **push e release solo
-  quando li chiede Rocco** (`Rules.md` § '🌿 Ramo, versione e pubblicazione').
-- **La versione completa si aggiorna con Sparkle 2**, l'edizione dello Store no; la chiave privata
-  EdDSA vive solo nel portachiavi di Rocco (`Rules.md` § '🔔 Gli aggiornamenti della versione
-  completa (Sparkle)').
-- **Il collaudo** passa dal documento di feedback: fonte `docs/Feedback.md`, pagina generata da
-  `scripts/feedback-build.py` e servita dal Worker `difform-feedback`; si aggiorna a ogni versione
-  pubblicata (`Rules.md` § '🔁 Il documento di feedback').
-- **Il sito** è <https://roccobot.github.io/Difform/>, dalla cartella `Difform/` dell'hub
-  (`Rules.md` § '🌐 Il sito').
-- **Modalità 'decidi tu'**: una decisione della sessione si annuncia con 'Ho deciso:', la domanda,
-  la scelta e il perché (`Rules.md` § '🤝 Come si lavora con Rocco').
+- **Che cos'è**: l'app nativa per macOS che confronta file di testo e cartelle; repo
+  `Roccobot/Difform`, ramo principale `main`, sito in `Difform/` dell'hub
+  (<https://roccobot.github.io/Difform/>).
+- **Prima di lavorare**: `memory_context` con `project` = `difform`, poi la nota
+  `regole-di-progetto/difform/rules.md` di One AI Memory; `Rules.md` di questo repo ne elenca i
+  titoli.
+- ⚠️ **`MECHANICS.md` e `mechanics.json` non entrano mai nel repo**, e nessun file del repo nomina
+  i materiali che citano (`Rules.md` § '🔒 Che cosa non entra mai nel repo').
+- **Nessuna istanza di prova senza il sì di Rocco alla domanda a scelta multipla**, nemmeno in
+  background (`Rules.md` § '🧪 Prove sull'app senza disturbare Rocco').
+- **Push e release solo quando li chiede Rocco** (`Rules.md` § '🌿 Ramo, versione e
+  pubblicazione').
+- **La chiave privata EdDSA di Sparkle** vive solo nel portachiavi di Rocco: mai nel repo, in chat
+  o in un file (`Rules.md` § '🔔 Gli aggiornamenti della versione completa (Sparkle)').
