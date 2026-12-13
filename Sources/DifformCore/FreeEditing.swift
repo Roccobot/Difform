@@ -6,6 +6,41 @@ import Foundation
 /// Mission Control).
 /// Author: Rocco Casadei, a.k.a. Roccobot
 public enum FreeEditing {
+    /// UTF-16 offsets shared by the caret, the gutter and synchronized scrolling.
+    public struct LineIndex: Sendable {
+        public let starts: [Int]
+
+        public init(_ string: String) {
+            let ns = string as NSString
+            var starts = [0]
+            var i = 0
+            while i < ns.length {
+                let r = ns.range(of: "\n", options: .literal, range: NSRange(location: i, length: ns.length - i))
+                if r.location == NSNotFound { break }
+                starts.append(r.location + 1)
+                i = r.location + 1
+            }
+            self.starts = starts
+        }
+
+        /// The line (0-based) that holds a character offset.
+        public func line(at offset: Int) -> Int {
+            var lo = 0, hi = starts.count - 1
+            while lo < hi {
+                let mid = (lo + hi + 1) / 2
+                if starts[mid] <= offset { lo = mid } else { hi = mid - 1 }
+            }
+            return lo
+        }
+
+        /// A redraw can start halfway through a wrapped line. The first fragment in
+        /// that redraw is not necessarily the first fragment of the logical line.
+        public func fragment(at offset: Int) -> (line: Int, showsNumber: Bool) {
+            let index = line(at: offset)
+            return (index, starts[index] == offset)
+        }
+    }
+
     /// The kind of every line of each side (`equal` for the lines no difference holds).
     public struct Kinds: Equatable, Sendable {
         public var left: [ChangeKind]

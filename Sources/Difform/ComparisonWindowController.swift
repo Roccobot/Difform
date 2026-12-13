@@ -5,10 +5,21 @@ import SwiftUI
 
 /// One comparison window. AppKit owns the window (fast to open, native tabs); SwiftUI draws it.
 final class ComparisonWindow: NSWindow {
-    weak var leftDropRegion: DropZoneClickRegion.View?
-    weak var rightDropRegion: DropZoneClickRegion.View?
+    weak var leftDropRegion: DropPane.Host?
+    weak var rightDropRegion: DropPane.Host?
 
     override func sendEvent(_ event: NSEvent) {
+        if let controller = windowController as? ComparisonWindowController,
+           let panel = controller.recentsPanel,
+           [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) {
+            // A click in the panel must never select the pane underneath it.
+            if panel.bounds.contains(panel.convert(event.locationInWindow, from: nil)) {
+                super.sendEvent(event)
+            } else {
+                controller.hideRecents()
+            }
+            return
+        }
         if event.type == .leftMouseDown, attachedSheet == nil {
             let point = event.locationInWindow
             // Clicking outside the paste field removes its focus even on a non-focusable surface.
@@ -25,51 +36,13 @@ final class ComparisonWindow: NSWindow {
     }
 }
 
-/// Marks the SwiftUI pane for window-level click handling while leaving its controls and drop
-/// destination in charge of their own events.
-struct DropZoneClickRegion: NSViewRepresentable {
-    let side: Side
-    let select: () -> Void
-
-    func makeNSView(context: Context) -> View {
-        View(side: side, select: select)
-    }
-
-    func updateNSView(_ view: View, context: Context) { view.select = select }
-
-    final class View: NSView {
-        private let side: Side
-        var select: () -> Void
-
-        init(side: Side, select: @escaping () -> Void) {
-            self.side = side
-            self.select = select
-            super.init(frame: .zero)
-        }
-
-        required init?(coder: NSCoder) { fatalError("not used") }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            guard let window = window as? ComparisonWindow else { return }
-            if side == .left { window.leftDropRegion = self } else { window.rightDropRegion = self }
-        }
-
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-        func contains(_ windowPoint: NSPoint) -> Bool {
-            guard window != nil, !isHiddenOrHasHiddenAncestor else { return false }
-            return NSBezierPath(roundedRect: bounds, xRadius: 44, yRadius: 44)
-                .contains(convert(windowPoint, from: nil))
-        }
-    }
-}
-
 @MainActor
 final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NSMenuItemValidation, NSToolbarItemValidation {
     let model: ComparisonModel
     private var cancellables: Set<AnyCancellable> = []
-    private var recentsPopover: NSPopover?
+    private(set) var recentsPanel: NSHostingView<RecentPairsView>?
+    private var recentsObservation: AnyCancellable?
+    private static let recentsFade: TimeInterval = 0.12
 
     init(model: ComparisonModel, activate: Bool = true) {
         self.model = model
@@ -97,7 +70,20 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
         }
         let hosting = NSHostingController(rootView: root)
         hosting.sceneBridgingOptions = []
-        window.contentViewController = hosting
+        // Keep the SwiftUI comparison and the transient Recents panel as siblings.
+        // SwiftUI owns the hosting view's subviews and can reorder them on updates.
+        let container = NSViewController()
+        container.view = NSView(frame: NSRect(origin: .zero, size: window.frame.size))
+        container.addChild(hosting)
+        container.view.addSubview(hosting.view)
+        hosting.view.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            hosting.view.leadingAnchor.constraint(equalTo: container.view.leadingAnchor),
+            hosting.view.trailingAnchor.constraint(equalTo: container.view.trailingAnchor),
+            hosting.view.topAnchor.constraint(equalTo: container.view.topAnchor),
+            hosting.view.bottomAnchor.constraint(equalTo: container.view.bottomAnchor)
+        ])
+        window.contentViewController = container
         window.setContentSize(NSSize(width: 1180, height: 760))
         installToolbar()
 
@@ -135,8 +121,7 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
     }
 
     func languageChanged() {
-        recentsPopover?.close()
-        recentsPopover = nil
+        hideRecents(animated: false)
         installToolbar()
         updateTitle()
     }
@@ -279,15 +264,22 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
     /// The order of use that ⌥⇥ follows (Bivio-04).
     func windowDidBecomeKey(_ notification: Notification) {
         ComparisonSwitcher.shared.touch(model.id)
+        (window?.firstResponder as? PasteTargetView)?.updateCaret()
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        hideRecents()
+        (window?.firstResponder as? PasteTargetView)?.updateCaret()
     }
 
     /// The first note's explanation follows the Save comparison button when the window changes size.
     func windowDidResize(_ notification: Notification) {
+        layoutRecents()
         if NotesIntro.shared.visible { toolbarDelegate.locateSave() }
     }
 
     func windowWillClose(_ notification: Notification) {
-        recentsPopover?.close()
+        hideRecents(animated: false)
         model.close()
         AppController.shared.windowClosed(self)
     }
@@ -295,37 +287,66 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
     // MARK: Actions (reached through the responder chain from menus and shortcuts)
 
     @objc func showRecents(_ sender: Any?) {
-        if let recentsPopover, recentsPopover.isShown {
-            recentsPopover.performClose(sender)
-            return
+        if recentsPanel != nil { hideRecents(); return }
+        guard let window, let content = window.contentView, window.attachedSheet == nil else { return }
+        let panel = NSHostingView(rootView: recentPairs(maxWidth: window.contentLayoutRect.width - 76))
+        panel.alphaValue = 0
+        panel.wantsLayer = true
+        panel.layer?.shadowOpacity = 0.24
+        panel.layer?.shadowRadius = 16
+        panel.layer?.shadowOffset = CGSize(width: 0, height: -4)
+        content.addSubview(panel, positioned: .above, relativeTo: nil)
+        recentsPanel = panel
+        layoutRecents()
+        recentsObservation = RecentPairs.shared.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.layoutRecents() }
+        guard window.isVisible else { panel.alphaValue = 1; return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Self.recentsFade
+            panel.animator().alphaValue = 1
         }
-        guard let window, let content = window.contentView else { return }
-        let area = window.contentLayoutRect
-        let point = content.convert(NSPoint(x: area.midX, y: area.maxY - 5), from: nil)
-        let popover = makeRecentsPopover(maxWidth: area.width - 76)
-        recentsPopover = popover
-        popover.show(relativeTo: NSRect(origin: point, size: NSSize(width: 1, height: 1)),
-                     of: content, preferredEdge: content.isFlipped ? .maxY : .minY)
     }
 
-    func makeRecentsPopover(maxWidth: CGFloat) -> NSPopover {
-        let popover = NSPopover()
-        popover.behavior = .transient
-        let view = RecentPairsView(maxWidth: maxWidth) { [weak self, weak popover] pair in
-            popover?.close()
+    /// The SwiftUI content host lays out its own tree. Size the extra AppKit
+    /// subview explicitly and use the whole window, including its title bar.
+    private func layoutRecents() {
+        guard let panel = recentsPanel, let window, let content = window.contentView else { return }
+        let limit = max(1, window.contentLayoutRect.width - 76)
+        if panel.rootView.maxWidth != limit { panel.rootView.maxWidth = limit }
+        let size = panel.fittingSize
+        let center = content.convert(NSPoint(x: window.frame.width / 2, y: window.frame.height / 2), from: nil)
+        let rect = NSRect(x: center.x - size.width / 2, y: center.y - size.height / 2,
+                          width: size.width, height: size.height)
+        panel.frame = content.backingAlignedRect(rect, options: .alignAllEdgesNearest)
+        panel.layoutSubtreeIfNeeded()
+    }
+
+    func hideRecents(animated: Bool = true) {
+        guard let panel = recentsPanel else { return }
+        recentsObservation = nil
+        recentsPanel = nil
+        guard animated, window?.isVisible == true else { panel.removeFromSuperview(); return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Self.recentsFade
+            panel.animator().alphaValue = 0
+        } completionHandler: {
+            panel.removeFromSuperview()
+        }
+    }
+
+    func recentPairs(maxWidth: CGFloat) -> RecentPairsView {
+        RecentPairsView(maxWidth: maxWidth) { [weak self] pair in
             guard let self else { return }
+            self.hideRecents()
             // Reuse the start screen. Keep a comparison with a loaded side intact.
             let empty = self.model.left == nil && self.model.right == nil && !self.model.isLoading
             RecentPairs.open(pair, into: empty ? self.model : nil)
-        } clear: { [weak self, weak popover] in
-            guard let window = self?.window else { return }
-            popover?.close()
+        } clear: { [weak self] in
+            guard let self, let window = self.window else { return }
+            self.hideRecents()
             RecentsMenu.confirmClearing(in: window)
         }
-        let host = NSHostingController(rootView: view)
-        host.sizingOptions = [.preferredContentSize]
-        popover.contentViewController = host
-        return popover
     }
 
     @objc func nextChange(_ sender: Any?) { model.nextChange() }

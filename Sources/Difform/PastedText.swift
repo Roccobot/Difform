@@ -1,7 +1,6 @@
 import AppKit
 import DifformCore
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// The paste symbol: `document.on.clipboard`, the native glyph of Paste, or its older name where
 /// the system lacks it.
@@ -162,22 +161,17 @@ extension ComparisonModel {
     /// comparison only for two files copied in the Finder, which open in a comparison of their own.
     func canPaste(from pasteboard: NSPasteboard) -> Bool {
         if isStartScreen { return true }
-        return Self.fileURLs(in: pasteboard).count >= 2
-    }
-
-    static func fileURLs(in pasteboard: NSPasteboard) -> [URL] {
-        (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+        return ComparisonInput.files(in: pasteboard).count >= 2
     }
 
     /// ⌘V, the Paste button or the paste field: files copied in the Finder load as when they are
     /// dropped, a text goes on its side.
     func paste(from pasteboard: NSPasteboard, origin: PasteOrigin, in window: NSWindow?) {
-        let urls = Self.fileURLs(in: pasteboard)
-        if !urls.isEmpty {
-            pasteFiles(urls, origin: origin, in: window)
-            return
+        switch ComparisonInput(from: pasteboard) {
+        case .files(let urls): pasteFiles(urls, origin: origin, in: window)
+        case .text(let text): pasteText(text, origin: origin)
+        case nil: pasteText(nil, origin: origin)
         }
-        pasteText(pasteboard.string(forType: .string), origin: origin)
     }
 
     /// Files from the clipboard: two (or more, as Settings says) open a comparison, here when the
@@ -384,7 +378,8 @@ struct PasteTargetField: View {
                 .font(.system(size: 12))
                 .foregroundStyle(Theme.secondaryText)
                 .lineLimit(1)
-                .padding(.horizontal, 10)
+                .padding(.leading, focused ? 12 : 10)
+                .padding(.trailing, 10)
                 .allowsHitTesting(false)
             PasteTargetRepresentable(onPaste: onPaste) { engaged in
                 focused = engaged
@@ -421,7 +416,20 @@ final class PasteTargetView: NSView, NSMenuItemValidation {
     /// True once the person chose this field (a click or Tab), as opposed to the keyboard landing
     /// on it by itself when the window opened: only then does ⌘V paste on its side instead of
     /// following the generic rules.
-    private(set) var isEngaged = false
+    private(set) var isEngaged = false { didSet { updateCaret() } }
+
+    // Use the system's blinking insertion point, including its accessibility settings.
+    private lazy var caret: NSTextInsertionIndicator = {
+        let point = NSTextInsertionIndicator(frame: NSRect(x: 7, y: 7, width: 2, height: 16))
+        point.automaticModeOptions = []
+        point.color = NSColor(Theme.startFieldFocus)
+        addSubview(point)
+        return point
+    }()
+
+    func updateCaret() {
+        caret.displayMode = isEngaged && window?.isKeyWindow == true ? .automatic : .hidden
+    }
 
     override var acceptsFirstResponder: Bool { true }
     override func becomeFirstResponder() -> Bool {
@@ -480,7 +488,10 @@ struct SidePreview: View {
     @State private var preview: PastedTexts.Preview?
     @State private var hovering = false
 
-    private var caption: String { source.isPasted ? L("Pasted text") : source.title }
+    private var caption: String {
+        if case .file = source, !source.isDirectory { return L("Text file") }
+        return source.title
+    }
     private var symbol: String { source.isPasted ? PasteSymbol.name : (source.isDirectory ? "folder" : "doc.plaintext") }
 
     var body: some View {
@@ -576,17 +587,4 @@ struct SidePreview: View {
             }.value
         }
     }
-}
-
-/// Plain text dropped on a side from another app (a selection dragged from a browser or an
-/// editor), when the drag brings no file.
-@MainActor
-func loadDroppedText(_ providers: [NSItemProvider], then: @escaping @MainActor (String) -> Void) -> Bool {
-    guard !providers.contains(where: { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }),
-          let provider = providers.first(where: { $0.canLoadObject(ofClass: NSString.self) }) else { return false }
-    _ = provider.loadObject(ofClass: NSString.self) { object, _ in
-        guard let text = object as? String else { return }
-        DispatchQueue.main.async { MainActor.assumeIsolated { then(text) } }
-    }
-    return true
 }

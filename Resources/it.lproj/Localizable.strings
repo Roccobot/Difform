@@ -515,6 +515,7 @@
 
 /* Pasted texts ('testo al volo', 1.13.0) */
 "Pasted text" = "Testo incollato";
+"Text file" = "File di testo";
 "Paste the text" = "Incolla il testo";
 "Paste the text (⌘V)" = "Incolla il testo (⌘V)";
 "Or click here and paste" = "Oppure clicca qui e incolla";

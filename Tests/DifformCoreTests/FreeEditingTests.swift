@@ -1,3 +1,4 @@
+import AppKit
 import Testing
 @testable import DifformCore
 
@@ -8,6 +9,51 @@ import Testing
 struct FreeEditingTests {
     let left = "same\nold words here\nkeep\nonly in A"
     let right = "same\nnew words here\nadded in B\nkeep"
+
+    @Test func numbersSurvivePartialRedrawsOfWrappedLines() {
+        let index = FreeEditing.LineIndex("one\n🌿abcdefghi\n\nend")
+        // The emoji occupies two UTF-16 code units, as in TextKit.
+        #expect(index.starts == [0, 4, 16, 17])
+        // Each slice is a separate paint pass, including one starting on a continuation.
+        func labels(_ offsets: [Int]) -> [Int] {
+            offsets.compactMap { offset in
+                let fragment = index.fragment(at: offset)
+                return fragment.showsNumber ? fragment.line + 1 : nil
+            }
+        }
+        #expect(labels([0, 4, 8, 12, 16, 17]) == [1, 2, 3, 4])
+        #expect(labels([8, 12, 16]) == [3])
+        #expect(labels([12]).isEmpty)
+        #expect(labels([4, 8]) == [2])
+        #expect(labels([16, 17]) == [3, 4])
+        #expect(index.fragment(at: 8).line == 1)
+        #expect(FreeEditing.LineIndex("").starts == [0])
+        #expect(FreeEditing.LineIndex("a\n").starts == [0, 2])
+    }
+
+    @MainActor
+    @Test(arguments: [120, 310, 540])
+    func textKitWrapsHaveOneNumberPerParagraph(width: Int) throws {
+        let text = "First\n" + String(repeating: "A long line 🌿 with spaces. ", count: 18) + "\nLast"
+        let index = FreeEditing.LineIndex(text)
+        let storage = NSTextStorage(string: text, attributes: [.font: NSFont.systemFont(ofSize: 14)])
+        let layout = NSLayoutManager()
+        let container = NSTextContainer(size: NSSize(width: CGFloat(width), height: 10000))
+        storage.addLayoutManager(layout)
+        layout.addTextContainer(container)
+        let glyphs = layout.glyphRange(for: container)
+        var fragments: [NSRange] = []
+        layout.enumerateLineFragments(forGlyphRange: glyphs) { _, _, _, range, _ in
+            fragments.append(range)
+        }
+        try #require(fragments.count > 4)
+        // Paint each fragment separately, as on a partial scroll invalidation.
+        let numbers = fragments.compactMap { range -> Int? in
+            let fragment = index.fragment(at: layout.characterIndexForGlyph(at: range.location))
+            return fragment.showsNumber ? fragment.line + 1 : nil
+        }
+        #expect(numbers == [1, 2, 3])
+    }
 
     @Test func everyLineHasItsKind() {
         let k = FreeEditing.kinds(left: left, right: right, options: DiffOptions())

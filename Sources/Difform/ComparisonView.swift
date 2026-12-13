@@ -442,11 +442,7 @@ struct EmptyComparisonView: View {
 
     private var dropZones: some View {
         HStack(spacing: 0) {
-            DropZone(side: .left, source: model.left, model: model) { urls in
-                if urls.count >= 2 { model.accept(urls: urls) } else if let url = urls.first {
-                    model.setSides(left: .file(url), right: model.right)
-                }
-            }
+            DropPane(side: .left, model: model)
             VStack(spacing: 5) {
                 Image(systemName: "arrow.right")
                 Image(systemName: "arrow.left")
@@ -455,15 +451,80 @@ struct EmptyComparisonView: View {
             .foregroundStyle(Theme.startOutline)
             .frame(width: 40)
             .accessibilityHidden(true)
-            DropZone(side: .right, source: model.right, model: model) { urls in
-                if urls.count >= 2 { model.accept(urls: urls) } else if let url = urls.first {
-                    model.setSides(left: model.left, right: .file(url))
-                }
-            }
+            DropPane(side: .right, model: model)
         }
         .onDisappear {
             model.selectedPasteSide = nil
             model.hoveredSide = nil
+        }
+    }
+}
+
+/// Accept the native drag, including all its file URLs. Asking a text provider
+/// for a string first can turn a Finder selection into a single pasted text.
+struct DropPane: NSViewRepresentable {
+    let side: Side
+    let model: ComparisonModel
+
+    func makeNSView(context: Context) -> Host {
+        let host = Host(rootView: DropZone(side: side, model: model))
+        host.sizingOptions = []
+        host.registerForDraggedTypes([.fileURL, .string])
+        return host
+    }
+
+    func updateNSView(_ host: Host, context: Context) {
+        if host.rootView.model !== model || host.rootView.side != side {
+            host.rootView = DropZone(side: side, model: model)
+        }
+    }
+
+    final class Host: NSHostingView<DropZone> {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window = window as? ComparisonWindow else { return }
+            if rootView.side == .left { window.leftDropRegion = self } else { window.rightDropRegion = self }
+        }
+
+        func contains(_ point: NSPoint) -> Bool {
+            guard window != nil, !isHiddenOrHasHiddenAncestor else { return false }
+            return NSBezierPath(roundedRect: bounds, xRadius: 44, yRadius: 44)
+                .contains(convert(point, from: nil))
+        }
+
+        func select() { rootView.model.selectedPasteSide = rootView.side }
+
+        override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+            rootView.targeted = true
+            return .copy
+        }
+
+        override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { .copy }
+
+        override func draggingExited(_ sender: NSDraggingInfo?) { rootView.targeted = false }
+        override func draggingEnded(_ sender: NSDraggingInfo) {
+            if rootView.targeted { rootView.targeted = false }
+        }
+
+        override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+            rootView.model.isStartScreen && sender.draggingPasteboard.availableType(from: [.fileURL, .string]) != nil
+        }
+
+        override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+            rootView.targeted = false
+            return receive(sender.draggingPasteboard)
+        }
+
+        func receive(_ board: NSPasteboard) -> Bool {
+            let model = rootView.model, side = rootView.side
+            guard model.isStartScreen, let input = ComparisonInput(from: board) else { return false }
+            switch input {
+            case .files(let urls):
+                model.drop(urls, on: side, in: window, onPane: true)
+            case .text(let text):
+                model.pasteText(text, origin: .side(side))
+            }
+            return true
         }
     }
 }
@@ -474,11 +535,9 @@ struct EmptyComparisonView: View {
 /// gives up first the separator, then the sheet (a 48-point icon instead) and the field.
 struct DropZone: View {
     let side: Side
-    let source: Source?
-    /// The comparison the zone belongs to, where a saved comparison dropped on it opens.
     @ObservedObject var model: ComparisonModel
-    let accept: ([URL]) -> Void
-    @State private var targeted = false
+    private var source: Source? { side == .left ? model.left : model.right }
+    var targeted = false
     @State private var hovering = false
 
     var body: some View {
@@ -492,7 +551,6 @@ struct DropZone: View {
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(shape.fill(targeted || hovering ? Theme.startHover : Theme.startPane))
-        .background(DropZoneClickRegion(side: side, select: select))
         .overlay {
             shape.strokeBorder(selected ? Theme.startSelection : Theme.startOutline,
                                style: StrokeStyle(lineWidth: selected ? 3 : 2, dash: [10, 7]))
@@ -500,20 +558,6 @@ struct DropZone: View {
         }
         .contentShape(shape)
         .onHover { hovering = $0 }
-        .onDrop(of: [.fileURL, .plainText], isTargeted: $targeted) { providers in
-            // A text dragged from another app goes on this side, as when it is pasted here.
-            if loadDroppedText(providers, then: { [model, side] text in model.pasteText(text, origin: .side(side)) }) { return true }
-            loadURLs(providers) { dropped in
-                // Saved comparisons open as comparisons (Bivio-11); the rest are files to compare.
-                let saved = dropped.filter(AppController.isSavedComparison)
-                if !saved.isEmpty { AppController.shared.openSaved(saved, droppedOn: model) }
-                let urls = dropped.filter { !saved.contains($0) }
-                guard !urls.isEmpty else { return }
-                let ok = SupportedFiles.filter(urls)
-                if !ok.isEmpty { accept(ok) }
-            }
-            return true
-        }
     }
 
     private enum Room { case roomy, snug, tight }
@@ -559,8 +603,7 @@ struct DropZone: View {
             panel.canChooseDirectories = true
             panel.allowsMultipleSelection = true
             if panel.runModal() == .OK {
-                let ok = SupportedFiles.filter(panel.urls)
-                if !ok.isEmpty { accept(ok) }
+                model.drop(panel.urls, on: side, in: NSApp.keyWindow, onPane: true)
             }
         }
         .buttonStyle(.app)

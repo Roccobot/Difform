@@ -18,6 +18,13 @@ enum KeyRouter {
 
     private static func route(_ event: NSEvent) -> Bool {
         if isRecording { return false }
+        // Escape dismisses the overlay before it can cancel an edit underneath.
+        if event.keyCode == 53,
+           let c = (event.window ?? NSApp.keyWindow)?.windowController as? ComparisonWindowController,
+           c.recentsPanel != nil {
+            c.hideRecents()
+            return true
+        }
         // ⌥⇥ and ⌥⇧⇥: the grid of open comparisons (Bivio-04); Esc closes it.
         let switcher = ComparisonSwitcher.shared
         let held = event.modifierFlags.intersection([.command, .option, .control, .shift])

@@ -608,12 +608,16 @@ extension ComparisonModel {
     /// it opens instead alone on its side, the other one empty (the owner's 1.12.0 round, 05), in a
     /// comparison of its own, in a new tab or window as Settings says, in the usual mode. Two files on a complete comparison, or in free
     /// editing, open a comparison of their own too, placed by the A and B choice.
-    func drop(_ dropped: [URL], on side: Side, in window: NSWindow?) {
+    func drop(_ dropped: [URL], on side: Side, in window: NSWindow?, onPane: Bool = false) {
         let saved = dropped.filter(AppController.isSavedComparison)
         if !saved.isEmpty { AppController.shared.openSaved(saved, droppedOn: self) }
         let ok = SupportedFiles.filter(dropped.filter { !saved.contains($0) })
         guard !ok.isEmpty else { return }
-        if ok.count == 1, left != nil || right != nil {
+        // The pane decides only where a single file goes in an empty window.
+        // Multiple files always follow the same preferences as the window background.
+        if ok.count == 1, onPane, left == nil, right == nil {
+            accept(urls: ok, preferRight: side == .right)
+        } else if ok.count == 1, left != nil || right != nil {
             guard fullDraft != nil else { replace(side, with: ok[0], in: window); return }
             let file = Source.file(ok[0])
             openElsewhere(left: side == .left ? file : nil, right: side == .left ? nil : file, from: window)

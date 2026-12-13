@@ -95,11 +95,9 @@ struct PlainTextEditor: NSViewRepresentable {
 
         /// The files being dragged, when they go to `onFileDrop`.
         private func files(_ drag: NSDraggingInfo) -> [URL]? {
-            guard onFileDrop != nil,
-                  let urls = drag.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
-                  !urls.isEmpty
-            else { return nil }
-            return urls
+            guard onFileDrop != nil else { return nil }
+            let urls = ComparisonInput.files(in: drag.draggingPasteboard)
+            return urls.isEmpty ? nil : urls
         }
         override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
             files(sender) != nil ? .copy : super.draggingEntered(sender)
@@ -139,30 +137,15 @@ struct PlainTextEditor: NSViewRepresentable {
         var lineGaps: [Int: ChangeKind] = [:] { didSet { if lineGaps != oldValue { needsDisplay = true } } }
 
         /// Where each line starts, in UTF-16 offsets, for finding a character's line.
-        private(set) var lineStarts: [Int] = [0]
+        private var lines = FreeEditing.LineIndex("")
+        var lineStarts: [Int] { lines.starts }
+
         func measureLines() {
-            defer { updateMargin() }
-            let ns = string as NSString
-            var starts = [0]
-            var i = 0
-            while i < ns.length {
-                let r = ns.range(of: "\n", options: .literal, range: NSRange(location: i, length: ns.length - i))
-                if r.location == NSNotFound { break }
-                starts.append(r.location + 1)
-                i = r.location + 1
-            }
-            lineStarts = starts
+            lines = FreeEditing.LineIndex(string)
+            updateMargin()
         }
 
-        /// The line (0-based) that holds a character offset.
-        func line(at offset: Int) -> Int {
-            var lo = 0, hi = lineStarts.count - 1
-            while lo < hi {
-                let mid = (lo + hi + 1) / 2
-                if lineStarts[mid] <= offset { lo = mid } else { hi = mid - 1 }
-            }
-            return lo
-        }
+        func line(at offset: Int) -> Int { lines.line(at: offset) }
 
         /// Line numbers in a margin of the text view itself, left of the text (whole-file editing).
         var numberFont: NSFont? { didSet { updateMargin() } }
@@ -195,9 +178,9 @@ struct PlainTextEditor: NSViewRepresentable {
             // owner's 1.7.0 screen test).
             let caretLine = numberFont != nil && window?.firstResponder === self && selectedRange().length == 0
                 ? line(at: selectedRange().location) : nil
-            var lastLine = -1
             layout.enumerateLineFragments(forGlyphRange: glyphs) { fragment, used, _, range, _ in
-                let line = self.line(at: layout.characterIndexForGlyph(at: range.location))
+                let offset = layout.characterIndexForGlyph(at: range.location)
+                let (line, showsNumber) = self.lines.fragment(at: offset)
                 let y = fragment.minY + origin.y
                 let kind = line < self.lineKinds.count ? self.lineKinds[line] : .equal
                 if kind != .equal {
@@ -213,8 +196,7 @@ struct PlainTextEditor: NSViewRepresentable {
                     NSRect(x: rect.minX, y: y, width: rect.width, height: fragment.height).fill()
                 }
                 // The number on the line's first fragment, centered on the text's line box.
-                guard self.numberFont != nil, line != lastLine else { return }
-                lastLine = line
+                guard self.numberFont != nil, showsNumber else { return }
                 var attributes = attributes
                 if kind != .equal, let strongFont {
                     attributes[.font] = strongFont

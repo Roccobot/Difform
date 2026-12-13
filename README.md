@@ -29,7 +29,7 @@ in the paid Mac App Store edition.
   side holds, pasted text or text file; replacing a side offers Undo for five seconds. Pasted
   texts live as `TempA_...txt` / `TempB_...txt` backups until you save them or close, then go
   to the Trash; after a crash File › Recoverable pasted texts shows them.
-- Recents in the toolbar opens the three latest comparisons in a popover. Right-click a pair to
+- Recents opens a panel in the center of the window with the last three comparisons. Right-click a pair to
   remove it. File › Recent comparisons lists the last ten pairs. File › Load test files opens
   the two sample files as they ship, with no entry in recents or changes saved.
 - Huge folders: contents compared in parallel on every core, with an animation while it works and
@@ -125,7 +125,7 @@ l'accordo di Rocco (un accordo di licenza del contributore).
   offre Annulla per cinque secondi. I testi incollati vivono come copie `TempA_...txt` /
   `TempB_...txt` finché non li salvi o chiudi, poi vanno nel Cestino; dopo un arresto anomalo
   File › Testi incollati recuperabili li mostra.
-- Recenti nella barra degli strumenti mostra gli ultimi tre confronti. Per rimuovere una coppia,
+- Recenti mostra gli ultimi tre confronti al centro della finestra. Per rimuovere una coppia,
   apri il suo menu con un clic destro. File › Confronti recenti elenca le ultime dieci coppie.
   File › Carica i file di prova apre i due file di esempio come sono stati distribuiti, senza
   aggiungerli ai recenti o salvarne le modifiche.

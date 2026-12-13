@@ -2,6 +2,7 @@ import AppKit
 import DifformCore
 import Foundation
 import Network
+import SwiftUI
 import UniformTypeIdentifiers
 
 /// The local endpoint the command line tool and the AI agent connector talk to.
@@ -802,8 +803,16 @@ enum AgentHandler {
                 for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                     if let e = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                                   windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1) {
-                        if AppController.withoutWindowsTest { window.sendEvent(e) }
-                        else { NSApp.postEvent(e, atStart: false) }
+                        if AppController.withoutWindowsTest {
+                            // A hidden window does not dispatch its mouse-down to the field.
+                            // Deliver to the actual hit-tested field only in this test mode.
+                            if type == .leftMouseDown, c.recentsPanel == nil,
+                               let field = window.contentView?.superview?.hitTest(point) as? PasteTargetView {
+                                field.mouseDown(with: e)
+                            } else {
+                                window.sendEvent(e)
+                            }
+                        } else { NSApp.postEvent(e, atStart: false) }
                     }
                 }
             }
@@ -942,6 +951,14 @@ enum AgentHandler {
 
         case "debug_about" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             // For tests only: opens the information panel and saves a picture of it.
+            if AppController.withoutWindowsTest {
+                let panel = AboutWindow.prepare()
+                guard let screen = panel.screen else { throw AgentError("No screen.") }
+                let area = screen.visibleFrame
+                let offset = [panel.frame.midX - area.midX, panel.frame.midY - area.midY]
+                if params["move"] as? Bool == true { panel.setFrameOrigin(area.origin) }
+                return ["offset": offset, "visible": panel.isVisible]
+            }
             AboutWindow.show()
             try await Task.sleep(for: .milliseconds(500))
             guard let path = params["path"] as? String else { throw AgentError("path is required.") }
@@ -950,10 +967,39 @@ enum AgentHandler {
         case "debug_recents_popover" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             let c = try target()
             guard let window = c.window else { throw AgentError("No comparison window.") }
-            let popover = c.makeRecentsPopover(maxWidth: window.contentLayoutRect.width - 76)
-            let size = popover.contentViewController?.view.fittingSize ?? .zero
-            return ["width": size.width, "height": size.height, "transient": popover.behavior == .transient,
+            if let show = params["show"] as? Bool, show != (c.recentsPanel != nil) {
+                c.showRecents(nil)
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            window.contentView?.layoutSubtreeIfNeeded()
+            let frame = c.recentsPanel.map { $0.convert($0.bounds, to: nil) } ?? .zero
+            let size = c.recentsPanel?.bounds.size ?? NSHostingView(rootView: c.recentPairs(maxWidth: window.contentLayoutRect.width - 76)).fittingSize
+            let hit = window.contentView?.superview?.hitTest(NSPoint(x: frame.midX, y: frame.midY))
+            let inPanel = c.recentsPanel.map { panel in hit?.isDescendant(of: panel) == true } ?? false
+            return ["width": size.width, "height": size.height, "shown": c.recentsPanel != nil,
+                    "hits_panel": inPanel,
+                    "center_x": frame.midX, "center_y": frame.midY,
+                    "window_width": window.frame.width, "window_height": window.frame.height,
                     "toolbar_button": window.toolbar?.items.contains { $0.itemIdentifier == ToolbarDelegate.recentsID } ?? false]
+
+        case "debug_drop_files" where AppController.withoutWindowsTest:
+            // Exercise the real pane with Finder's multiple representations, without
+            // touching the person's clipboard or sending mouse events to the desktop.
+            let c = try target()
+            guard let window = c.window as? ComparisonWindow, let paths = params["paths"] as? [String],
+                  !paths.isEmpty else { throw AgentError("File paths required.") }
+            let pane = params["side"] as? String == "right" ? window.rightDropRegion : window.leftDropRegion
+            let board = NSPasteboard.withUniqueName()
+            defer { board.releaseGlobally() }
+            let items = paths.map { path in
+                let item = NSPasteboardItem()
+                item.setString("Text representation", forType: .string)
+                item.setString(URL(fileURLWithPath: path).absoluteString, forType: .fileURL)
+                return item
+            }
+            guard board.writeObjects(items), pane?.receive(board) == true else { throw AgentError("Drop failed.") }
+            try await waitForResult(c.model)
+            return describe(c.model)
 
         case "debug_recents_menu" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             // For tests only: the titles of File › Recent comparisons, as the menu would show them.

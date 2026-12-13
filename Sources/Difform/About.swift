@@ -113,10 +113,18 @@ enum AboutWindow {
     private static var window: NSWindow?
 
     static func show() {
+        let window = prepare()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+    }
+
+    static func prepare() -> NSWindow {
         // A new view each time, so the icon's introduction plays at every opening (Bivio-01).
         let host = NSHostingController(rootView: AboutView().background(Theme.background))
+        let panel: NSWindow
         if let window {
-            window.contentViewController = host
+            panel = window
+            panel.contentViewController = host
         } else {
             let w = NSWindow(contentViewController: host)
             w.styleMask = [.titled, .closable, .fullSizeContentView]
@@ -126,9 +134,13 @@ enum AboutWindow {
             w.isReleasedWhenClosed = false
             w.backgroundColor = Theme.nsBackground
             window = w
+            panel = w
         }
-        if window?.isVisible == false { window?.centerOnCurrentScreen() }
-        window?.makeKeyAndOrderFront(nil)
-        NSApp.activate()
+        // Hosting a fresh introduction can change the panel's size. Place the final
+        // frame on the active screen even when the previous panel is still open.
+        panel.setContentSize(host.view.fittingSize)
+        panel.contentView?.layoutSubtreeIfNeeded()
+        panel.centerOnCurrentScreen()
+        return panel
     }
 }

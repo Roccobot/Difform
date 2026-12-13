@@ -125,7 +125,7 @@ final class RecentPairs: ObservableObject {
         }, forKey: key)
     }
 
-    /// The pairs whose two items are still there, newest first: three in the toolbar popover
+    /// The pairs whose two items are still there, newest first: three in the centered panel
     /// and up to ten in the File menu.
     var available: [Pair] { available(limit: Self.shown) }
 
@@ -160,10 +160,10 @@ final class RecentPairs: ObservableObject {
     }
 }
 
-/// Recent pairs in the toolbar popover. Rows keep a common centre axis as names grow.
+/// Recent pairs in the centered panel. Rows keep a common centre axis as names grow.
 struct RecentPairsView: View {
     @ObservedObject private var recents = RecentPairs.shared
-    let maxWidth: CGFloat
+    var maxWidth: CGFloat
     let open: (RecentPairs.Pair) -> Void
     let clear: () -> Void
 
@@ -217,6 +217,14 @@ struct RecentPairsView: View {
         }
         .padding(8)
         .frame(width: Self.width(for: pairs, limitedTo: maxWidth))
+        .foregroundStyle(Theme.text)
+        .tint(Theme.accent)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(Theme.outline.opacity(0.45), lineWidth: 0.5)
+                .allowsHitTesting(false)
+        }
     }
 }
 
