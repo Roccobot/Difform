@@ -1,4 +1,4 @@
-import {execFileSync} from 'node:child_process';
+import {execFileSync,spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {feedbackOf} from './feedback-name.mjs';
 
@@ -9,6 +9,14 @@ export async function readDirect(document,version,verifyOnly) {
   // the session's proxy writes it into the Authorization header of every request to the Worker,
   // so it never enters the container. The reader sends a placeholder that the proxy replaces.
   const viaProxy=!token && process.env.CLAUDE_CODE_REMOTE==='true';
+  if (viaProxy && process.env.NODE_USE_ENV_PROXY!=='1') {
+    // Node's fetch ignores HTTPS_PROXY unless NODE_USE_ENV_PROXY is set when the process starts:
+    // without it the request skips the session proxy, which then cannot add the credential.
+    // The same command runs again with the variable set.
+    const run=spawnSync(process.execPath,[...process.execArgv,...process.argv.slice(1)],
+      {stdio:'inherit',env:{...process.env,NODE_USE_ENV_PROXY:'1',NODE_NO_WARNINGS:'1'}});
+    process.exit(run.status ?? 1);
+  }
   if (viaProxy) token='0'.repeat(64);
   else if (!token && process.platform==='darwin') {
     try {
