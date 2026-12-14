@@ -43,11 +43,13 @@ for (const name of Object.keys(FEEDBACKS)) {
   // Claude Code in the cloud: no token in the container, the proxy injects it.
   delete process.env.DF_READER_TOKEN;
   process.env.CLAUDE_CODE_REMOTE='true';
+  process.env.NODE_USE_ENV_PROXY='1';
   await assert.rejects(readDirect(name,'',true),/credenziale di rete/);
   proxy=true;
   assert.equal((await readDirect(name,'',false)).cloudRevision,revision);
   proxy=false;
   delete process.env.CLAUDE_CODE_REMOTE;
+  delete process.env.NODE_USE_ENV_PROXY;
   process.env.DF_READER_TOKEN=token;
   bad=true;
   await assert.rejects(readDirect(name,'',false),/incompleto/);
