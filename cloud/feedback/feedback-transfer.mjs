@@ -1,6 +1,6 @@
 import {createCipheriv,createDecipheriv,createHash,createPublicKey,publicEncrypt,privateDecrypt,randomBytes,constants} from 'node:crypto';
-import {SupabaseStore} from './supabase-store.mjs';
-import {ATTACHMENT_TYPES} from './attachment-types.mjs';
+import {submittedSnapshot} from './submitted-snapshot.mjs';
+
 
 const requestPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 // The number of a round, from versions.mjs: one pattern for the Worker, the service and the reader.
@@ -34,26 +34,10 @@ export function open(envelope,privateKey,requestId) {
   return JSON.parse(Buffer.concat([decipher.update(Buffer.from(envelope.ciphertext,'base64')),decipher.final()]).toString('utf8'));
 }
 export async function submittedFeedback(env,version='',notAfter='') {
-  if (version && !versionPattern.test(version)) throw Error('Versione richiesta non valida.');
-  const store=new SupabaseStore(env);
-  const query=new URLSearchParams({owner_id:'eq.'+store.owner,'draft->>completed':'not.is.null',select:'draft,revision',order:'saved_at.desc',limit:'1'});
-  if (version) query.set('draft->>version','eq.'+version);
-  if (notAfter) {
-    if (!Number.isFinite(Date.parse(notAfter))) throw Error('Data della richiesta non valida.');
-    query.set('saved_at','lte.'+new Date(notAfter).toISOString());
-  }
-  // Read only the last submitted snapshot, never subsequent edits in the current draft.
-  const rows=await (await store.request('/rest/v1/'+store.sql+'_history?'+query)).json();
-  if (!Array.isArray(rows) || rows.length!==1) throw Error('Nessun giro inviato disponibile. Premi Invia nel documento.');
-  const {draft,revision}=rows[0];
-  if (!draft || draft.schema!==1 || draft.project!==store.project || typeof draft.completed!=='string' || !Number.isFinite(Date.parse(draft.completed)) || !/^[a-f0-9-]{36}$/.test(revision))
-    throw Error('Giro inviato non valido.');
-  const files=[...Object.values(draft.entries || {}),draft.extra || {images:[]}].flatMap(entry=>entry.images || []);
-  let total=0;
+  const snapshot=await submittedSnapshot(env,version,notAfter);
+  if (!snapshot) throw Error('Nessun giro inviato disponibile. Premi Invia nel documento.');
+  const {store,draft,revision,files}=snapshot;
   for (const file of files) {
-    if (!/^[a-f0-9]{64}$/.test(file.storageKey) || !Number.isInteger(file.size) || file.size<1 || file.size>8*1024*1024 ||
-        !ATTACHMENT_TYPES.includes(file.type) || (total+=file.size)>20*1024*1024)
-      throw Error('Allegati del giro non validi.');
     const object=await store.get(store.prefix+'files/'+file.storageKey);
     if (!object) throw Error('Allegato del giro non disponibile.');
     const bytes=Buffer.from(await new Response(object.body).arrayBuffer());

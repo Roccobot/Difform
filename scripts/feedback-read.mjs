@@ -116,12 +116,25 @@ if (prepareMode || openFile) {
   }
   process.exit();
 }
+import {readDirect} from '../cloud/feedback/read-direct.mjs';
+async function recover() {
 let temporary;
 try {
   const verifyOnly=args.includes('--verify-only');
   const output=resolve(option('--output',join(tmpdir(),firstDocument+'-feedback-'+randomUUID(),'feedback.json')));
   const version=option('--version');
   if (version && !versionPattern.test(version)) throw Error('Versione non valida.');
+  if (!args.includes('--actions')) {
+    const payload=await readDirect(feedbackDocument,version,verifyOnly);
+    if (verifyOnly) {
+      console.log('Accesso diretto verificato per '+feedbackDocument+'. Nessun giro letto.');
+    } else {
+      await mkdir(dirname(output),{recursive:true,mode:0o700});
+      await writeFile(output,JSON.stringify(payload,null,2),{mode:0o600,flag:'wx'});
+      console.log('Giro inviato recuperato direttamente. File privato: '+output);
+    }
+    return;
+  }
   // The repository is named after the product (Roccobot/Difform, Roccobot/AIV, Roccobot/Aomidori).
   const repo='Roccobot/'+FEEDBACKS[firstDocument].project.split(' ')[0],requestId=randomUUID();
   // The private key exists only in this process, never in a workflow or repository.
@@ -158,3 +171,5 @@ try {
   console.error(error.message);
   process.exitCode=1;
 } finally { if (temporary) await rm(temporary,{recursive:true,force:true}); }
+}
+await recover();

@@ -1,3 +1,4 @@
+import {readSubmitted} from './submitted-api.mjs';
 // Private single-owner feedback storage; GitHub OAuth requests only the public profile.
 import {SupabaseStore} from './supabase-store.mjs';
 import {ATTACHMENT_TYPES} from './attachment-types.mjs';
@@ -84,6 +85,7 @@ function validDraft(draft, project) {
 }
 async function handle(request, env) {
   const url = new URL(request.url), path = url.pathname;
+  if (path === '/api/submitted') return readSubmitted(request,env);
   const ready = env.SESSION_SECRET && env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET && env.OWNER_ID
     && (env.FEEDBACK || env.SUPABASE_URL && env.SUPABASE_SECRET_KEY);
   if (path === '/feedback-cloud-config.js') return new Response('window.feedbackCloudConfig = '+JSON.stringify({endpoint:'/api/feedback',files:'/api/files/',login:'/auth/login',logout:'/auth/logout',account:'/auth/me'})+';', {headers:{'Content-Type':'application/javascript','Cache-Control':'no-store'}});
@@ -195,7 +197,7 @@ export default {
     const protectedResponse = new Response(response.body,response);
     // Every answered call of the page renews a session that is in use; logout clears it instead.
     const path = new URL(request.url).pathname;
-    if ((path.startsWith('/api/') || path === '/auth/me') && response.status < 400) {
+    if (path !== '/api/submitted' && (path.startsWith('/api/') || path === '/auth/me') && response.status < 400) {
       const renewed = await renewal(request,env);
       if (renewed) protectedResponse.headers.append('Set-Cookie',renewed);
     }
