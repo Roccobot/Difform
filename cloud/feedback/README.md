@@ -183,7 +183,12 @@ solo la sua impronta (segreto `DF_READER_SHA256`). Ripetere riusa la stessa voce
 Per revocare l'accesso, elimina il segreto dal Worker. Per rinnovarlo, elimina anche
 la voce del Portachiavi `it.roccobot.df.reader` relativa a quel Worker e riconfigura.
 In un ambiente autorizzato senza Portachiavi, il lettore accetta `DF_READER_TOKEN`
-dall'ambiente. Non salvare mai credenziali nel repo o nei log.
+dall'ambiente. Nelle sessioni cloud di Claude Code la credenziale è invece un segreto di rete
+dell'ambiente per l'host del Worker (`<worker>.roccobot-b90.workers.dev`, intestazione
+`Authorization`, tipo Bearer): il proxy della sessione la scrive nella richiesta, e il lettore,
+senza `DF_READER_TOKEN`, manda un segnaposto che il proxy sostituisce. Il valore è quello della
+voce `it.roccobot.df.reader` del Portachiavi per quel Worker, e lo salva il titolare nel modulo
+dei segreti dell'ambiente. Non salvare mai credenziali nel repo o nei log.
 
 Il recupero con GitHub Actions richiede la scelta esplicita `--actions` oppure
 la procedura manuale `--prepare` e `--open`. Un errore non avvia mai un workflow.

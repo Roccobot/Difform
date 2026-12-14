@@ -5,7 +5,12 @@ import {feedbackOf} from './feedback-name.mjs';
 export async function readDirect(document,version,verifyOnly) {
   const {worker,project}=feedbackOf({FEEDBACK_NAME:document});
   let token=process.env.DF_READER_TOKEN;
-  if (!token && process.platform==='darwin') {
+  // In a Claude Code session in the cloud the credential is a network secret of the environment:
+  // the session's proxy writes it into the Authorization header of every request to the Worker,
+  // so it never enters the container. The reader sends a placeholder that the proxy replaces.
+  const viaProxy=!token && process.env.CLAUDE_CODE_REMOTE==='true';
+  if (viaProxy) token='0'.repeat(64);
+  else if (!token && process.platform==='darwin') {
     try {
       token=execFileSync('/usr/bin/security',['find-generic-password','-s','it.roccobot.df.reader','-a',worker,'-w'],
         {encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
@@ -18,6 +23,8 @@ export async function readDirect(document,version,verifyOnly) {
     const response=await fetch(url,{headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(30000)});
     if (response.status===404) throw Error('Giro inviato o allegato non disponibile.');
     if (response.status===409) throw Error('Il giro è cambiato durante la lettura. Riprova.');
+    if (viaProxy && response.status===401)
+      throw Error('Nessuna credenziale di rete per '+url.host+' in questo ambiente cloud. Nessuna Action avviata.');
     if (!response.ok) throw Error('Lettura diretta non riuscita (HTTP '+response.status+').');
     return response;
   }
