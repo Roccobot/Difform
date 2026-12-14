@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import worker from './worker.mjs';
+import {waitForDocument} from './document-ready.mjs';
 import {feedbackOf,setupFor} from './feedback-name.mjs';
 class Bucket {
   objects = new Map();
@@ -19,6 +20,33 @@ class Bucket {
 const env={FEEDBACK:new Bucket(),OWNER_ID:'10722164',SESSION_SECRET:'unit-test-secret-never-used-in-production',GITHUB_CLIENT_ID:'test-id',GITHUB_CLIENT_SECRET:'test-secret',ASSETS:{fetch:async()=>new Response('public page')}};
 const origin='https://feedback.example';
 const request=(path,options={})=>new Request(origin+path,options);
+// The private API can be ready before the static page at the same address.
+const pageHTML = readFileSync(new URL('../../publish/' + feedbackOf().page + '.html', import.meta.url), 'utf8');
+const stale = pageHTML.replace('"version":', '"older-version":');
+assert.notEqual(stale, pageHTML);
+const instant = async () => {};
+const pagesToServe = [new Response(null, {status:404}), new Response('unrelated page'),
+                      new Response(stale), new Response(pageHTML)];
+let privateChecks = 0;
+await waitForDocument(origin, pageHTML, async url => {
+  if (url === origin + '/api/feedback') {
+    privateChecks++;
+    return new Response(null, {status:401});
+  }
+  assert.equal(url, origin + '/feedback');
+  return pagesToServe.shift();
+}, instant);
+assert.equal(privateChecks, 4);
+assert.equal(pagesToServe.length, 0);
+await assert.rejects(waitForDocument(origin, pageHTML, async () => new Response(null, {status:200}), instant),
+                     /bozza deve essere protetta/);
+await assert.rejects(waitForDocument(origin, pageHTML, async url => new Response(null,
+  {status:url.endsWith('/api/feedback') ? 401 : 503}), instant), /HTTP 503/);
+await assert.rejects(waitForDocument(origin, pageHTML, async url => url.endsWith('/api/feedback')
+  ? new Response(null, {status:401}) : new Response(stale), instant), /documento diverso/);
+
+await assert.rejects(waitForDocument(origin, pageHTML, async () => new Response(null, {status:403}), instant),
+                     /atteso 401/);
 const realFetch=globalThis.fetch;
 let profileId=10722164;
 let profileLogin='Roccobot';
