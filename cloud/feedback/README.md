@@ -121,8 +121,7 @@ precedenti, ma non costituiscono una copia indipendente dal progetto.
   la sessione firmata resterebbe valida fino alla sua scadenza.
 - Il salvataggio cloud conserva la bozza, senza consegnare automaticamente il giro all'agente.
   `Invia` rende leggibile il giro, senza avviare letture o lavori. Dopo il via in chat,
-  l'agente lo recupera con `scripts/feedback-read.mjs`, tramite workflow manuale e trasferimento
-  cifrato. Il proprietario può modificare e inviare di nuovo fino alla presa in carico;
+  l'agente lo recupera con `scripts/feedback-read.mjs`, con lettura diretta autenticata. Il proprietario può modificare e inviare di nuovo fino alla presa in carico;
   il JSON manuale rimane una copia facoltativa. Vedi la
   [guida comune](../../docs/Feedback-maintenance.md#invio-e-presa-in-carico-due-fasi).
 - Stessi limiti: 8 MB per file, 20 MB di allegati nella bozza, 30 file per riquadro. Reset con
@@ -168,3 +167,23 @@ python3 scripts/feedback-check.py publish/feedback.html
 Il controllo cloud accetta solo localhost, firma una sessione di prova con la chiave
 fittizia della riga sopra e usa il servizio HTTP locale con PostgreSQL reale e archivio di file fittizio. Non avvia OAuth di produzione e non tocca
 risposte del proprietario. Non configurare mai la chiave di prova su un servizio pubblico.
+
+## Lettura diretta del giro inviato
+
+Solo su richiesta esplicita del titolare, esegui `node scripts/feedback-read.mjs`.
+Usa `--version` per scegliere il giro e `--output` per un file privato fuori dal repo.
+`--verify-only` controlla autenticazione e documento senza leggere dati personali.
+Il Worker legge solo la cronologia degli invii. Ogni allegato richiede la stessa
+revisione e viene verificato con SHA-256. Se la revisione cambia, ripeti la lettura.
+La bozza corrente e la sessione del browser restano separate.
+
+Sul Mac del titolare, con Wrangler autenticato, `node cloud/feedback/configure-reader.mjs`
+registra nel Portachiavi una credenziale casuale per il documento e invia al Worker
+solo la sua impronta (segreto `DF_READER_SHA256`). Ripetere riusa la stessa voce.
+Per revocare l'accesso, elimina il segreto dal Worker. Per rinnovarlo, elimina anche
+la voce del Portachiavi `it.roccobot.df.reader` relativa a quel Worker e riconfigura.
+In un ambiente autorizzato senza Portachiavi, il lettore accetta `DF_READER_TOKEN`
+dall'ambiente. Non salvare mai credenziali nel repo o nei log.
+
+Il recupero con GitHub Actions richiede la scelta esplicita `--actions` oppure
+la procedura manuale `--prepare` e `--open`. Un errore non avvia mai un workflow.

@@ -879,14 +879,19 @@ nel brief il passaggio mancante, senza creare un secondo documento o un nuovo in
    esplicitamente*. Mai far sparire una richiesta. Differito resta in sospeso;
    parziale ≠ completo. Il nuovo documento non azzera quei debiti.
 
-Per recuperare, con GitHub CLI autenticato come proprietario e Node 24, dalla radice di Difform:
+**Lettura diretta predefinita**. Usa Node 24 dalla radice del repo. Sul Mac il
+lettore usa il Portachiavi. Per la configurazione consulta la guida del Worker in `cloud/feedback/README.md`, sezione `Lettura diretta del giro inviato`.
+Ometti `--version` per l'ultimo giro inviato. Per verificare solo l'accesso usa
+`--verify-only`. Nessuno di questi comandi avvia GitHub Actions.
 
 ```sh
 node scripts/feedback-read.mjs --version 1.0 --output /tmp/difform-feedback-1.0.json
 ```
 
-**Senza GitHub CLI** (le sessioni cloud di Claude Code, dal 2026-10-06), lo stesso recupero si fa in
-due comandi, con il workflow avviato e l'artefatto scaricato dagli strumenti GitHub della sessione:
+**Recupero alternativo con GitHub Actions**. Solo su autorizzazione, aggiungi
+`--actions` al comando di lettura con GitHub CLI autenticato come proprietario.
+Se manca GitHub CLI, prepara la richiesta, avvia manualmente il workflow e scarica
+l'artefatto con gli strumenti GitHub della sessione prima del secondo comando.
 
 ```sh
 node scripts/feedback-read.mjs --prepare --dir /tmp/difform-chiave --version 1.0
@@ -900,8 +905,7 @@ e solo allora cancella la cartella con la chiave. Un'apertura fallita tiene la c
 sullo stesso artefatto. Prima di questi due comandi ogni passo si scriveva a mano, ed è lì che i
 recuperi del 2026-10-06 sono falliti tre volte. Lo prova `scripts/feedback-read-test.mjs`.
 
-Ometti `--version` per l'ultimo giro inviato di qualsiasi versione. Lo strumento avvia
-soltanto su comando il workflow `Leggi feedback inviato`, con chiave pubblica temporanea.
+Solo il percorso alternativo usa il workflow `Leggi feedback inviato`, con chiave pubblica temporanea.
 Il server recupera dalla storia l'ultima copia inviata entro la data di avvio della
 richiesta: nuovi invii mentre il workflow gira non cambiano il giro preso in carico.
 Il contenuto e gli originali vengono cifrati con AES-256-GCM; la chiave viene protetta
@@ -915,15 +919,15 @@ push, salvataggio o Invio. L'accesso GitHub è necessario: non è una lettura pu
 Negli ambienti con rete limitata, il download degli artefatti GitHub richiede anche
 `*.blob.core.windows.net`: GitHub usa più server Azure per gli allegati. Aggiungi il
 dominio alla configurazione senza rimuovere quelli esistenti e verifica il download
-con `--verify-only` prima di dichiarare pronto il collegamento.
+con `--actions --verify-only` prima di dichiarare pronto il collegamento.
 Se una piattaforma non può eseguire il comando, lo dichiara; JSON/riepilogo manuali
 restano disponibili come alternativa. Registra nel brief la revisione presa in carico
 (`cloudRevision`) e il lavoro risultante, senza contenuti o allegati personali.
 
-Per verificare il collegamento senza leggere feedback personali:
+Per verificare solo il percorso alternativo con Actions e dati sintetici:
 
 ```sh
-node scripts/feedback-read.mjs --verify-only --output /tmp/difform-feedback-transfer-test.json
+node scripts/feedback-read.mjs --actions --verify-only --output /tmp/difform-feedback-transfer-test.json
 ```
 
 La prova usa un proprietario sintetico con zero iniziale, dati e SVG fittizi. Verifica
