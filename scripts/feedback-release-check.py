@@ -12,7 +12,7 @@ import time
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Error as PlaywrightError, expect, sync_playwright
 
 import hub
 
@@ -49,7 +49,14 @@ cookie = {
     "name": f"__Host-{product}-session", "value": body + "." + signature,
     "url": f"https://{url.hostname}/", "httpOnly": True, "secure": True, "sameSite": "Lax",
 }
-marker = "Prova di salvataggio " + uuid4().hex
+# A Worker published a moment ago is not served by every Cloudflare location at once: a request
+# can land on one that answers with its placeholder page ('There is nothing here yet'), and the
+# page's own API calls can too, so the page stays on its loading text. The deploy check has
+# already seen the Worker answer; here the whole round (save, then read from a second browser)
+# is tried again a few times, each with a new marker, before the check gives up. A real fault
+# fails every attempt.
+ATTEMPTS = 4
+PAUSE = 15
 
 
 def open_document(browser):
@@ -68,10 +75,10 @@ def editor(page):
     return page.locator("#notes-editor, #notes-mobile-editor").locator("visible=true").first
 
 
-with sync_playwright() as playwright:
-    browser = playwright.chromium.launch(executable_path=_browser.percorso(playwright), args=['--no-sandbox'])
+def save_and_read(browser):
+    marker = "Prova di salvataggio " + uuid4().hex
+    first = open_document(browser)
     try:
-        first = open_document(browser)
         with first.expect_response(lambda response: response.url == origin + "/api/feedback"
                                    and response.request.method == "PUT", timeout=35000) as saving:
             editor(first).fill(marker)
@@ -79,11 +86,29 @@ with sync_playwright() as playwright:
         if not saving.value.ok:
             raise RuntimeError(f"Salvataggio non riuscito: HTTP {saving.value.status}.")
         expect(first.locator("#saved")).to_contain_text("Salvato nel cloud")
+    finally:
         first.context.close()
-
-        second = open_document(browser)
-        expect(editor(second)).to_have_text(marker)
+    second = open_document(browser)
+    try:
+        expect(editor(second)).to_have_text(marker, timeout=15000)
+    finally:
         second.context.close()
+
+
+with sync_playwright() as playwright:
+    browser = playwright.chromium.launch(executable_path=_browser.percorso(playwright), args=['--no-sandbox'])
+    try:
+        for attempt in range(1, ATTEMPTS + 1):
+            try:
+                save_and_read(browser)
+                break
+            except (AssertionError, PlaywrightError, RuntimeError) as error:
+                if attempt == ATTEMPTS:
+                    raise
+                first_line = str(error).strip().splitlines()[0] if str(error).strip() else type(error).__name__
+                print(f"Tentativo {attempt} di {ATTEMPTS} non riuscito ({first_line}): riprovo fra {PAUSE} secondi.",
+                      file=sys.stderr)
+                time.sleep(PAUSE)
     finally:
         browser.close()
 
