@@ -14,9 +14,11 @@ for (const name of Object.keys(FEEDBACKS)) {
   const url='https://'+host+'.roccobot-b90.workers.dev/api/submitted';
   const headers={Authorization:'Bearer '+token};
   const get=(query='',options={headers})=>worker.fetch(new Request(url+query,options),env);
-  let queries=0,empty=false,bad=false;
+  let queries=0,empty=false,bad=false,proxy=false;
   globalThis.fetch=async (input,init)=>{
     const u=new URL(input);
+    // The cloud proxy of Claude Code replaces the Authorization header with the network secret.
+    if (proxy && u.origin===new URL(url).origin) init={...init,headers:{Authorization:'Bearer '+token}};
     if (u.origin===new URL(url).origin) return worker.fetch(new Request(input,init),env);
     queries++;
     if (u.pathname.startsWith('/storage/')) return new Response(bad?'oops':bytes);
@@ -38,6 +40,15 @@ for (const name of Object.keys(FEEDBACKS)) {
   const payload=await readDirect(name,'',false);
   assert.equal(payload.cloudRevision,revision);
   assert.equal(payload.entries.a.images[0].data,'data:image/png;base64,dGVzdA==');
+  // Claude Code in the cloud: no token in the container, the proxy injects it.
+  delete process.env.DF_READER_TOKEN;
+  process.env.CLAUDE_CODE_REMOTE='true';
+  await assert.rejects(readDirect(name,'',true),/credenziale di rete/);
+  proxy=true;
+  assert.equal((await readDirect(name,'',false)).cloudRevision,revision);
+  proxy=false;
+  delete process.env.CLAUDE_CODE_REMOTE;
+  process.env.DF_READER_TOKEN=token;
   bad=true;
   await assert.rejects(readDirect(name,'',false),/incompleto/);
   empty=true;
