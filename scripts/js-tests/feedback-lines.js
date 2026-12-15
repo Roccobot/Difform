@@ -4,7 +4,7 @@
 // consequential sign opens or closes a line, and no title ends with a short word alone (DF-12 and
 // DF-13 of the Vaglio review, 2026-11-13, as feedback-interactive-check.py in Chromium).
 //
-//   node scripts/js-tests/feedback-lines.js publish/feedback.html
+//   node scripts/js-tests/feedback-lines.js publish/feedback.html   (tools/ in AIV)
 //
 // Author: Rocco Casadei, a.k.a. Roccobot
 const path = require('path');
