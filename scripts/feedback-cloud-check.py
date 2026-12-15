@@ -414,7 +414,9 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as temporary:
     outcomes = anonymous.locator('button[data-status]')
     if outcomes.count():
         assert outcomes.first.evaluate('element => getComputedStyle(element).cursor') == 'default'
-    assert anonymous.locator('#extra-section .file-button').evaluate('element => getComputedStyle(element).opacity') == '0.55'
+    # The field dims only after 400 ms disabled (feedback.css): a short read of a file no longer
+    # makes it flash, so the check waits for the dimming.
+    expect(anonymous.locator('#extra-section .file-button')).to_have_css('opacity', '0.55')
     assert anonymous.locator('#extra-section .file-button').evaluate('element => getComputedStyle(element).cursor') == 'default'
     assert anonymous.evaluate('indexedDB.databases().then(values=>values.length)')==0
     anonymous_context.close()
