@@ -38,7 +38,7 @@ let restoredCopy = false;
       }
     } else {
       db = await new Promise((resolve, reject) => {
-        const request = indexedDB.open("difform-feedback", 1);
+        const request = indexedDB.open(PRODUCT_KEY + "-feedback", 1);
         request.onupgradeneeded = () =>
           request.result.createObjectStore("drafts");
         request.onsuccess = () => resolve(request.result);

@@ -374,7 +374,8 @@
      puts the styles back; anything else, from another page or app, still goes in as plain text
      (no foreign HTML is ever read for its markup). Other apps get the plain text and the
      formatted HTML. */
-  const MARKDOWN_TYPE = "application/x-difform-markdown";
+  const MARKDOWN_TYPE = "application/x-" + PRODUCT_KEY + "-markdown";
+  const MARKDOWN_ATTRIBUTE = "data-" + PRODUCT_KEY + "-markdown";
   // The selection as Markdown, with the styles of the nodes around it, not only those inside.
   function selectedMarkdown(editor, range) {
     let piece = range.cloneContents();
@@ -392,7 +393,7 @@
     const shown = document.createElement("span");
     inline(md, shown);
     data.setData("text/plain", shown.textContent);
-    shown.dataset.difformMarkdown = md;
+    shown.setAttribute(MARKDOWN_ATTRIBUTE, md);
     data.setData("text/html", shown.outerHTML);
     data.setData(MARKDOWN_TYPE, md);
   }
@@ -400,10 +401,10 @@
     const own = data.getData(MARKDOWN_TYPE);
     if (own) return own;
     const html = data.getData("text/html");
-    if (!html.includes("data-difform-markdown")) return null;
+    if (!html.includes(MARKDOWN_ATTRIBUTE)) return null;
     // An inert document: nothing in it runs or loads, and only the attribute is read.
-    const marked = new DOMParser().parseFromString(html, "text/html").querySelector("[data-difform-markdown]");
-    return marked ? marked.getAttribute("data-difform-markdown") : null;
+    const marked = new DOMParser().parseFromString(html, "text/html").querySelector("[" + MARKDOWN_ATTRIBUTE + "]");
+    return marked ? marked.getAttribute(MARKDOWN_ATTRIBUTE) : null;
   }
   // Puts nodes at the selection, the caret after them in a text of its own, so what follows is
   // plain: the way the code key and the attachment names have always done it.
