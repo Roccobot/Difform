@@ -123,7 +123,7 @@ precedenti, ma non costituiscono una copia indipendente dal progetto.
   `Invia` rende leggibile il giro, senza avviare letture o lavori. Dopo il via in chat,
   l'agente lo recupera con `scripts/feedback-read.mjs`, con lettura diretta autenticata. Il proprietario può modificare e inviare di nuovo fino alla presa in carico;
   il JSON manuale rimane una copia facoltativa. Vedi la
-  [guida comune](../../docs/Feedback-maintenance.md#invio-e-presa-in-carico-due-fasi).
+  [guida comune](https://one-ai-memory.roccobot-b90.workers.dev/memory/regole-condivise/manuale-df-pubblicare.md).
 - Stessi limiti: 8 MB per file, 20 MB di allegati nella bozza, 30 file per riquadro. Reset con
   conferma riguarda la bozza su tutti i dispositivi. Gli oggetti originali scollegati restano
   privati nel bucket: non vengono cancellati in modo concorrente a un altro salvataggio.

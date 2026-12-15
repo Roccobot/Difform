@@ -478,7 +478,7 @@ if '--source' not in sys.argv:
     if unsubmitted:
         raise SystemExit('Testi italiani nuovi o cambiati senza etichetta nel DF (' + str(len(unsubmitted)) +
                          '): ' + ', '.join(sorted(unsubmitted)) +
-                         '. Mettili in "Etichette testuali" (docs/Feedback-maintenance.md).')
+                         '. Mettili in "Etichette testuali" (manuale-df-interfaccia.md di One AI Memory).')
 # The steps of a test live in its card and not in the embedded data, since AIV's 6.29 (H10 of the
 # 6.25 review): no script of the page reads them, and they were a fifth of the page.
 data = dict(project=PROJECT, version=version,
@@ -583,7 +583,7 @@ if questions:
     questions_html = ''.join(parts)
 
 # Where the tester gets the round's build (AIV's Sportello, 2026-10-19) is the product's own
-# channel, the one the gate of docs/Feedback-maintenance.md checks before a round goes out: one link
+# channel, the one the gate of the DF manual in One AI Memory (manuale-df-pubblicare.md) checks before a round goes out: one link
 # (`href`), several after a label (`verb` and `links`, AIV's row since 2026-11-10, where the label
 # goes when the row does not fit: fitInstallRow), or, without an address, a line that says where.
 install = PROFILE['install']
