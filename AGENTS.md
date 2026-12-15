@@ -112,7 +112,8 @@ Un file più specifico vince **dove parla**, e il suo silenzio non è una deroga
   i materiali che citano (`Rules.md` § '🔒 Che cosa non entra mai nel repo').
 - **Nessuna istanza di prova senza il sì di Rocco alla domanda a scelta multipla**, nemmeno in
   background (`Rules.md` § '🧪 Prove sull'app senza disturbare Rocco').
-- **Push e release solo quando li chiede Rocco** (`Rules.md` § '🌿 Ramo, versione e
-  pubblicazione').
+- **Push e release col cancello universale**, come in Aomidori e AIV: dopo le verifiche verdi si
+  va online senza chiedere, e chiedono conferma i casi del cancello e l'alto impatto (`Rules.md`
+  § '🌿 Ramo, versione e pubblicazione').
 - **La chiave privata EdDSA di Sparkle** vive solo nel portachiavi di Rocco: mai nel repo, in chat
   o in un file (`Rules.md` § '🔔 Gli aggiornamenti della versione completa (Sparkle)').
