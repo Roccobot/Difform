@@ -3,7 +3,8 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import worker from './worker.mjs';
 import {waitForDocument} from './document-ready.mjs';
-import {feedbackOf,setupFor} from './feedback-name.mjs';
+import {FEEDBACKS,feedbackOf,setupFor,PRODUCT,PRODUCT_KEY} from './feedback-name.mjs';
+import {roundExamples} from './versions.mjs';
 class Bucket {
   objects = new Map();
   async head(key) { const value=this.objects.get(key); return value ? {size:value.bytes.length,etag:value.etag,httpEtag:'"'+value.etag+'"'} : null; }
@@ -73,7 +74,7 @@ try {
   profileId=10722164;
   const callback=await worker.fetch(request('/auth/callback?state='+state+'&code=test',{headers:{Cookie:stateCookie}}),env);
   assert.equal(callback.status,302);
-  const signedCookie=callback.headers.getSetCookie().find(value=>value.startsWith('__Host-difform-session='));
+  const signedCookie=callback.headers.getSetCookie().find(value=>value.startsWith(`__Host-${PRODUCT_KEY}-session=`));
   assert(signedCookie.includes('HttpOnly') && signedCookie.includes('Secure') && signedCookie.includes('SameSite=Lax'));
   const sessionCookie=signedCookie.split(';')[0];
   const authenticated=(path,options={})=>request(path,{...options,headers:{Cookie:sessionCookie,Origin:origin,...options.headers}});
@@ -89,7 +90,7 @@ try {
     Date.now=()=>realNow()+3600*1000;
     assert(!(await worker.fetch(authenticated('/api/feedback'),env)).headers.getSetCookie().length);
     Date.now=()=>realNow()+6*86400*1000;
-    const renewed=(await worker.fetch(authenticated('/api/feedback'),env)).headers.getSetCookie().find(value=>value.startsWith('__Host-difform-session='));
+    const renewed=(await worker.fetch(authenticated('/api/feedback'),env)).headers.getSetCookie().find(value=>value.startsWith(`__Host-${PRODUCT_KEY}-session=`));
     assert(renewed && renewed.includes('HttpOnly') && renewed.includes('Max-Age=604800'));
     const renewedCookie=renewed.split(';')[0];
     Date.now=()=>realNow()+12*86400*1000;
@@ -98,7 +99,7 @@ try {
     let rolling=renewedCookie;
     for (let day=12; day<=66; day+=5) {
       Date.now=()=>realNow()+day*86400*1000;
-      const next=(await worker.fetch(request('/api/feedback',{headers:{Cookie:rolling}}),env)).headers.getSetCookie().find(value=>value.startsWith('__Host-difform-session='));
+      const next=(await worker.fetch(request('/api/feedback',{headers:{Cookie:rolling}}),env)).headers.getSetCookie().find(value=>value.startsWith(`__Host-${PRODUCT_KEY}-session=`));
       if (next) rolling=next.split(';')[0];
     }
     Date.now=()=>realNow()+70*86400*1000;
@@ -107,7 +108,7 @@ try {
   const initial=await worker.fetch(authenticated('/api/feedback'),env);
   assert.equal(initial.headers.get('ETag'),'"empty"');
   assert.deepEqual(await initial.json(),{draft:null});
-  const draft={schema:1,project:'Difform',version:'3.24',installed:'3.24',device:'test',notes:'**note**',entries:{'3.14-03':{status:'',comment:'*commento*',images:[]}},decisions:{},extra:{images:[]}};
+  const draft={schema:1,project:feedbackOf().project,version:'3.24',installed:'3.24',device:'test',notes:'**note**',entries:{'3.14-03':{status:'',comment:'*commento*',images:[]}},decisions:{},extra:{images:[]}};
   const put=(etag,value=draft)=>worker.fetch(authenticated('/api/feedback',{method:'PUT',headers:{'If-Match':etag,'Content-Type':'application/json'},body:JSON.stringify(value)}),env);
   assert.equal((await worker.fetch(authenticated('/api/feedback',{method:'PUT',headers:{Origin:'https://other.example','If-Match':'"empty"'},body:JSON.stringify(draft)}),env)).status,403);
   assert.equal((await worker.fetch(authenticated('/api/feedback',{method:'PUT',body:JSON.stringify(draft)}),env)).status,428);
@@ -124,7 +125,7 @@ try {
   // 6.29 (H5): containers that are not objects, keys of another shape and a choice past its cap.
   for (const broken of [{...draft,entries:5},{...draft,decisions:true},{...draft,entries:{x:draft.entries['3.14-03']}},
     {...draft,decisions:{'d-prova':{choice:'A'.repeat(101),comment:''}}},{...draft,decisions:{prova:{choice:'A1',comment:''}}},
-    {...draft,version:'abc'},{...draft,installed:'1'},{...draft,entries:{'1-01':draft.entries['3.14-03']}}])
+    {...draft,version:'abc'},{...draft,installed:roundExamples.invalid[0]},{...draft,entries:{[roundExamples.invalid[0]+'-01']:draft.entries['3.14-03']}}])
     assert.equal((await put(firstTag,broken)).status,400,JSON.stringify(broken).slice(0,80));
   // A SemVer round and its tests are saved, and so is a round not yet confirmed.
   const semver={...draft,version:'1.0.0',installed:'',notes:'**nuove note**',entries:{'1.0.0-01':draft.entries['3.14-03']}};
@@ -156,11 +157,15 @@ try {
     latest=await worker.fetch(authenticated('/api/feedback'),env);etag=latest.headers.get('ETag');
   }
   assert.equal((await put(etag,{...withFiles,extra:{images:[{...withFiles.extra.images[0],type:'video/quicktime'}]}})).status,400);
-  // Every name of the service comes from feedback-name.mjs (DF-17 of the Vaglio review). They are the names the Worker is deployed with and the
-  // ones the setup script creates; the page /feedback serves is the document's own; a draft of
-  // another project is refused, and an unknown document stops the service.
+  // Every name of the service comes from feedback-name.mjs. They are the names the Worker is
+  // deployed with and the ones the setup script creates; the page /feedback serves is the
+  // document's own; a draft of another project is refused, and an unknown document stops the
+  // service. The project's first word is the product: the page derives its own names from it.
   const names=feedbackOf();
-  assert.deepEqual([names.project,names.worker,names.bucket,names.sql,names.page],['Difform','difform-feedback','difform-feedback','difform_feedback','feedback']);
+  assert.equal(names.name,Object.keys(FEEDBACKS)[0]);
+  assert.equal(names.project.split(' ')[0].toLowerCase(),PRODUCT_KEY);
+  assert.equal(PRODUCT_KEY,PRODUCT.toLowerCase());
+  assert.deepEqual([names.worker,names.bucket,names.sql,names.page],[names.name+'-feedback',names.name+'-feedback',names.name.replace(/-/g,'_')+'_feedback','feedback']);
   assert.equal(readFileSync(new URL('./wrangler.toml',import.meta.url),'utf8').match(/^name = "([^"]+)"/m)?.[1],names.worker);
   const setup=readFileSync(new URL('./supabase-setup.sql',import.meta.url),'utf8');
   for (const created of [`public.${names.sql}_drafts`,`public.${names.sql}_history`,`public.${names.sql}_save(`,`public.${names.sql}_usage(`,`'${names.bucket}'`])
@@ -171,8 +176,37 @@ try {
   await worker.fetch(request('/feedback'),{...env,ASSETS:pageAssets});
   assert.deepEqual(pages,['/feedback']);
   latest=await worker.fetch(authenticated('/api/feedback'),env);etag=latest.headers.get('ETag');
-  assert.equal((await put(etag,{...draft,project:'Aomidori'})).status,400);
+  assert.equal((await put(etag,{...draft,project:'Altro progetto'})).status,400);
   assert.equal((await worker.fetch(request('/feedback'),{...env,FEEDBACK_NAME:'altro'})).status,503);
+  // Every other document of the product (Aomidori's Android): the same Worker with FEEDBACK_NAME
+  // serves its own page at /feedback, and takes only drafts of its own project.
+  for (const other of Object.keys(FEEDBACKS).filter(name=>name!==names.name)) {
+    const own=feedbackOf({FEEDBACK_NAME:other});
+    pages.length=0;
+    const second={...env,FEEDBACK:new Bucket(),FEEDBACK_NAME:other,ASSETS:pageAssets};
+    await worker.fetch(request('/feedback'),second);
+    await worker.fetch(request('/feedback'),{...env,ASSETS:pageAssets});
+    assert.deepEqual(pages,['/'+own.page,'/feedback']);
+    const secondPut=(value,tag='"empty"')=>worker.fetch(authenticated('/api/feedback',{method:'PUT',headers:{'If-Match':tag,'Content-Type':'application/json'},body:JSON.stringify(value)}),second);
+    assert.equal((await secondPut(draft)).status,400);
+    // The tablet is an optional string: refused when it is anything else.
+    assert.equal((await secondPut({...draft,project:own.project,tablet:5})).status,400);
+    const round=roundExamples.valid[0];
+    const previous={...draft,project:own.project,version:round,installed:round,tablet:'Pixel Tablet, Android 17',
+      entries:{[round+'-01']:draft.entries['3.14-03']}};
+    const previousSave=await secondPut(previous);
+    assert.equal(previousSave.status,200);
+    const currentRound={...previous,version:'1.0.0',installed:'',entries:{...previous.entries,
+      '1.0.0-01':{status:'Tutto OK',comment:'Prova SemVer',images:[]}}};
+    const currentSave=await secondPut(currentRound,previousSave.headers.get('ETag'));
+    assert.equal(currentSave.status,200,other+' 1.0.0 must save SemVer test IDs');
+    const freshHead=await worker.fetch(authenticated('/api/feedback',{method:'HEAD'}),second);
+    assert.notEqual(freshHead.headers.get('ETag'),previousSave.headers.get('ETag'));
+    assert.equal(freshHead.headers.get('ETag'),currentSave.headers.get('ETag'));
+    const synchronized=await worker.fetch(authenticated('/api/feedback'),second);
+    assert.deepEqual((await synchronized.json()).entries,currentRound.entries);
+    assert.equal((await worker.fetch(request('/feedback'),{...second,FEEDBACK_NAME:'altro'})).status,503);
+  }
   assert.equal((await worker.fetch(authenticated('/auth/logout',{method:'POST'}),env)).status,204);
   console.log('Worker: OAuth del proprietario, cookie riservati, origini, versione atomica, conflitti, allegati identici, limiti e configurazione verificati.');
 } finally { globalThis.fetch=realFetch; }

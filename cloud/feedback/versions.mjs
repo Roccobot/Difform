@@ -5,3 +5,6 @@
 // Author: Rocco Casadei, a.k.a. Roccobot
 export const versionPattern=/^\d+\.\d+(?:\.\d+)?$/;
 export const testIdPattern=new RegExp('^(?:'+versionPattern.source.slice(1,-1)+')-\\d+$');
+// Rounds this scheme accepts and refuses, for the shared tests (feedback-transfer-test.mjs,
+// worker-test.mjs); the first refused one is the invalid round they send.
+export const roundExamples={valid:['1.0','1.1','10.05','1.0.1','12.3.45'],invalid:['1','1.','1.0.0.0','v1.0.0','1.0.0-beta','','1.0 ']};

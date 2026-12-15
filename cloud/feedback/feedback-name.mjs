@@ -6,6 +6,13 @@
 // (difform-feedback), the database's tables and functions (difform_feedback_*), the project a
 // draft must name, and the page /feedback serves.
 // Author: Rocco Casadei, a.k.a. Roccobot
+// The product, for the names one value serves for all its documents: the session cookies, the
+// User-Agent toward GitHub, the data bound to a transfer's encryption, the scratch folder of an
+// export. The value must not change: another one logs every reader out and leaves the transfers
+// already encrypted unreadable. The shared code of .memo/df/ in the hub reads it from here.
+export const PRODUCT = 'Difform';
+export const PRODUCT_KEY = PRODUCT.toLowerCase();
+
 export const FEEDBACKS = {
   'difform': {project: 'Difform', page: 'feedback'},
 };

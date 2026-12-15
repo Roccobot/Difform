@@ -2,6 +2,7 @@ import {readFileSync,mkdirSync,writeFileSync} from 'node:fs';
 import {recipientKey,seal,submittedFeedback} from './feedback-transfer.mjs';
 import {createHash} from 'node:crypto';
 import {SupabaseStore} from './supabase-store.mjs';
+import {PRODUCT_KEY} from './feedback-name.mjs';
 try {
   const config=readFileSync(new URL('./wrangler.toml',import.meta.url),'utf8');
   const pem=Buffer.from(process.env.FEEDBACK_RECIPIENT_KEY || '', 'base64').toString('utf8');
@@ -33,9 +34,9 @@ try {
     payload=await submittedFeedback(env,process.env.FEEDBACK_VERSION || '',process.env.FEEDBACK_REQUESTED_AT || '');
   }
   const envelope=seal(payload,pem,process.env.FEEDBACK_REQUEST_ID);
-  mkdirSync('/tmp/difform-feedback-export',{recursive:true,mode:0o700});
+  mkdirSync(`/tmp/${PRODUCT_KEY}-feedback-export`,{recursive:true,mode:0o700});
   // Only ciphertext reaches an artifact. No draft, filenames or credentials enter logs.
-  writeFileSync('/tmp/difform-feedback-export/feedback-envelope.json',JSON.stringify(envelope),{mode:0o600});
+  writeFileSync(`/tmp/${PRODUCT_KEY}-feedback-export/feedback-envelope.json`,JSON.stringify(envelope),{mode:0o600});
   console.log('Trasferimento cifrato del giro inviato preparato.');
 } catch {
   console.error('Recupero non riuscito: controlla configurazione e presenza di un giro inviato. Nessun dato privato è stato pubblicato.');

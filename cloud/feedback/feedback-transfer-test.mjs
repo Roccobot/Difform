@@ -3,9 +3,12 @@ import {createHash,generateKeyPairSync,randomUUID} from 'node:crypto';
 import {testServer} from './supabase-test-server.mjs';
 import {SupabaseStore} from './supabase-store.mjs';
 import {seal,open,submittedFeedback,versionPattern} from './feedback-transfer.mjs';
-// Rounds in SlimVer and in SemVer are both accepted, as in AIV's DF; anything else is refused.
-for (const valid of ['1.0','1.1','10.05','1.0.1','12.3.45']) assert.ok(versionPattern.test(valid),valid);
-for (const invalid of ['1','1.','1.0.0.0','v1.0.0','1.0.0-beta','','1.0 ']) assert.ok(!versionPattern.test(invalid),invalid);
+import {roundExamples} from './versions.mjs';
+import {feedbackOf} from './feedback-name.mjs';
+const names=feedbackOf();
+// The rounds of the product's scheme (versions.mjs) pass, anything else is refused.
+for (const valid of roundExamples.valid) assert.ok(versionPattern.test(valid),valid);
+for (const invalid of roundExamples.invalid) assert.ok(!versionPattern.test(invalid),invalid);
 const keys=generateKeyPairSync('rsa',{modulusLength:3072});
 const other=generateKeyPairSync('rsa',{modulusLength:3072});
 const pem=keys.publicKey.export({format:'pem',type:'spki'}),id=randomUUID();
@@ -13,7 +16,7 @@ const fixture=await testServer();
 try {
   const env={SUPABASE_URL:fixture.url,SUPABASE_SECRET_KEY:'development-supabase-test-key',OWNER_ID:'0'};
   const store=new SupabaseStore(env);
-  const draft={schema:1,project:'Difform',version:'3.24',installed:'3.24',device:'Mac di prova',notes:'Bozza non inviata',entries:{},decisions:{},extra:{images:[]},completed:null};
+  const draft={schema:1,project:names.project,version:'3.24',installed:'3.24',device:'Dispositivo di prova',notes:'Bozza non inviata',entries:{},decisions:{},extra:{images:[]},completed:null};
   let revision='empty';
   async function save(value) {
     const result=await store.put(store.prefix+'current.json',JSON.stringify(value),{onlyIf:revision==='empty' ? {etagDoesNotMatch:'*'} : {etagMatches:revision}});
@@ -38,7 +41,7 @@ try {
   assert.deepEqual(Buffer.from(payload.extra.images[0].data.split(',')[1],'base64'),bytes);
   assert(!('storageKey' in payload.extra.images[0]));
   assert(payload.extra.images[1].data.startsWith('data:text/plain;base64,'),payload.extra.images[1].data.slice(0,30));
-  const before=await fixture.db.query('select count(*)::int as count from public.difform_feedback_history');
+  const before=await fixture.db.query(`select count(*)::int as count from public.${names.sql}_history`);
   const envelope=seal(payload,pem,id);
   assert(!JSON.stringify(envelope).includes('Primo giro inviato'));
   assert(!JSON.stringify(envelope).includes('nome originale.zip'));
@@ -49,7 +52,7 @@ try {
   const changed=Buffer.from(tampered.ciphertext,'base64');changed[0]^=1;tampered.ciphertext=changed.toString('base64');
   assert.throws(()=>open(tampered,keys.privateKey,id));
   assert.throws(()=>seal(payload,generateKeyPairSync('rsa',{modulusLength:1024}).publicKey.export({format:'pem',type:'spki'}),id));
-  assert.deepEqual((await fixture.db.query('select count(*)::int as count from public.difform_feedback_history')).rows,before.rows);
+  assert.deepEqual((await fixture.db.query(`select count(*)::int as count from public.${names.sql}_history`)).rows,before.rows);
   assert.equal(JSON.parse((await store.get(store.prefix+'current.json')).body).notes,'Modifica privata successiva, non ancora inviata');
   const requestedAt=new Date().toISOString();
   // The second send must come strictly after the request. PGlite's now() has millisecond

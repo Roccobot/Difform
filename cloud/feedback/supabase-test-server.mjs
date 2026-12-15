@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 import {pathToFileURL} from 'node:url';
 import {feedbackOf,setupFor} from './feedback-name.mjs';
 // `name` picks the document (feedback-name.mjs): its setup script, tables, functions and bucket.
-export async function testServer(port = 0, name = 'difform') {
+export async function testServer(port = 0, name = feedbackOf().name) {
   const {sql,bucket} = feedbackOf({FEEDBACK_NAME:name});
   const db = new PGlite();
   await db.exec('create role anon; create role authenticated; create role service_role bypassrls; create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);');

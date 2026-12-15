@@ -4,14 +4,16 @@ import worker from './worker.mjs';
 import {SupabaseStore} from './supabase-store.mjs';
 import {testServer} from './supabase-test-server.mjs';
 import {usage,report} from './supabase-usage.mjs';
+import {feedbackOf,PRODUCT_KEY} from './feedback-name.mjs';
+const names=feedbackOf();
 const fixture=await testServer();
 try {
   const env={SUPABASE_URL:fixture.url,SUPABASE_SECRET_KEY:'development-supabase-test-key',OWNER_ID:'10722164',SESSION_SECRET:'development-test-secret',GITHUB_CLIENT_ID:'test-id',GITHUB_CLIENT_SECRET:'test-secret'};
   const body=Buffer.from(JSON.stringify({kind:'session',owner:10722164,exp:Date.now()/1000+3600})).toString('base64url');
-  const cookie='__Host-difform-session='+body+'.'+createHmac('sha256',env.SESSION_SECRET).update(body).digest('base64url');
+  const cookie=`__Host-${PRODUCT_KEY}-session=`+body+'.'+createHmac('sha256',env.SESSION_SECRET).update(body).digest('base64url');
   const origin='https://feedback.example';
   const request=(path,options={})=>new Request(origin+path,{...options,headers:{Cookie:cookie,Origin:origin,...options.headers}});
-  const draft={schema:1,project:'Difform',version:'3.24',installed:'3.24',device:'test',notes:'Riscontro originale',entries:{},decisions:{},extra:{images:[]}};
+  const draft={schema:1,project:names.project,version:'3.24',installed:'3.24',device:'test',notes:'Riscontro originale',entries:{},decisions:{},extra:{images:[]}};
   const put=(etag,value=draft)=>worker.fetch(request('/api/feedback',{method:'PUT',headers:{'If-Match':etag},body:JSON.stringify(value)}),env);
   assert.throws(()=>new SupabaseStore({...env,SUPABASE_SECRET_KEY:'sb_secret_invalid_on_http'}));
   assert.equal((await worker.fetch(new Request(origin+'/api/feedback'),env)).status,401);
@@ -65,7 +67,7 @@ try {
   let saved=await put(tag,crowded);
   assert.equal(saved.status,200);
   const checks=fixture.calls.slice(before).filter(call=>call.path.startsWith('/storage/'));
-  assert.deepEqual(checks.map(call=>call.path),['/storage/v1/object/list/difform-feedback'],'one listing, no single checks');
+  assert.deepEqual(checks.map(call=>call.path),['/storage/v1/object/list/'+names.bucket],'one listing, no single checks');
   // A listing that answers in another shape costs the old single checks, never a refused draft.
   fixture.listing='broken';
   before=fixture.calls.length;
@@ -76,7 +78,7 @@ try {
   const store=new SupabaseStore(env);
   const measured=await usage(store);
   assert.equal(measured.files,62);
-  assert.equal(measured.database.history_rows,Number((await fixture.db.query('select count(*)::int as count from public.difform_feedback_history')).rows[0].count));
+  assert.equal(measured.database.history_rows,Number((await fixture.db.query(`select count(*)::int as count from public.${names.sql}_history`)).rows[0].count));
   assert.deepEqual(report(measured).warnings,[]);
   assert.equal(report({database:{database_bytes:300*1024*1024,history_bytes:1,history_rows:1},files:0,bytes:0}).warnings.length,1);
   assert.equal(report({database:null,files:1,bytes:600*1024*1024}).warnings.length,1);
@@ -86,7 +88,7 @@ try {
   assert.match(report(partial).lines[0],/rilancia/);
   fixture.usage='ok';
   assert.equal(fixture.calls.filter(call=>call.authorization!==undefined).length,0);
-  assert.equal((await fixture.db.query('select count(*)::int as count from public.difform_feedback_history')).rows[0].count,5);
+  assert.equal((await fixture.db.query(`select count(*)::int as count from public.${names.sql}_history`)).rows[0].count,5);
   assert.equal((await worker.fetch(request('/api/feedback'),{...env,SUPABASE_SECRET_KEY:'wrong-key'})).status,503);
   console.log('Supabase: Worker reale, HTTP e PostgreSQL, due scritture concorrenti, revisioni, SVG/ZIP identici, duplicati, riferimenti, chiave solo server ed errori verificati.');
 } finally {await fixture.close();}

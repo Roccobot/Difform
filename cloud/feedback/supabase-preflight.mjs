@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {randomUUID,createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {SupabaseStore} from './supabase-store.mjs';
+import {PRODUCT} from './feedback-name.mjs';
 const url=process.env.FEEDBACK_SUPABASE_URL || readFileSync(new URL('./wrangler.toml',import.meta.url),'utf8').match(/^SUPABASE_URL = "([^"]+)"/m)?.[1];
 const secret=process.env.FEEDBACK_SUPABASE_SECRET_KEY;
 if (!url || !secret) throw Error('Configura URL Supabase e chiave server nel repository.');
@@ -25,7 +26,7 @@ try {
   assert.equal(contenders.filter(Boolean).length,1,'Una sola scrittura concorrente deve riuscire.');
   const winner=JSON.parse((await store.get(key)).body);
   assert.equal(winner.notes,contenders[0] ? 'A' : 'B');
-  const bytes=Buffer.from('Difform: originali da verificare '+randomUUID());
+  const bytes=Buffer.from(PRODUCT+': originali da verificare '+randomUUID());
   const digest=createHash('sha256').update(bytes).digest('hex'),fileKey=prefix+'files/'+digest;
   stage='caricamento dell\'allegato originale';
   await store.put(fileKey,bytes);
