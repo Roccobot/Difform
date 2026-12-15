@@ -775,8 +775,8 @@ conservazione illimitata né considerare un dump SQL una copia degli allegati St
    provare è costruita e verificata (regola di Rocco del 2026-10-23 per ogni progetto, salvo una
    release cumulativa scelta con lui: `Roccobot.md` § '🔁 Il giro del collaudo'). Vale quando il DF
    introduce o aggiorna prove di collaudo per una **nuova versione app**. Un ritocco **solo
-   UX/documentale** del DF (layout, Altro, controlli, copy di manutenzione) si pubblica subito su
-   Feedback cloud **senza** una build nuova. L'intestazione della pagina rimanda all'ultima release
+   UX/documentale** del DF (layout, Altro, controlli, copy di manutenzione) si pubblica subito
+   dal Mac **senza** una build nuova. L'intestazione della pagina rimanda all'ultima release
    di GitHub (`install` del profilo `mac` in `scripts/feedback_profiles.py`): se la
    build del giro non è ancora pubblicata là, la voce del giro dice dove trovarla, col percorso e il
    pulsante `Copia`. Per l'edizione del Mac App Store, quando avrà un giro suo, il canale è
@@ -816,13 +816,12 @@ conservazione illimitata né considerare un dump SQL una copia degli allegati St
    ha i suoi `&nbsp;` scritti a mano, perché il modello non passa dal generatore. Nel foglio di
    stile, `text-wrap: pretty` su tutta la pagina.
 
-   I primi tre comandi, senza quello in WebKit, sono anche il cancello del flusso
-   `feedback-cloud.yml`, che non pubblica una pagina diversa dalle fonti o che non supera il
-   controllo. Dal 2026-11-13 (scelta `Controllo-01` di Rocco sul rilievo DF-05 del giro `Vaglio`)
+   I primi tre comandi, senza quello in WebKit, sono anche il cancello di
+   `scripts/feedback-publish.sh`, che non pubblica una pagina diversa dalle fonti o che non supera
+   il controllo. Dal 2026-11-13 (scelta `Controllo-01` di Rocco sul rilievo DF-05 del giro `Vaglio`)
    `--check` gira anche nell'hook `.githooks/pre-commit`, per ogni profilo di
    `scripts/feedback_profiles.py`, quando il commit tocca una fonte, un registro delle etichette, una
-   pagina, il generatore o i profili: il flusso parte solo dopo il merge, e una pagina non
-   rigenerata si ferma prima, senza minuti.
+   pagina, il generatore o i profili: una pagina non rigenerata si ferma al commit.
 
    Con un giro senza prove aperte il controllo verifica che la pagina parta senza errori e
    senza schede, poi genera una copia temporanea con una prova di sintesi (lo stesso
@@ -839,15 +838,22 @@ conservazione illimitata né considerare un dump SQL una copia degli allegati St
    generatore per evitare una pagina nuova con codice vecchio. Non forzare ricariche.
 8. Esegui i controlli del diff e del messaggio con `refcheck.py`, poi commit e push su `main`
    secondo le regole del repository, incluso il footer `Agent` della piattaforma effettiva.
-9. Attendi `Feedback cloud`: check e deploy devono riuscire. Controlla l'indirizzo nel
-   riepilogo, pagina pubblica disponibile e API anonima 401. Il DF non fa parte del sito, che
+9. Pubblica dal Mac con `scripts/feedback-publish.sh`, dopo il push: rifà i controlli del lavoro
+   `check` di `feedback-cloud.yml` (prove node, due dispositivi sul Worker locale, pagina e suoi
+   controlli), poi `wrangler deploy` con l'accesso di Wrangler del Mac e la verifica online
+   (`cloud/feedback/publish-check.mjs`: dati della pagina, API anonima 401, ogni script e stile
+   online uguale al file locale). Non consuma minuti di Actions. Il flusso `Feedback cloud` parte
+   solo a mano, per ciò che vuole le chiavi di GitHub e Supabase: i controlli preliminari, il
+   candidato temporaneo di `release-check.mjs`, un secret da aggiungere o cambiare.
+   Il DF non fa parte del sito, che
    dal 2026-10-15 vive nel repo del sito. Una modifica delle sole istruzioni agli
    agenti non richiede una release nuova.
 10. Comunica a Rocco in chat il piano scelto per la release successiva e il riepilogo `Prossimi passi` del DF, poi comunica risultato, verifiche e collaudo da fare; aggiorna il brief con il residuo.
    Non chiudere il collaudo dell'app sulla sola riuscita del documento.
 
-Un agente privo di credenziali cloud può aggiornare il repository e usare il workflow
-già configurato. Se non può pubblicare, lascia una modifica concreta e verificata e indica
+Un agente che non lavora sul Mac può aggiornare il repository e chiedere la pubblicazione a
+una sessione sul Mac; il flusso `Feedback cloud` si avvia a mano solo con avviso e stima.
+Se non può pubblicare, lascia una modifica concreta e verificata e indica
 nel brief il passaggio mancante, senza creare un secondo documento o un nuovo indirizzo.
 
 ## Invio e presa in carico: due fasi
