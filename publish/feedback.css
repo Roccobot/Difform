@@ -586,10 +586,18 @@ button:disabled {
   opacity: 0.55;
   cursor: default;
 }
+/* A file field dims only when it stays disabled for a while: reading an attachment takes a few
+   milliseconds, and dimming the field for that long only made it flash (the user's report,
+   2026-12-15). It comes back at once. */
+.file-button,
+.attachment {
+  transition: opacity 0s;
+}
 .file-button:has(input:disabled),
 .attachment:has(input:disabled) {
   opacity: 0.55;
   cursor: default;
+  transition: opacity 0s linear 400ms;
 }
 .file-button input:disabled {
   cursor: default;

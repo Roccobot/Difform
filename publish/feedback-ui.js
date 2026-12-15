@@ -188,9 +188,13 @@ function hydrate() {
   const lab = document.querySelector("#labels");
   if (lab) lab.hidden = !(spec.labels && spec.labels.length);
 }
-// The object URLs each attachment list shows, released when the list is drawn again: an
-// unreleased URL keeps its file in memory for as long as the page is open.
-const shownUrls = new WeakMap();
+// The figure each attachment list shows for an attachment, with its object URL: a figure
+// already on screen stays as it is when the list is drawn again, so adding, removing or renaming
+// one attachment does not reload the others (the user's report, 2026-12-15: every change made
+// all the thumbnails blank for a moment and the card shrink and grow back). An unreleased URL
+// keeps its file in memory for as long as the page is open, so a figure's URL is released when
+// its attachment leaves the list.
+const shownFigures = new WeakMap();
 /* Where a card's attachments are drawn: its own list, and for Altro also the one under the
    mobile overlay's field (the user's request, 2026-10-06: *voglio vedere gli allegati ad
    'Altro' nell'overlay mobile*). Each list makes its own object URLs. */
@@ -216,66 +220,117 @@ function drawAttachments(card) {
   for (const list of attachmentLists(card)) drawAttachmentList(card, list);
 }
 function drawAttachmentList(card, list) {
-  for (const url of shownUrls.get(list) || []) URL.revokeObjectURL(url);
-  const urls = [];
-  shownUrls.set(list, urls);
-  list.replaceChildren();
-  const inOverlay = Boolean(list.closest("#altro-overlay"));
-  attachmentEntry(card).images.forEach((img, index) => {
-    const figure = el("figure");
-    const url = URL.createObjectURL(img.blob);
-    urls.push(url);
-    if (fileKinds[img.type]) {
-      const label = fileKinds[img.type].ext.toUpperCase();
-      const download = el("a", "Scarica " + label, "zip-download");
-      download.href = url;
-      download.download = img.name;
-      figure.append(el("span", label, "file-kind"), el("figcaption", img.name), download);
-    } else {
-      const image = el("img");
-      image.src = url;
-      image.alt = img.name;
-      figure.append(image, el("figcaption", img.name));
+  const images = attachmentEntry(card).images;
+  const shown = shownFigures.get(list) || new Map();
+  shownFigures.set(list, shown);
+  for (const [img, view] of shown) {
+    if (images.includes(img)) continue;
+    URL.revokeObjectURL(view.url);
+    view.figure.remove();
+    shown.delete(img);
+  }
+  let previous = null;
+  for (const img of images) {
+    let view = shown.get(img);
+    if (!view) {
+      view = attachmentFigure(card, list, img);
+      shown.set(img, view);
     }
-    /* While a field is being written in, a click on the attachment writes its name, with the
-       extension, at the caret as inline code (the user's request, 2026-10-05, and as code and
-       not between quotes since 2026-10-06). The press is held back so the field keeps the focus
-       and the caret; the two buttons, the ZIP link and the rename field keep their own click.
-       In the mobile overlay a tap with no field being written in copies the name to the
-       clipboard, between backticks (the user's request, 2026-10-06): with the keyboard closed
-       the field may have lost the caret. */
-    figure.title = inOverlay
-      ? "Un tocco inserisce il nome nel testo, o lo copia negli appunti"
-      : "Mentre scrivi, un clic qui inserisce il nome nel testo";
-    figure.addEventListener("pointerdown", (event) => {
-      if (event.target.closest("button, a, input")) return;
-      if (window.feedbackFormatting?.writing()) event.preventDefault();
-    });
-    figure.addEventListener("click", async (event) => {
-      if (event.target.closest("button, a, input")) return;
-      if (window.feedbackFormatting?.insertCodeAtCaret(img.name) || !inOverlay) return;
-      try {
-        await copyText("`" + img.name + "`");
-        toast("Copiato negli appunti: " + img.name);
-      } catch {
-        toast("Copia non riuscita.", true);
-      }
-    });
-    // Rinomina and Elimina, the user's words since 2026-10-06 ('Rimuovi' until that evening),
-    // on one centred row.
-    const rename = attachmentButton("Rinomina", ["M12 20h9", "M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"]);
-    rename.addEventListener("click", () => renameAttachment(card, index, figure));
-    const remove = attachmentButton("Elimina", ["M3 6h18", "M8 6V4h8v2", "M19 6l-1 14H6L5 6", "M10 11v6M14 11v6"]);
-    remove.addEventListener("click", () => {
-      attachmentEntry(card).images.splice(index, 1);
-      drawAttachments(card);
-      changed();
-    });
-    const actions = el("div", "", "attachment-actions");
-    actions.append(rename, remove);
-    figure.append(actions);
-    list.append(figure);
+    refreshAttachmentFigure(view.figure, img);
+    // A new thumbnail joins the list once its picture is decoded: placed before, it would show
+    // an empty box that grows when the picture arrives.
+    if (!view.ready) continue;
+    const place = previous ? previous.nextSibling : list.firstChild;
+    if (place !== view.figure) list.insertBefore(view.figure, place);
+    previous = view.figure;
+  }
+  for (const node of [...list.children]) {
+    if (![...shown.values()].some((view) => view.figure === node)) node.remove();
+  }
+}
+// The name an attachment shows, kept up to date on a figure that stays on screen: a rename
+// being written is closed, as a full redraw used to close it.
+function refreshAttachmentFigure(figure, img) {
+  const editing = figure.querySelector(".attachment-rename");
+  if (editing) editing.replaceWith(el("figcaption", img.name));
+  const caption = figure.querySelector("figcaption");
+  if (caption && caption.textContent !== img.name) caption.textContent = img.name;
+  const image = figure.querySelector("img");
+  if (image) image.alt = img.name;
+  const download = figure.querySelector(".zip-download");
+  if (download) download.download = img.name;
+}
+function attachmentFigure(card, list, img) {
+  const inOverlay = Boolean(list.closest("#altro-overlay"));
+  const figure = el("figure");
+  const url = URL.createObjectURL(img.blob);
+  const view = { figure, url, ready: true };
+  if (fileKinds[img.type]) {
+    const label = fileKinds[img.type].ext.toUpperCase();
+    const download = el("a", "Scarica " + label, "zip-download");
+    download.href = url;
+    download.download = img.name;
+    figure.append(el("span", label, "file-kind"), el("figcaption", img.name), download);
+  } else {
+    const image = el("img");
+    image.src = url;
+    image.alt = img.name;
+    figure.append(image, el("figcaption", img.name));
+    view.ready = false;
+    // The load event, not decode(), which can stay pending in a page in the background; a
+    // picture that fails, or takes longer than a moment, joins the list all the same.
+    let timer = 0;
+    const join = () => {
+      if (view.ready) return;
+      view.ready = true;
+      clearTimeout(timer);
+      if (shownFigures.get(list)?.get(img) === view) drawAttachmentList(card, list);
+    };
+    image.addEventListener("load", join, { once: true });
+    image.addEventListener("error", join, { once: true });
+    timer = setTimeout(join, 300);
+  }
+  /* While a field is being written in, a click on the attachment writes its name, with the
+     extension, at the caret as inline code (the user's request, 2026-10-05, and as code and
+     not between quotes since 2026-10-06). The press is held back so the field keeps the focus
+     and the caret; the two buttons, the ZIP link and the rename field keep their own click.
+     In the mobile overlay a tap with no field being written in copies the name to the
+     clipboard, between backticks (the user's request, 2026-10-06): with the keyboard closed
+     the field may have lost the caret. */
+  figure.title = inOverlay
+    ? "Un tocco inserisce il nome nel testo, o lo copia negli appunti"
+    : "Mentre scrivi, un clic qui inserisce il nome nel testo";
+  figure.addEventListener("pointerdown", (event) => {
+    if (event.target.closest("button, a, input")) return;
+    if (window.feedbackFormatting?.writing()) event.preventDefault();
   });
+  figure.addEventListener("click", async (event) => {
+    if (event.target.closest("button, a, input")) return;
+    if (window.feedbackFormatting?.insertCodeAtCaret(img.name) || !inOverlay) return;
+    try {
+      await copyText("`" + img.name + "`");
+      toast("Copiato negli appunti: " + img.name);
+    } catch {
+      toast("Copia non riuscita.", true);
+    }
+  });
+  // Rinomina and Elimina, the user's words since 2026-10-06 ('Rimuovi' until that evening),
+  // on one centred row. The figure outlives a change to the list, so they look up where their
+  // attachment is now.
+  const rename = attachmentButton("Rinomina", ["M12 20h9", "M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"]);
+  rename.addEventListener("click", () => renameAttachment(card, attachmentEntry(card).images.indexOf(img), figure));
+  const remove = attachmentButton("Elimina", ["M3 6h18", "M8 6V4h8v2", "M19 6l-1 14H6L5 6", "M10 11v6M14 11v6"]);
+  remove.addEventListener("click", () => {
+    const images = attachmentEntry(card).images, index = images.indexOf(img);
+    if (index < 0) return;
+    images.splice(index, 1);
+    drawAttachments(card);
+    changed();
+  });
+  const actions = el("div", "", "attachment-actions");
+  actions.append(rename, remove);
+  figure.append(actions);
+  return view;
 }
 /* Renames an attachment after it was loaded (the user's request, 2026-10-05). Only the name
    changes: the original bytes, and on the cloud their storageKey, stay as they are.

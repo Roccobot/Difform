@@ -3128,6 +3128,36 @@ def check_attachments(page, temporary):
     attachment_only.locator('.images').set_input_files(str(image))
     expect(attachment_only.locator('.image-list img')).to_have_count(1)
     expect(attachment_only).to_have_class(re.compile(r'\bhas-response\b'))
+    # Adding or removing an attachment leaves the thumbnails already shown as they are: the same
+    # figure and the same picture, so none goes blank and the card does not shrink and grow back
+    # (the user's report, 2026-12-15, of a flash at every change).
+    mark_kept = '''card => {
+        const figure = card.querySelector('.image-list figure');
+        figure.dataset.kept = 'yes';
+        return figure.querySelector('img').src;
+    }'''
+    still_kept = '''(card, source) => {
+        const figure = card.querySelector('.image-list figure');
+        return figure.dataset.kept === 'yes' && figure.querySelector('img').src === source;
+    }'''
+    kept_source = attachment_only.evaluate(mark_kept)
+    attachment_only.locator('.images').set_input_files(str(image))
+    expect(attachment_only.locator('.image-list img')).to_have_count(2)
+    assert attachment_only.evaluate(still_kept, kept_source), 'An added attachment redrew the others.'
+    attachment_only.locator('.image-list figure').nth(1).get_by_role('button', name='Elimina', exact=True).click()
+    expect(attachment_only.locator('.image-list img')).to_have_count(1)
+    assert attachment_only.evaluate(still_kept, kept_source), 'A removed attachment redrew the others.'
+    # The + box dims only when its field stays disabled for a while: reading a file takes a few
+    # milliseconds, and dimming it at once made it flash.
+    dimming = attachment_only.evaluate('''card => {
+        const input = card.querySelector('.attachment input');
+        input.disabled = true;
+        const style = getComputedStyle(card.querySelector('.attachment'));
+        const out = {delay: style.transitionDelay, property: style.transitionProperty};
+        input.disabled = false;
+        return out;
+    }''')
+    assert dimming == {'delay': '0.4s', 'property': 'opacity'}, dimming
     attachment_only.get_by_role('button', name='Elimina', exact=True).click()
     expect(attachment_only).not_to_have_class(re.compile(r'\bhas-response\b'))
     if page.locator('.test').count() == 1:
