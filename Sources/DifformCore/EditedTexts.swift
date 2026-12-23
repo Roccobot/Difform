@@ -103,8 +103,19 @@ extension TextDocument {
     /// The same text, written the same way: a save of either gives the same file. The lines are
     /// compared byte by byte, as an accent written in two ways makes two files that differ.
     public func sameContent(as other: TextDocument) -> Bool {
+        sameFormat(as: other) && Self.sameLines(lines, other.lines) && sameTerminators(as: other)
+    }
+
+    /// The same encoding, line endings and final newline.
+    public func sameFormat(as other: TextDocument) -> Bool {
         encodingName == other.encodingName && lineEnding == other.lineEnding && endsWithNewline == other.endsWithNewline
-            && Self.sameLines(lines, other.lines)
+    }
+
+    /// With mixed line endings each line has its own: the same lines can still end differently.
+    private func sameTerminators(as other: TextDocument) -> Bool {
+        guard lineEnding == .mixed else { return true }
+        if readTerminators == other.readTerminators, Self.sameLines(readLines, other.readLines) { return true }
+        return text.utf8.elementsEqual(other.text.utf8)
     }
 
     /// Whether two runs of lines are the same byte by byte (`==` takes an accented letter and the

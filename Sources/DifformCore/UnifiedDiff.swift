@@ -2,14 +2,22 @@ import Foundation
 
 public enum UnifiedDiff {
     /// Standard unified diff text (as `diff -u` writes it), with `context` lines around changes.
+    /// A last line that ends without a newline says so, so the text works as a patch.
     public static func render(_ c: TextComparison, context: Int = 3, leftLabel: String? = nil, rightLabel: String? = nil) -> String {
-        if c.isIdentical { return "" }
+        let context = max(0, context)
+        let aLast = c.left.lines.count - 1, bLast = c.right.lines.count - 1
+        // The same last line, with its newline on one side only: a difference, unless ignored.
+        let newlineDiffers = !c.options.ignoreWhitespace && c.left.endsWithNewline != c.right.endsWithNewline && aLast >= 0 && bLast >= 0
+        if c.isIdentical && !newlineDiffers { return "" }
         var out = "--- \(leftLabel ?? c.left.path ?? c.left.title)\n+++ \(rightLabel ?? c.right.path ?? c.right.title)\n"
         // Flatten rows into per-line operations.
         enum Op { case same(Int, Int), del(Int), ins(Int) }
         var ops: [Op] = []
         for row in c.rows {
             switch row.kind {
+            case .equal where newlineDiffers && (row.left.lowerBound == aLast || row.right.lowerBound == bLast)
+                && endsWithNewline(c.left, row.left.lowerBound) != endsWithNewline(c.right, row.right.lowerBound):
+                ops += [.del(row.left.lowerBound), .ins(row.right.lowerBound)]
             case .equal: ops.append(.same(row.left.lowerBound, row.right.lowerBound))
             default:
                 for i in row.left { ops.append(.del(i)) }
@@ -60,9 +68,9 @@ public enum UnifiedDiff {
                 out += "@@ -\(aStart),\(aLen) +\(bStart),\(bLen) @@\n"
                 for op in ops[start..<end] {
                     switch op {
-                    case .same(let x, _): out += " \(c.left.lines[x])\n"
-                    case .del(let x): out += "-\(c.left.lines[x])\n"
-                    case .ins(let y): out += "+\(c.right.lines[y])\n"
+                    case .same(let x, _): out += " \(c.left.lines[x])\n" + noNewline(c.left, x)
+                    case .del(let x): out += "-\(c.left.lines[x])\n" + noNewline(c.left, x)
+                    case .ins(let y): out += "+\(c.right.lines[y])\n" + noNewline(c.right, y)
                     }
                 }
                 i = end
@@ -71,6 +79,14 @@ public enum UnifiedDiff {
             i += 1
         }
         return out
+    }
+
+    private static func endsWithNewline(_ text: TextDocument, _ line: Int) -> Bool {
+        line < text.lines.count - 1 || text.endsWithNewline
+    }
+
+    private static func noNewline(_ text: TextDocument, _ line: Int) -> String {
+        endsWithNewline(text, line) ? "" : "\\ No newline at end of file\n"
     }
 }
 
@@ -94,7 +110,8 @@ public struct ChangeSummary: Codable, Sendable {
 
 extension TextComparison {
     public func summaries(maxLinesPerSide: Int = 200) -> [ChangeSummary] {
-        differenceRows.indices.compactMap { index in
+        let maxLinesPerSide = max(0, maxLinesPerSide)
+        return differenceRows.indices.compactMap { index in
             guard let span = span(ofDifference: index) else { return nil }
             let counts = TextComparison.lineCounts(rows[differenceRows[index]])
             return ChangeSummary(
@@ -114,7 +131,12 @@ extension TextComparison {
     /// "2 lines only in A, 1 line only in B, 3 differences" style counts (changed lines in the
     /// line-by-line mode), in English (the app localizes its own).
     public var countsDescription: String {
-        if isIdentical { return bytesDiffer ? "No differences (only ignored ones)" : "Identical" }
+        switch likeness {
+        case .identical?: return "Identical"
+        case .ignoring?: return "No differences (only ignored ones)"
+        case .unseen?: return "No visible differences, but the bytes differ (encoding, line endings, final newline or the way accents are written)"
+        case nil: break
+        }
         func n(_ v: Int, _ one: String, _ many: String) -> String? { v == 0 ? nil : (v == 1 ? one : "\(v) \(many)") }
         return [n(onlyInA, "1 line only in A", "lines only in A"), n(onlyInB, "1 line only in B", "lines only in B"), countsChangedLines ? n(changed, "1 changed line", "changed lines") : n(changedDifferences, "1 difference", "differences")]
             .compactMap { $0 }.joined(separator: ", ")

@@ -112,6 +112,13 @@ public enum AgentAPI {
     }
 
     #if canImport(AppKit)
+    /// The version of the app this program belongs to: the app itself, or the command and the
+    /// connector inside it. "unknown" outside an app, as in a build folder.
+    public static let appVersion: String = {
+        let bundle = enclosingAppURL().flatMap(Bundle.init(url:)) ?? .main
+        return bundle.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
+    }()
+
     /// The Difform.app that contains this helper, if the helper lives inside one.
     public static func enclosingAppURL() -> URL? {
         var url = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()

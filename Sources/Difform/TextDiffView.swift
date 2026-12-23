@@ -175,6 +175,7 @@ struct TextDiffView: View {
                 let open = model.editing.map { (row: $0.rowIndex, side: $0.side == .left ? LineDoubleClick.Side.left : .right) }
                 guard let picked = LineDoubleClick.side(row: index, sideBySide: prefs.viewMode == .blocks,
                                                         fraction: Double(fraction), leftIsEmpty: comparison.rows[index].left.isEmpty,
+                                                        pointed: prefs.viewMode == .blocks ? nil : pointedSide(row: index),
                                                         openEditor: open, freeEditing: model.fullDraft != nil) else { return false }
                 model.editLine(rowIndex: index, side: picked == .left ? .left : .right)
                 return model.editing != nil
@@ -192,6 +193,13 @@ struct TextDiffView: View {
             },
             showsScroller: prefs.minimapPosition == .hidden
         )
+    }
+
+    /// In the unified view, whose lines of a difference the pointer is on; nil on an unchanged line
+    /// and on an open editor.
+    private func pointedSide(row index: Int) -> LineDoubleClick.Side? {
+        guard model.pointerRow == index, comparison.rows[index].kind != .equal, let side = model.pointerSide else { return nil }
+        return side == "right" ? .right : .left
     }
 
     private func perform(_ action: RowAction, rowIndex: Int) {
@@ -265,6 +273,11 @@ struct TextDiffView: View {
                                    noteMarks: { side, line in model.marks(row: index, side: side == .right ? "right" : "left", line: line + 1) },
                                    markColor: model.noteAbove[index]?.first.map(NoteColors.mark) ?? .clear,
                                    onAddNote: { side, line in model.addPersonNote(side: side, line: line + 1) },
+                                   editingSide: model.editing?.rowIndex == index ? model.editing?.side : nil,
+                                   caretAtStart: model.editing?.caretAtStart ?? false,
+                                   onEditorText: { model.editingText = $0 },
+                                   perform: { action in perform(action, rowIndex: index) },
+                                   onPointerSide: { side in model.pointerSide = side.map { $0 == .right ? "right" : "left" } },
                                    found: paint)
                 }
             }
@@ -424,14 +437,8 @@ extension BlocksRowView {
     @ViewBuilder
     func side(_ side: Side, lines: [String], range: Range<Int>, highlights: [[Range<Int>]]) -> some View {
         if editingSide == side {
-            InlineEditor(initialText: lines[range].joined(separator: "\n"), lineCount: range.count, metrics: metrics,
-                         language: SyntaxLanguage.forFile(side == .left ? comparison.left.title : comparison.right.title),
-                         side: side, tint: row.kind == .equal ? Theme.accent : Theme.line(row.kind),
-                         caretAtStart: caretAtStart,
-                         onTextChange: { onEditorText($0) },
-                         commit: { perform(.commit($0)) }, cancel: { perform(.cancel) })
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-                .background(Theme.background(row.kind, selected: true))
+            RowEditor(row: row, comparison: comparison, side: side, metrics: metrics, caretAtStart: caretAtStart,
+                      onEditorText: onEditorText, perform: perform)
         } else {
             SideBlockView(lines: lines, range: range, highlights: highlights, kind: row.kind, side: side, selected: selected, metrics: metrics, prefs: prefs,
                           spacesOnly: row.kind == .change && BlocksRowView.differsOnlyInSpaces(comparison, row),
@@ -443,6 +450,30 @@ extension BlocksRowView {
                 .onHover { inside in if inside { onPointerSide(side) } }
                 .contextMenu { sideMenu?(side) }
         }
+    }
+}
+
+/// The editor in the place of a row's lines on one side, in both views.
+struct RowEditor: View {
+    let row: DiffRow
+    let comparison: TextComparison
+    let side: Side
+    let metrics: TextMetrics
+    let caretAtStart: Bool
+    let onEditorText: (String) -> Void
+    let perform: (RowAction) -> Void
+
+    var body: some View {
+        let text = side == .left ? comparison.left : comparison.right
+        let range = side == .left ? row.left : row.right
+        InlineEditor(initialText: text.lines[range].joined(separator: "\n"), lineCount: range.count, metrics: metrics,
+                     language: SyntaxLanguage.forFile(text.title),
+                     side: side, tint: row.kind == .equal ? Theme.accent : Theme.line(row.kind),
+                     caretAtStart: caretAtStart,
+                     onTextChange: onEditorText,
+                     commit: { perform(.commit($0)) }, cancel: { perform(.cancel) })
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .background(Theme.background(row.kind, selected: true))
     }
 }
 
@@ -540,7 +571,7 @@ struct SideBlockView: View {
             ForEach(Array(range.enumerated()), id: \.offset) { (offset, lineIndex) in
                 LineView(text: lines[lineIndex], number: lineIndex + 1,
                          highlights: offset < highlights.count ? highlights[offset] : [],
-                         kind: kind, selected: selected, metrics: metrics, prefs: prefs, side: side, forceInvisibles: spacesOnly, language: language,
+                         kind: kind, selected: selected, onFill: selected, metrics: metrics, prefs: prefs, side: side, forceInvisibles: spacesOnly, language: language,
                          marks: marks(lineIndex), markColor: markColor,
                          onAddNote: addNote.map { add in { add(lineIndex) } },
                          found: found.ranges(lines[lineIndex]), foundColor: found.color, markerTip: false)
@@ -576,6 +607,8 @@ struct LineView: View {
     let highlights: [Range<Int>]
     let kind: ChangeKind
     let selected: Bool
+    /// The number and the sign are on the difference's full color, not on its background.
+    var onFill = false
     let metrics: TextMetrics
     let prefs: RowStyle
     var side: Side? = nil
@@ -600,7 +633,7 @@ struct LineView: View {
             // Line numbers always show (the owner's 1.6.2 round, H).
             Text(number.map(String.init) ?? "")
                 .font(Font(metrics.numberFont))
-                .foregroundStyle(selected && kind != .equal ? Color.white : Theme.gutterText)
+                .foregroundStyle(onFill && kind != .equal ? Theme.onAccent(kind) : Theme.gutterText)
                 .frame(width: metrics.digitsWidth, alignment: .trailing)
                 .alignmentGuide(.firstTextBaseline) { d in d[.firstTextBaseline] + metrics.numberRaise }
                 .contentShape(Rectangle())
@@ -614,7 +647,7 @@ struct LineView: View {
             }
             Text(markerOverride ?? Theme.marker(kind))
                 .font(Font(metrics.font))
-                .foregroundStyle(selected && kind != .equal ? Color.white : Theme.accent(kind))
+                .foregroundStyle(onFill && kind != .equal ? Theme.onAccent(kind) : Theme.accent(kind))
                 .frame(width: max(14, metrics.charWidth * 1.6))
                 // The sign's meaning, on its own lines only: side by side a block has one for all
                 // its lines (SideBlockView), as every line of it has the same sign. A tooltip is
@@ -659,11 +692,44 @@ struct UnifiedRowView: View {
     var noteMarks: (Side, Int) -> [Range<Int>] = { _, _ in [] }
     var markColor: Color = .clear
     var onAddNote: ((Side, Int) -> Void)? = nil
+    var editingSide: Side? = nil
+    var caretAtStart = false
+    var onEditorText: (String) -> Void = { _ in }
+    var perform: (RowAction) -> Void = { _ in }
+    /// Told whose lines the pointer enters, nil over an editor or an unchanged line.
+    var onPointerSide: (Side?) -> Void = { _ in }
     var found: FindPaint = .none
+
+    private func editor(_ side: Side) -> some View {
+        RowEditor(row: row, comparison: comparison, side: side, metrics: metrics, caretAtStart: caretAtStart,
+                  onEditorText: onEditorText, perform: perform)
+            .onHover { inside in if inside { onPointerSide(nil) } }
+    }
+
+    /// The lines of a difference only on one side: A's come first, then B's.
+    private func lines(_ side: Side, _ highlights: [[Range<Int>]]) -> some View {
+        let text = side == .left ? comparison.left : comparison.right
+        let kind: ChangeKind = side == .left ? .deletion : .insertion
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array((side == .left ? row.left : row.right).enumerated()), id: \.offset) { (offset, i) in
+                LineView(text: text.lines[i], number: side == .left ? i + 1 : nil,
+                         highlights: offset < highlights.count ? highlights[offset] : [],
+                         kind: kind, selected: selected, metrics: metrics, prefs: prefs, side: side,
+                         markerOverride: side == .left ? "−" : "+", secondNumber: side == .left ? nil : i + 1,
+                         marks: noteMarks(side, i), markColor: markColor,
+                         onAddNote: onAddNote.map { add in { add(side, i) } },
+                         found: found.ranges(text.lines[i]), foundColor: found.color)
+                    .background(Theme.background(kind, selected: selected))
+            }
+        }
+        .onHover { inside in if inside { onPointerSide(side) } }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if row.kind == .equal {
+            if row.kind == .equal, let editingSide {
+                editor(editingSide)
+            } else if row.kind == .equal {
                 let text = comparison.left.lines[row.left.lowerBound]
                 LineView(text: text, number: row.left.lowerBound + 1, highlights: [], kind: .equal, selected: false, metrics: metrics, prefs: prefs, markerOverride: " ", secondNumber: row.right.lowerBound + 1,
                          marks: noteMarks(.left, row.left.lowerBound) + noteMarks(.right, row.right.lowerBound), markColor: markColor,
@@ -671,20 +737,8 @@ struct UnifiedRowView: View {
                          found: found.ranges(text), foundColor: found.color, markerTip: false)
             } else {
                 let highlights = comparison.highlights(of: row)
-                ForEach(Array(row.left.enumerated()), id: \.offset) { (offset, i) in
-                    LineView(text: comparison.left.lines[i], number: i + 1, highlights: offset < highlights.left.count ? highlights.left[offset] : [], kind: .deletion, selected: selected, metrics: metrics, prefs: prefs, side: .left, markerOverride: "−", secondNumber: nil,
-                             marks: noteMarks(.left, i), markColor: markColor,
-                             onAddNote: onAddNote.map { add in { add(.left, i) } },
-                             found: found.ranges(comparison.left.lines[i]), foundColor: found.color)
-                        .background(Theme.background(.deletion, selected: selected))
-                }
-                ForEach(Array(row.right.enumerated()), id: \.offset) { (offset, j) in
-                    LineView(text: comparison.right.lines[j], number: nil, highlights: offset < highlights.right.count ? highlights.right[offset] : [], kind: .insertion, selected: selected, metrics: metrics, prefs: prefs, side: .right, markerOverride: "+", secondNumber: j + 1,
-                             marks: noteMarks(.right, j), markColor: markColor,
-                             onAddNote: onAddNote.map { add in { add(.right, j) } },
-                             found: found.ranges(comparison.right.lines[j]), foundColor: found.color)
-                        .background(Theme.background(.insertion, selected: selected))
-                }
+                if editingSide == .left { editor(.left) } else { lines(.left, highlights.left) }
+                if editingSide == .right { editor(.right) } else { lines(.right, highlights.right) }
             }
         }
         .overlay(alignment: .leading) {

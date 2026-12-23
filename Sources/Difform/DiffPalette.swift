@@ -76,6 +76,13 @@ enum Mix {
         (Double((v >> 16) & 0xFF) / 255, Double((v >> 8) & 0xFF) / 255, Double(v & 0xFF) / 255)
     }
 
+    /// The relative luminance the contrast of WCAG is made of.
+    static func luminance(_ v: UInt32) -> Double {
+        func linear(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        let (r, g, b) = rgb(v)
+        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+    }
+
     static func hex(_ a: UInt32, _ b: UInt32, _ t: Double) -> UInt32 {
         let x = rgb(a), y = rgb(b)
         func c(_ p: Double, _ q: Double) -> UInt32 { UInt32(max(0, min(255, ((p + (q - p) * t) * 255).rounded()))) }

@@ -73,29 +73,35 @@ struct FolderDiffView: View {
             Divider()
             // A list recycles its rows (only those on screen exist), so a folder of any size
             // scrolls smoothly.
-            List(rows) { entry in
-                row(entry.item, entry.depth, odd: entry.index % 2 == 1)
-                    .listRowInsets(EdgeInsets())
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                    .background(GeometryReader { g in
-                        Color.clear.preference(key: RowSpanKey.self, value: g.frame(in: .named("folderList")))
-                    })
+            ScrollViewReader { reader in
+                List(rows) { entry in
+                    row(entry.item, entry.depth, odd: entry.index % 2 == 1)
+                        .listRowInsets(EdgeInsets())
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .background(GeometryReader { g in
+                            Color.clear.preference(key: RowSpanKey.self, value: g.frame(in: .named("folderList")))
+                        })
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .environment(\.defaultMinListRowHeight, 24)
+                .coordinateSpace(.named("folderList"))
+                .onPreferenceChange(RowSpanKey.self) { span in
+                    guard let span else { return }
+                    if rowSpan?.minX != span.minX || rowSpan?.width != span.width { rowSpan = span }
+                }
+                .background(GeometryReader { g in
+                    Color.clear
+                        .onAppear { listWidth = g.size.width }
+                        .onChange(of: g.size.width) { listWidth = g.size.width }
+                })
+                .background(Theme.background)
+                .onReceive(model.folderKeys) { key in
+                    press(key)
+                    if let selection { reader.scrollTo(selection) }
+                }
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .environment(\.defaultMinListRowHeight, 24)
-            .coordinateSpace(.named("folderList"))
-            .onPreferenceChange(RowSpanKey.self) { span in
-                guard let span else { return }
-                if rowSpan?.minX != span.minX || rowSpan?.width != span.width { rowSpan = span }
-            }
-            .background(GeometryReader { g in
-                Color.clear
-                    .onAppear { listWidth = g.size.width }
-                    .onChange(of: g.size.width) { listWidth = g.size.width }
-            })
-            .background(Theme.background)
         }
         .onAppear {
             if !didAutoExpand {
@@ -138,6 +144,8 @@ struct FolderDiffView: View {
             TextField(L("Filter by name"), text: $nameFilter)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 180)
+                // Return leaves the field, and the arrows move in the list.
+                .onSubmit { leaveFilter() }
         }
         .toggleStyle(.checkbox)
         .controlSize(.small)
@@ -242,8 +250,64 @@ struct FolderDiffView: View {
         .background(selected ? Theme.accent.opacity(0.22) : (odd ? Color.primary.opacity(0.03) : .clear))
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { open(item) }
-        .onTapGesture { selection = item.id; if item.isDirectory { toggle(item) } }
+        .onTapGesture { leaveFilter(); selection = item.id; if item.isDirectory { toggle(item) } }
         .tip(item.assumedEqualBySize ? L("Same size: contents not read because the file is larger than the limit in Settings.") : (item.errorMessage ?? ""))
+        // One element for VoiceOver, with the state the colors and symbols show.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(item.name)
+        .accessibilityValue(spoken(item))
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { selection = item.id; if item.isDirectory { toggle(item) } else { open(item) } }
+    }
+
+    /// What VoiceOver says of a row after its name: its state, whether a folder is expanded, and
+    /// the dates and sizes on each side where they differ.
+    private func spoken(_ item: FolderItem) -> String {
+        var parts: [String] = []
+        switch item.status {
+        case .equal: parts.append(L("no differences"))
+        case .different: parts.append(L("with differences"))
+        case .onlyLeft: parts.append(L("only in A"))
+        case .onlyRight: parts.append(L("only in B"))
+        case .kindMismatch: parts.append(L("a file on one side, a folder on the other"))
+        case .error: parts.append(L("couldn't be read"))
+        }
+        if item.isDirectory { parts.append(expanded.contains(item.id) ? L("expanded folder") : L("collapsed folder")) }
+        func details(_ info: FileInfo) -> String {
+            [info.modified.map { Self.dateFormatter.string(from: $0) },
+             info.isDirectory ? nil : ByteCountFormatter.string(fromByteCount: info.size, countStyle: .file)].compactMap { $0 }.joined(separator: ", ")
+        }
+        if let a = item.left, let b = item.right, item.status == .different, !item.isDirectory {
+            parts += ["A: " + details(a), "B: " + details(b)]
+        } else if let info = item.left ?? item.right {
+            parts.append(details(info))
+        }
+        return parts.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    /// The keyboard goes back from the name filter to the list.
+    private func leaveFilter() {
+        if NSApp.keyWindow?.firstResponder is NSTextView { NSApp.keyWindow?.makeFirstResponder(nil) }
+        if selection == nil || !rows.contains(where: { $0.id == selection }) { selection = rows.first?.id }
+    }
+
+    private func press(_ key: ComparisonModel.FolderKey) {
+        guard let at = rows.firstIndex(where: { $0.id == selection }) else { selection = rows.first?.id; return }
+        let item = rows[at].item, isOpen = item.isDirectory && expanded.contains(item.id)
+        switch key {
+        case .up: selection = rows[max(0, at - 1)].id
+        case .down: selection = rows[min(rows.count - 1, at + 1)].id
+        // As in the Finder's list: a folder already open goes to what it holds, one already closed
+        // to the folder that holds it.
+        case .expand:
+            if item.isDirectory && !isOpen { expanded.insert(item.id) }
+            else if isOpen, at + 1 < rows.count, rows[at + 1].depth > rows[at].depth { selection = rows[at + 1].id }
+        case .collapse:
+            if isOpen { expanded.remove(item.id) }
+            else if let parent = rows[..<at].last(where: { $0.depth < rows[at].depth }) { selection = parent.id }
+        case .open:
+            if item.left != nil, item.right != nil { open(item) } else { NSSound.beep() }
+        }
     }
 
     /// The middle column: a line, as in the text comparison, with a dot on the folders that

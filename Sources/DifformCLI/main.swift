@@ -3,7 +3,7 @@ import DifformCore
 import Foundation
 
 /// `difform`: sends files, folders or standard input to Difform.
-/// Exit codes: 0 done, 1 differences found (with --print only), 2 usage or connection error.
+/// Exit codes: 0 done, 1 the files differ (with --print only), 2 usage or connection error.
 
 let usage = """
 usage: difform [options] FILE_A FILE_B
@@ -17,7 +17,8 @@ options:
   -w, --wait            wait until the comparison window is closed (for git difftool)
   -W, --no-wait         return at once (default)
   -l, --label LABEL     window title instead of the file names
-  -p, --print           print a unified diff here instead of opening a window
+  -p, --print           print a unified diff here instead of opening a window; exits with 1 when
+                        the files differ, also only in encoding or line endings
   -c, --context N       lines of context for --print (default 3)
       --ignore-whitespace  with --print, ignore spaces at the start and end of lines
       --version         show the version
@@ -74,11 +75,11 @@ while !args.isEmpty {
         label = args.removeFirst()
     case "-p", "--print": printMode = true
     case "-c", "--context":
-        guard !args.isEmpty, let n = Int(args.removeFirst()) else { fail("--context needs a number") }
+        guard !args.isEmpty, let n = Int(args.removeFirst()), n >= 0 else { fail("--context needs a number, 0 or more") }
         context = n
     case "--ignore-whitespace": ignoreWhitespace = true
     case "--version":
-        print("difform 1.0")
+        print("difform \(AgentAPI.appVersion)")
         exit(0)
     case "-h", "--help":
         print(usage, terminator: "")
@@ -122,8 +123,13 @@ if printMode {
         let a = try TextLoader.load(url: URL(fileURLWithPath: paths[0]))
         let b = try TextLoader.load(url: URL(fileURLWithPath: paths[1]))
         let c = TextComparison(left: a, right: b, options: DiffOptions(ignoreWhitespace: ignoreWhitespace))
-        print(UnifiedDiff.render(c, context: context, leftLabel: files[0], rightLabel: files[1]), terminator: "")
-        exit(c.isIdentical ? 0 : 1)
+        let text = UnifiedDiff.render(c, context: context, leftLabel: files[0], rightLabel: files[1])
+        print(text, terminator: "")
+        // Nothing to print, and still two different files: said apart from the diff.
+        if text.isEmpty && c.bytesDiffer {
+            FileHandle.standardError.write(Data("difform: \(c.countsDescription).\n".utf8))
+        }
+        exit(c.isIdentical && (!c.bytesDiffer || ignoreWhitespace) ? 0 : 1)
     } catch {
         fail(error.localizedDescription)
     }

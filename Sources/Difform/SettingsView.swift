@@ -102,7 +102,7 @@ struct GeneralSettings: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 12)
-                    Picker("", selection: $prefs.abAssignment) {
+                    Picker(L("Opening as A / B"), selection: $prefs.abAssignment) {
                         ForEach(ABAssignment.allCases) { Text($0.title).tag($0) }
                     }
                     .labelsHidden()
@@ -123,7 +123,7 @@ struct GeneralSettings: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 12)
-                    Picker("", selection: $prefs.multiDrop) {
+                    Picker(L("Dragging more than two files"), selection: $prefs.multiDrop) {
                         ForEach(MultiDrop.allCases) { Text($0.title).tag($0) }
                     }
                     .labelsHidden()
@@ -141,7 +141,7 @@ struct GeneralSettings: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 12)
-                        Picker("", selection: $prefs.multiDropPick) {
+                        Picker(L("Which files to load"), selection: $prefs.multiDropPick) {
                             ForEach(MultiDropPick.allCases) { Text($0.title).tag($0) }
                         }
                         .labelsHidden()
@@ -184,11 +184,11 @@ struct TextSettings: View {
                 RoomyPicker(title: L("Font"), selection: $prefs.fontName,
                             options: [("", L("System")), (Prefs.monospacedFontTag, L("System monospaced"))] + fonts.map { ($0, $0) })
                 SettingRow(title: L("Size (points)")) {
-                    NumberField(value: Binding(get: { Int(prefs.fontSize) }, set: { prefs.fontSize = Double($0) }),
+                    NumberField(title: L("Size (points)"), value: Binding(get: { Int(prefs.fontSize) }, set: { prefs.fontSize = Double($0) }),
                                 range: 8...72)
                 }
                 SettingRow(title: L("Tab width (number of spaces)")) {
-                    NumberField(value: $prefs.tabWidth, range: 1...16)
+                    NumberField(title: L("Tab width (number of spaces)"), value: $prefs.tabWidth, range: 1...16)
                 }
             }
             Section {
@@ -209,7 +209,7 @@ struct TextSettings: View {
             Section {
                 SettingToggle(title: L("Collapse unchanged lines"), isOn: $prefs.collapseUnchanged)
                 SettingRow(title: L("Lines visible before and after each difference")) {
-                    NumberField(value: $prefs.contextLines, range: 0...20)
+                    NumberField(title: L("Lines visible before and after each difference"), value: $prefs.contextLines, range: 0...20)
                 }
             }
         }
@@ -231,7 +231,7 @@ struct FolderSettings: View {
             Section {
                 SettingRow(title: L("Skip large files"),
                            note: L("Set a limit above which two files of exactly the same size in bytes count as identical. Speeds up comparing folders by not reading heavy files (often videos). Set it to zero to read every file in full.")) {
-                    NumberField(value: $prefs.largeFileLimitMB, range: 0...100_000, step: 50, width: 64, unit: "MB")
+                    NumberField(title: L("Skip large files"), value: $prefs.largeFileLimitMB, range: 0...100_000, step: 50, width: 64, unit: "MB")
                 }
             }
         }
@@ -468,6 +468,8 @@ struct RoomyPicker<Value: Hashable>: View {
 /// A number typed in its own field at the end of the row, with the arrows that change it just
 /// before it. Typed values outside the range are brought back inside it.
 struct NumberField: View {
+    /// The setting's name, for VoiceOver: on screen it is at the start of the row.
+    let title: String
     @Binding var value: Int
     let range: ClosedRange<Int>
     var step: Int = 1
@@ -478,8 +480,8 @@ struct NumberField: View {
     var body: some View {
         HStack(spacing: 4) {
             if let unit { Text(unit).foregroundStyle(Theme.secondaryText).padding(.trailing, 2) }
-            Stepper("", value: $value, in: range, step: step).labelsHidden()
-            TextField("", value: Binding(get: { value }, set: { value = min(max($0, range.lowerBound), range.upperBound) }),
+            Stepper(title, value: $value, in: range, step: step).labelsHidden()
+            TextField(title, value: Binding(get: { value }, set: { value = min(max($0, range.lowerBound), range.upperBound) }),
                       format: .number.grouping(.never))
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)

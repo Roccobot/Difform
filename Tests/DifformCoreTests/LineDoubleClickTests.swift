@@ -27,6 +27,16 @@ struct LineDoubleClickTests {
                                      openEditor: nil, freeEditing: false) == .right)
     }
 
+    @Test func oneColumnEditsTheLinesUnderThePointer() {
+        #expect(LineDoubleClick.side(row: 2, sideBySide: false, fraction: 0.1, leftIsEmpty: false, pointed: .right,
+                                     openEditor: nil, freeEditing: false) == .right)
+        // The editor takes the place of the lines of its side, with no lines under the pointer.
+        #expect(LineDoubleClick.side(row: 2, sideBySide: false, fraction: 0.1, leftIsEmpty: false, pointed: nil,
+                                     openEditor: (2, .right), freeEditing: false) == nil)
+        #expect(LineDoubleClick.side(row: 2, sideBySide: false, fraction: 0.1, leftIsEmpty: false, pointed: .left,
+                                     openEditor: (2, .right), freeEditing: false) == .left)
+    }
+
     @Test func insideTheOpenEditorTheClickSelectsAWord() {
         #expect(LineDoubleClick.side(row: 3, sideBySide: true, fraction: 0.2, leftIsEmpty: false,
                                      openEditor: (3, .left), freeEditing: false) == nil)

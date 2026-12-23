@@ -123,15 +123,16 @@ public enum FreeEditing {
         /// The counts under the title, as the comparison gives them.
         public var onlyInA = 0, onlyInB = 0, changed = 0
         public var countsChangedLines = false
-        /// No difference at all, and whether the bytes differ anyway (ignored differences).
-        public var isIdentical = true, bytesDiffer = false
+        /// With no difference at all, what the texts have in common; nil when there are some.
+        public var likeness: TextComparison.Likeness? = .identical
+        public var isIdentical: Bool { likeness != nil }
 
         public init() {}
 
         public static func == (a: Snapshot, b: Snapshot) -> Bool {
             a.kinds == b.kinds && a.segments == b.segments && a.total == b.total && a.changed == b.changed
                 && a.onlyInA == b.onlyInA && a.onlyInB == b.onlyInB && a.countsChangedLines == b.countsChangedLines
-                && a.isIdentical == b.isIdentical && a.bytesDiffer == b.bytesDiffer
+                && a.likeness == b.likeness
         }
 
         public var differenceCount: Int { differences.count }
@@ -220,8 +221,7 @@ public enum FreeEditing {
         s.onlyInB = c.onlyInB
         s.countsChangedLines = c.countsChangedLines
         s.changed = c.countsChangedLines ? c.changed : c.changedDifferences
-        s.isIdentical = c.isIdentical
-        s.bytesDiffer = c.bytesDiffer
+        s.likeness = c.likeness
         return s
     }
 

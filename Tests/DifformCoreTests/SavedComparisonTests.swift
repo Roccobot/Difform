@@ -60,6 +60,41 @@ final class SavedComparisonTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: out.appendingPathComponent("a.txt"), encoding: .utf8), "uno\ncambiato\n")
     }
 
+    /// A package made of a symbolic link holds the file the link leads to, under the link's name.
+    func testAPackageOfASymbolicLinkHoldsTheFile() throws {
+        for (link, destination) in [("assoluto.txt", dir.appendingPathComponent("a.txt").path), ("relativo.txt", "a.txt")] {
+            let url = dir.appendingPathComponent(link)
+            try FileManager.default.createSymbolicLink(atPath: url.path, withDestinationPath: destination)
+            let package = dir.appendingPathComponent(link + ".difform")
+            try PackageComparison.create(at: package, left: url, right: dir.appendingPathComponent("b.txt"))
+            let copy = try PackageComparison.open(package).left
+            XCTAssertEqual(copy.lastPathComponent, link)
+            XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: copy.path)[.type] as? FileAttributeType, .typeRegular)
+            try "cambiato\n".write(to: copy, atomically: true, encoding: .utf8)
+            XCTAssertEqual(try String(contentsOf: dir.appendingPathComponent("a.txt"), encoding: .utf8), "uno\ndue\n")
+        }
+    }
+
+    /// A package written to lead to a file outside it doesn't open.
+    func testAPackageNeverLeadsOutside() throws {
+        let package = dir.appendingPathComponent("prova.difform"), manifest = package.appendingPathComponent("manifest.json")
+        try PackageComparison.create(at: package, left: dir.appendingPathComponent("a.txt"), right: dir.appendingPathComponent("b.txt"))
+        let good = try Data(contentsOf: manifest)
+        for name in ["../../b.txt", "..", "", "/etc/hosts"] {
+            var object = try XCTUnwrap(try JSONSerialization.jsonObject(with: good) as? [String: Any])
+            object["left"] = ["name": name]
+            try JSONSerialization.data(withJSONObject: object).write(to: manifest)
+            XCTAssertThrowsError(try PackageComparison.open(package), name)
+        }
+        try good.write(to: manifest)
+        XCTAssertNoThrow(try PackageComparison.open(package))
+        // The names are right, and the copy is a link to a file outside.
+        let copy = package.appendingPathComponent("A/a.txt")
+        try FileManager.default.removeItem(at: copy)
+        try FileManager.default.createSymbolicLink(at: copy, withDestinationURL: dir.appendingPathComponent("b.txt"))
+        XCTAssertThrowsError(try PackageComparison.open(package))
+    }
+
     /// Bivio-11: a saved comparison is never a file or a folder to compare.
     /// The 1.8.0 review: saving over a package removed it first, so a copy that failed lost it.
     func testAFailedSaveLeavesTheOldPackageWhole() throws {

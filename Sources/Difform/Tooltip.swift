@@ -47,7 +47,10 @@ extension View {
     func tip(_ text: String) -> some View { modifier(TooltipModifier(text: text)) }
 
     /// Tooltip with the command's name and its current shortcut, e.g. "Next difference (⌘↓)".
-    @MainActor func tip(_ command: CommandID) -> some View { modifier(TooltipModifier(text: command.tooltip)) }
+    /// It is also the control's name for VoiceOver, which would read the symbol's own.
+    @MainActor func tip(_ command: CommandID) -> some View {
+        modifier(TooltipModifier(text: command.tooltip)).accessibilityLabel(command.title)
+    }
 }
 
 extension CommandID {

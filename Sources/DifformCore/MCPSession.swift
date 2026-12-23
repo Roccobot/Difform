@@ -55,7 +55,7 @@ public final class MCPSession {
                 // claude/channel: Claude Code can take messages pushed by this server into the
                 // session (the agent-mode chat), when it was started with this server as a channel.
                 "capabilities": ["tools": ["listChanged": true], "experimental": ["claude/channel": [String: Any]()]] as [String: Any],
-                "serverInfo": ["name": "difform", "title": "Difform", "version": "1.1"],
+                "serverInfo": ["name": "difform", "title": "Difform", "version": AgentAPI.appVersion],
                 // The running app's text when there is one (it names that build's tools),
                 // otherwise the one this helper was built with.
                 "instructions": link.runningInstructions() ?? ToolCatalog.instructions,

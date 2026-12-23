@@ -59,6 +59,7 @@ struct PaletteRows: View {
         HStack(spacing: 10) {
             Text(L("Highlight intensity"))
             Slider(value: intensity, in: Prefs.intensityRange)
+                .accessibilityLabel(L("Highlight intensity"))
             Text("\(Int((intensity.wrappedValue * 100).rounded()))%")
                 .monospacedDigit()
                 .foregroundStyle(Theme.secondaryText)

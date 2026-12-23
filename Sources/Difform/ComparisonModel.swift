@@ -371,6 +371,9 @@ final class ComparisonModel: ObservableObject, Identifiable {
 
     /// Display item id to scroll to; the view performs it.
     let scrollRequests = PassthroughSubject<(Int, UnitPoint), Never>()
+    /// The keys of the folder list, from KeyRouter to the view that shows it.
+    enum FolderKey { case up, down, expand, collapse, open }
+    let folderKeys = PassthroughSubject<FolderKey, Never>()
     let viewport = ViewportState()
     /// Set by the list: scrolls to a position in list coordinates (used by the minimap).
     var scrollToY: ((CGFloat) -> Void)?
@@ -421,6 +424,14 @@ final class ComparisonModel: ObservableObject, Identifiable {
         }
     }
 
+    private static func likenessText(_ likeness: TextComparison.Likeness) -> String {
+        switch likeness {
+        case .identical: return L("The texts are identical")
+        case .ignoring: return L("No differences, apart from ignored ones")
+        case .unseen: return L("No visible differences, but the texts aren't identical")
+        }
+    }
+
     var subtitle: String {
         switch state {
         case .empty:
@@ -434,10 +445,13 @@ final class ComparisonModel: ObservableObject, Identifiable {
             // In free editing the counts follow the typing (the owner's 1.7.0 screen test).
             if fullDraft != nil {
                 let s = fullSnapshot
-                if s.isIdentical { return s.bytesDiffer ? L("No differences, apart from ignored ones") : L("The texts are identical") }
+                if let likeness = s.likeness {
+                    // The editors hold the text alone: its encoding and line endings are the files'.
+                    return Self.likenessText(likeness == .identical && !t.left.sameFormat(as: t.right) ? .unseen : likeness)
+                }
                 return Self.countsText(onlyInA: s.onlyInA, onlyInB: s.onlyInB, changed: s.changed, inLines: s.countsChangedLines)
             }
-            if t.isIdentical { return t.bytesDiffer ? L("No differences, apart from ignored ones") : L("The texts are identical") }
+            if let likeness = t.likeness { return Self.likenessText(likeness) }
             return Self.countsText(onlyInA: t.onlyInA, onlyInB: t.onlyInB,
                                    changed: t.countsChangedLines ? t.changed : t.changedDifferences, inLines: t.countsChangedLines)
         case .folder(let f):

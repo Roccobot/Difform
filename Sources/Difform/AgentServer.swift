@@ -137,34 +137,6 @@ final class AgentServer: @unchecked Sendable {
     }
 }
 
-struct HTTPRequest {
-    var method: String
-    var path: String
-    var headers: [String: String]
-    var body: Data
-
-    /// Parses a complete request, or returns nil while more bytes are needed.
-    init?(_ data: Data) {
-        guard let range = data.range(of: Data("\r\n\r\n".utf8)) else { return nil }
-        guard let head = String(data: data[data.startIndex..<range.lowerBound], encoding: .utf8) else { return nil }
-        var lines = head.components(separatedBy: "\r\n")
-        let first = lines.removeFirst().split(separator: " ")
-        guard first.count >= 2 else { return nil }
-        method = String(first[0])
-        path = String(first[1])
-        var headers: [String: String] = [:]
-        for line in lines {
-            guard let colon = line.firstIndex(of: ":") else { continue }
-            headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-        }
-        self.headers = headers
-        let length = Int(headers["content-length"] ?? "0") ?? 0
-        let bodyStart = range.upperBound
-        guard data.count - (bodyStart - data.startIndex) >= length else { return nil }
-        body = data[bodyStart..<(bodyStart + length)]
-    }
-}
-
 struct AgentError: LocalizedError {
     let message: String
     init(_ message: String) { self.message = message }
@@ -267,7 +239,9 @@ enum AgentHandler {
             activity(c, L("is reading the differences"))
             switch format {
             case "unified":
-                return ["comparison_id": c.model.id, "unified_diff": UnifiedDiff.render(t, context: params["context"] as? Int ?? 3, leftLabel: t.left.path ?? t.left.title, rightLabel: t.right.path ?? t.right.title)]
+                // The summary too: the diff is empty also for two files that differ only in what it
+                // doesn't show.
+                return ["comparison_id": c.model.id, "summary": c.model.subtitle, "unified_diff": UnifiedDiff.render(t, context: params["context"] as? Int ?? 3, leftLabel: t.left.path ?? t.left.title, rightLabel: t.right.path ?? t.right.title)]
             case "summary":
                 return describe(c.model)
             default:

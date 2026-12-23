@@ -491,3 +491,15 @@
 "Line %d has the character '%@', which this encoding doesn't have." = "La riga %d contiene il carattere '%@', che questa codifica non ha.";
 "Save as UTF-8" = "Salva in UTF-8";
 "The files couldn't be saved, so they weren't exported." = "Non è stato possibile salvare i file, quindi non sono stati esportati.";
+"No visible differences, but the texts aren't identical" = "Nessuna differenza visibile, ma i testi non sono identici";
+"Which files to load" = "Quali file caricare";
+
+/* The folder list, read by VoiceOver (1.17.0) */
+"no differences" = "nessuna differenza";
+"with differences" = "con differenze";
+"only in A" = "solo in A";
+"only in B" = "solo in B";
+"a file on one side, a folder on the other" = "file da un lato, cartella dall'altro";
+"couldn't be read" = "non leggibile";
+"expanded folder" = "cartella espansa";
+"collapsed folder" = "cartella compressa";

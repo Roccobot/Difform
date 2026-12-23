@@ -134,6 +134,6 @@ struct FreeEditingTests {
     @Test func theTitleKnowsWhenTheTextsBecomeEqual() {
         #expect(!FreeEditing.snapshot(left: left, right: right, options: DiffOptions()).isIdentical)
         let same = FreeEditing.snapshot(left: "a\nb", right: "a\nb", options: DiffOptions())
-        #expect(same.isIdentical && !same.bytesDiffer && same.differenceCount == 0)
+        #expect(same.likeness == .identical && same.differenceCount == 0)
     }
 }

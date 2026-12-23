@@ -41,6 +41,8 @@ final class ToastCenter: ObservableObject {
         self.action = action
         self.onEnd = onEnd
         withAnimation(.easeOut(duration: 0.18)) { current = toast }
+        // Gone in two seconds, and away from the focus: VoiceOver is told what it says.
+        AccessibilityNotification.Announcement(text).post()
         hideTask?.cancel()
         hideTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(seconds))

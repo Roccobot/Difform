@@ -63,7 +63,7 @@ struct AgentSessionChooserView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 12)
-                    Toggle("", isOn: Binding(get: { choice.effective.chat }, set: { choice.chat = $0 }))
+                    Toggle(L("Integrated chat"), isOn: Binding(get: { choice.effective.chat }, set: { choice.chat = $0 }))
                         .toggleStyle(.switch).labelsHidden()
                         .disabled(!choice.chatAvailable)
                 }

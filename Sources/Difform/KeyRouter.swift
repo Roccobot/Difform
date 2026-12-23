@@ -141,6 +141,15 @@ enum KeyRouter {
             if event.keyCode == 125 { c.model.nextChange() } else { c.model.previousChange() }
             return true
         }
+        // In a folder comparison ↑ and ↓ move in the list, → and ← open and close a folder, ↩ opens
+        // the pair, while no text (the name filter) has the keyboard.
+        if !editingText, event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+           let key: ComparisonModel.FolderKey = [125: .down, 126: .up, 124: .expand, 123: .collapse, 36: .open, 76: .open][event.keyCode],
+           let c = (event.window ?? NSApp.keyWindow)?.windowController as? ComparisonWindowController,
+           c.model.folderComparison != nil, c.window?.attachedSheet == nil {
+            c.model.folderKeys.send(key)
+            return true
+        }
         for command in CommandID.allCases {
             for slot in 0...1 {
                 guard let shortcut = store.shortcut(for: command, slot: slot), shortcut.matches(event) else { continue }

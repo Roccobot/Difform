@@ -109,8 +109,9 @@ public enum PackageComparison {
         try fm.createDirectory(at: staging.appendingPathComponent("B"), withIntermediateDirectories: true)
         let copyA = staging.appendingPathComponent("A").appendingPathComponent(left.lastPathComponent)
         let copyB = staging.appendingPathComponent("B").appendingPathComponent(right.lastPathComponent)
-        try fm.copyItem(at: left, to: copyA)
-        try fm.copyItem(at: right, to: copyB)
+        // Of a symbolic link, the file it leads to: a copy of the link would still be the original.
+        try fm.copyItem(at: left.resolvingSymlinksInPath(), to: copyA)
+        try fm.copyItem(at: right.resolvingSymlinksInPath(), to: copyB)
         let manifest: [String: Any] = [
             "format": "difform-package", "version": 1,
             "left": ["name": left.lastPathComponent, "original": left.path],
@@ -142,9 +143,19 @@ public enum PackageComparison {
               let right = (manifest["right"] as? [String: Any])?["name"] as? String else {
             throw SavedComparisonError.unreadable(package.lastPathComponent)
         }
+        // The names come from a file someone else may have written: neither they nor a link may
+        // lead out of the package, where an edit would change a file that isn't a copy.
+        for name in [left, right] where name.isEmpty || name == "." || name == ".." || name.contains("/") {
+            throw SavedComparisonError.unreadable(package.lastPathComponent)
+        }
         let contents = Contents(left: package.appendingPathComponent("A").appendingPathComponent(left),
                                 right: package.appendingPathComponent("B").appendingPathComponent(right))
         guard FileManager.default.fileExists(atPath: contents.left.path), FileManager.default.fileExists(atPath: contents.right.path) else {
+            throw SavedComparisonError.unreadable(package.lastPathComponent)
+        }
+        let inside = package.resolvingSymlinksInPath().path + "/"
+        guard contents.left.resolvingSymlinksInPath().path.hasPrefix(inside),
+              contents.right.resolvingSymlinksInPath().path.hasPrefix(inside) else {
             throw SavedComparisonError.unreadable(package.lastPathComponent)
         }
         return contents

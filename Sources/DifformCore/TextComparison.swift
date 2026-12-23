@@ -90,8 +90,22 @@ public struct TextComparison: Sendable {
     /// where a block can hold many lines, changed lines when every line is a difference of its own.
     public var countsChangedLines: Bool { options.lineByLine }
     public var isIdentical: Bool { changeRows.isEmpty }
-    /// The texts differ only in what the options ignore (whitespace, line endings).
-    public var bytesDiffer: Bool
+    /// The two files aren't the same byte by byte: in their lines, or in what the lines don't show
+    /// (encoding, line endings, final newline, an accent written as a character of its own).
+    public private(set) var bytesDiffer: Bool
+    /// What two texts with no differences to show have in common.
+    public enum Likeness: Sendable, Equatable {
+        case identical
+        /// Their lines differ only in what the options ignore.
+        case ignoring
+        /// They read the same and are written differently: see `bytesDiffer`.
+        case unseen
+    }
+    /// Nil when there are differences.
+    public var likeness: Likeness? {
+        guard isIdentical else { return nil }
+        return !bytesDiffer ? .identical : left.lines == right.lines ? .unseen : .ignoring
+    }
     private let lateHighlights = HighlightStore()
 
     /// The changed lines whose word differences are worked out with the comparison; past them, a
@@ -118,7 +132,7 @@ public struct TextComparison: Sendable {
         self.onlyInA = counts.onlyInA
         self.onlyInB = counts.onlyInB
         self.changed = counts.changed
-        self.bytesDiffer = left.lines != right.lines || left.lineEnding != right.lineEnding || left.endsWithNewline != right.endsWithNewline
+        self.bytesDiffer = !left.sameContent(as: right)
     }
 
     /// The rows of each difference: consecutive rows with the same `changeIndex`.

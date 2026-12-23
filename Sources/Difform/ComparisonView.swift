@@ -158,7 +158,7 @@ struct ComparisonView: View {
                     .textFieldStyle(.roundedBorder)
                     .focused($replaceFocused)
                     .frame(maxWidth: 200)
-                Picker("", selection: $model.replaceTarget) {
+                Picker(L("Where to replace"), selection: $model.replaceTarget) {
                     ForEach(ReplaceTarget.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -769,6 +769,7 @@ struct BottomBarView: View {
         .buttonStyle(.plain)
         .hoverHighlight()
         .tip(command)
+        .accessibilityAddTraits(binding.wrappedValue ? .isSelected : [])
     }
 }
 

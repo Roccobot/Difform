@@ -28,7 +28,12 @@ enum Theme {
     /// Changes whenever the palette or the intensity does, so cached views know to redraw.
     static var paletteKey: String { "\(palette.id)@\(Int(intensity * 100))" }
 
+    /// White or near black (#1A1C1B), whichever contrasts more with a fill of this luminance.
+    static func whiteReads(onLuminance y: Double) -> Bool { 1.05 / (y + 0.05) >= (y + 0.05) / (0.0105 + 0.05) }
+    static let nearBlack = NSColor(srgbRed: 0.10, green: 0.11, blue: 0.11, alpha: 1)
+
     struct Resolved {
+        var changeLabel, deletionLabel, insertionLabel: Color
         var changeBackground, changeSelected, changeGutter, changeWord, changeWordSelected, changeAccent: Color
         var deletionBackground, deletionSelected, deletionGutter, deletionWord, deletionAccent, deletionLine: Color
         var insertionBackground, insertionSelected, insertionWord, insertionAccent: Color
@@ -42,7 +47,14 @@ enum Theme {
         let p = palette, t = intensity
         func tint(_ c: DiffPalette.Pair) -> Color { Mix.color(c, intensity: t, base: fondo) }
         func solid(_ c: DiffPalette.Pair) -> Color { Mix.color(c, intensity: 1, base: c) }
+        func label(_ c: DiffPalette.Pair) -> Color {
+            Color(nsColor: NSColor(name: nil) { appearance in
+                let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return whiteReads(onLuminance: Mix.luminance(dark ? c.dark : c.light)) ? .white : nearBlack
+            })
+        }
         let r = Resolved(
+            changeLabel: label(p.changeAccent), deletionLabel: label(p.deletionAccent), insertionLabel: label(p.insertionAccent),
             changeBackground: tint(p.changeBackground), changeSelected: tint(p.changeSelected), changeGutter: tint(p.changeGutter),
             changeWord: tint(p.changeWord), changeWordSelected: tint(p.changeWordSelected), changeAccent: solid(p.changeAccent),
             deletionBackground: tint(p.deletionBackground), deletionSelected: tint(p.deletionSelected), deletionGutter: tint(p.deletionGutter),
@@ -195,6 +207,16 @@ enum Theme {
         case .change: return changeAccent
         case .deletion: return deletionAccent
         case .insertion: return insertionAccent
+        }
+    }
+
+    /// The number and the sign of a line on its kind's full color, in the selected difference.
+    static func onAccent(_ kind: ChangeKind) -> Color {
+        switch kind {
+        case .equal: return text
+        case .change: return resolved.changeLabel
+        case .deletion: return resolved.deletionLabel
+        case .insertion: return resolved.insertionLabel
         }
     }
 
