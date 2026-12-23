@@ -11,6 +11,19 @@ public enum FreeEditing {
         public let starts: [Int]
 
         public init(_ string: String) {
+            // Asked at every key: a text whose bytes are at hand is read in one pass, counting
+            // UTF-16 units (two for a character of four bytes, none for a continuation byte).
+            if let found = string.utf8.withContiguousStorageIfAvailable({ bytes -> [Int] in
+                var starts = [0], units = 0
+                for byte in bytes {
+                    if byte & 0xC0 != 0x80 { units += byte >= 0xF0 ? 2 : 1 }
+                    if byte == 0x0A { starts.append(units) }
+                }
+                return starts
+            }) {
+                starts = found
+                return
+            }
             let ns = string as NSString
             var starts = [0]
             var i = 0

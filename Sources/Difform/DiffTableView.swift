@@ -23,7 +23,7 @@ struct DiffTableView: NSViewRepresentable {
     let onWidthChange: (CGFloat) -> Void
     /// A double click on a row: its index and where across the list it happened (0...1).
     /// Returns true when it handled the click (an editor opened), so the click goes no further.
-    var onDoubleClick: (Int, CGFloat) -> Bool = { _, _ in false }
+    var onDoubleClick: (Int, CGFloat, CGFloat) -> Bool = { _, _, _ in false }
     /// A single click anywhere in the list: the row (-1 below the last one) and where across the
     /// list it happened (0...1). The click still goes on to the row's own views (text selection,
     /// buttons): selectable text took it before, and a click on a changed line didn't select it
@@ -271,7 +271,7 @@ struct DiffTableView: NSViewRepresentable {
             guard let table else { return false }
             let row = table.row(at: point)
             guard row >= 0 else { return false }
-            return parent?.onDoubleClick(row, point.x / max(1, table.bounds.width)) ?? false
+            return parent?.onDoubleClick(row, point.x / max(1, table.bounds.width), point.y - table.rect(ofRow: row).minY) ?? false
         }
 
         deinit { if let clickMonitor { NSEvent.removeMonitor(clickMonitor) } }

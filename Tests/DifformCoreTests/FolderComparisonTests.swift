@@ -35,6 +35,17 @@ final class FolderComparisonTests: XCTestCase {
         XCTAssertFalse(f.wasCancelled)
     }
 
+    /// A folder opened through a symbolic link compares as the folder it leads to.
+    func testAFolderReachedByASymbolicLink() throws {
+        let link = dir.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: dir.appendingPathComponent("B"))
+        let f = FolderComparison(left: dir.appendingPathComponent("A"), right: link)
+        XCTAssertNil(f.root.errorMessage)
+        XCTAssertEqual(f.summary.equal, 301)
+        XCTAssertEqual(f.summary.different, 2)
+        XCTAssertEqual(f.summary.unmatched, 2)
+    }
+
     /// The 1.8.0 review: an unreadable folder against an empty one came out equal, with no errors.
     func testAnUnreadableFolderIsAnErrorNotAnEmptyOne() throws {
         let fm = FileManager.default

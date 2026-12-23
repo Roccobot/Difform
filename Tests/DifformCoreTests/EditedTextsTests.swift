@@ -102,6 +102,20 @@ struct EditedTextsTests {
         #expect(t.leftDirty)
     }
 
+    /// The quick way to compare (bytes at hand) and the slow one (AppKit's string) say the same.
+    @Test(arguments: [("", true), ("caffè\n\n🌿 due", false), ("caffè\n🌿 due", true), ("caffè\n🌿 du", false),
+                      ("caffè\n🌿 due\n", false), ("caffé\n🌿 due", false), ("caffè", false)])
+    func theEditorTextIsComparedByBytes(typed: String, same: Bool) {
+        let document = TextDocument(title: "A", text: typed.isEmpty ? "" : "caffè\n🌿 due")
+        var native = typed
+        native.makeContiguousUTF8()
+        let bridged = NSMutableString(string: typed) as String
+        #expect(document.isShown(by: native) == same)
+        #expect(document.isShown(by: bridged) == same)
+        #expect(native.sameBytes(as: document.editorText) == same)
+        #expect(bridged.sameBytes(as: document.editorText) == same)
+    }
+
     @Test func changingOnlyTheLineEndingsIsAnEdit() {
         var t = texts("a\nb\n", "b")
         var a = t.left

@@ -32,7 +32,7 @@ public enum ReferenceComparison {
         var object: [String: Any] = ["format": "difform-reference", "version": 1, "left": entry(left), "right": entry(right)]
         if !notes.isEmpty { object["notes"] = try SavedNote.encode(notes) }
         let data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-        try data.write(to: url, options: .atomic)
+        try FileWriting.write(data, to: url)
     }
 
     public static func read(_ url: URL) throws -> (left: Side, right: Side) {
@@ -71,7 +71,7 @@ public enum ReferenceComparison {
             e["bookmark"] = bookmark.base64EncodedString()
         }
         object[isLeft ? "left" : "right"] = e
-        try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]).write(to: url, options: .atomic)
+        try FileWriting.write(JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]), to: url)
     }
 }
 

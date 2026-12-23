@@ -99,7 +99,7 @@ struct PlainTextEditor: NSViewRepresentable {
     let onCommit: () -> Void
     let onCancel: () -> Void
 
-    final class KeyTextView: NSTextView {
+    final class KeyTextView: NSTextView, NSTextStorageDelegate {
         var onCommit: (() -> Void)?
         var onCancel: (() -> Void)?
         var onFileDrop: (([URL]) -> Void)?
@@ -151,9 +151,18 @@ struct PlainTextEditor: NSViewRepresentable {
         private var lines = FreeEditing.LineIndex("")
         var lineStarts: [Int] { lines.starts }
 
-        func measureLines() {
-            lines = FreeEditing.LineIndex(string)
+        func measureLines(_ text: String) {
+            lines = FreeEditing.LineIndex(text)
             updateMargin()
+        }
+
+        /// The text as Swift keeps its own: `string` reads the text view's storage at every
+        /// character, which for a long text compared at every key is slow.
+        func plainText() -> String {
+            if let data = (string as NSString).data(using: String.Encoding.utf8.rawValue) { return String(decoding: data, as: UTF8.self) }
+            var text = string
+            text.makeContiguousUTF8()
+            return text
         }
 
         func line(at offset: Int) -> Int { lines.line(at: offset) }
@@ -330,19 +339,38 @@ struct PlainTextEditor: NSViewRepresentable {
             AutoFillItems.strip(menu)
         }
 
+        /// Where the text changed since it was last colored; nil after more than one change.
+        private var changed: (range: NSRange?, count: Int) = (nil, 0)
+        nonisolated func textStorage(_ storage: NSTextStorage, didProcessEditing mask: NSTextStorageEditActions, range: NSRange, changeInLength: Int) {
+            guard mask.contains(.editedCharacters) else { return }
+            MainActor.assumeIsolated { changed = (changed.count == 0 ? range : nil, changed.count + 1) }
+        }
+
+        /// Colors the lines that changed. Coloring them all at every key made the system lay out
+        /// the whole text again, and typing in a file of thousands of lines slow.
+        func highlightChanges() {
+            let ns = string as NSString
+            guard var range = changed.range, NSMaxRange(range) <= ns.length else { return highlight() }
+            // One character more: after a line feed that is the line it made, still in the colors
+            // it had as the end of the line above.
+            range.length = min(range.length + 1, ns.length - range.location)
+            highlight(ns.lineRange(for: range))
+        }
+
         /// Colors the code, line by line, with the same rules as the comparison.
         var language: SyntaxLanguage?
         var baseInk = Theme.nsText
-        func highlight() {
+        func highlight(_ part: NSRange? = nil) {
             guard let storage = textStorage else { return }
-            let full = NSRange(location: 0, length: storage.length)
+            changed = (nil, 0)
+            let part = part ?? NSRange(location: 0, length: storage.length)
             storage.beginEditing()
-            storage.removeAttribute(.foregroundColor, range: full)
-            storage.addAttribute(.foregroundColor, value: baseInk, range: full)
+            storage.removeAttribute(.foregroundColor, range: part)
+            storage.addAttribute(.foregroundColor, value: baseInk, range: part)
             if let language {
-                let ns = string as NSString
-                var location = 0
-                for line in string.components(separatedBy: "\n") {
+                let end = NSMaxRange(part)
+                var location = part.location
+                for line in (string as NSString).substring(with: part).components(separatedBy: "\n") {
                     let lineNS = line as NSString
                     // Character offsets to UTF-16 offsets within the line.
                     var utf16At: [Int] = [0]
@@ -355,7 +383,7 @@ struct PlainTextEditor: NSViewRepresentable {
                                              range: NSRange(location: location + start, length: end - start))
                     }
                     location += lineNS.length + 1
-                    if location > ns.length { break }
+                    if location > end { break }
                 }
             }
             storage.endEditing()
@@ -368,12 +396,15 @@ struct PlainTextEditor: NSViewRepresentable {
         var generation: Int
         /// The text is being changed to the one the model has: nothing to tell it.
         var following = false
-        init(_ parent: PlainTextEditor) { self.parent = parent; generation = parent.generation }
+        /// The text on screen, kept as Swift keeps its own: the text view's is slow to compare.
+        var shown: String
+        init(_ parent: PlainTextEditor) { self.parent = parent; generation = parent.generation; shown = parent.text }
         func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? KeyTextView else { return }
-            view.measureLines()
-            if !following { parent.text = view.string }
-            view.highlight()
+            shown = view.plainText()
+            view.measureLines(shown)
+            if !following { parent.text = shown }
+            view.highlightChanges()
         }
 
         /// Only the editor with the keyboard tells where its caret is: in free editing the other
@@ -422,8 +453,9 @@ struct PlainTextEditor: NSViewRepresentable {
         view.onFileDrop = onFileDrop
         view.arrowCorner = arrowCorner
         view.language = language
-        view.measureLines()
+        view.measureLines(text)
         view.highlight()
+        view.textStorage?.delegate = view
         scroll.documentView = view
         if let lineKinds, let numberFont {
             view.lineKinds = lineKinds
@@ -460,7 +492,7 @@ struct PlainTextEditor: NSViewRepresentable {
         view.onCommit = onCommit
         view.onCancel = onCancel
         let coordinator = context.coordinator
-        if !view.string.utf8.elementsEqual(text.utf8) {
+        if !coordinator.shown.sameBytes(as: text) {
             // The text changes from outside: the caret stays where it was.
             let caret = view.selectedRange()
             view.breakUndoCoalescing()
@@ -474,9 +506,10 @@ struct PlainTextEditor: NSViewRepresentable {
                 view.breakUndoCoalescing()
             } else {
                 view.string = text
-                view.measureLines()
+                view.measureLines(text)
                 view.highlight()
             }
+            coordinator.shown = text
             coordinator.following = false
             view.setSelectedRange(NSRange(location: min(caret.location, (text as NSString).length), length: 0))
         }

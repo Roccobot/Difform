@@ -1,14 +1,9 @@
 <!doctype html>
 <!-- The link preview of the site (roccobot.github.io/Difform/images/preview.jpg), 1200 x 630: the
-     icon, the name, the title of the site's page and the light screenshot, all from this repo as
-     they are. The name and the title sit in the middle, so the square crop of some chats keeps them.
-     Rendered at twice the size with a Chrome profile of its own, then scaled down to 1200 and saved
-     as JPEG (quality 88, under 300 KB):
-       Chrome --headless=new --user-data-dir=<a scratch folder> --hide-scrollbars
-              --force-device-scale-factor=2 --window-size=1200,630 --screenshot=preview@2x.png
-              file://<this file>
-       sips -Z 1200 preview@2x.png --out preview.png
-       sips -s format jpeg -s formatOptions 88 preview.png --out preview.jpg
+     icon, the name, the title of the site's page and the light screenshot of the page itself, from
+     the hub's clone next to this one. The name and the title sit in the middle, so the square crop of some chats keeps them.
+     Tools/link-preview.sh renders it (Tools/store-screenshots.sh site too, after the page's
+     pictures).
      Then raise the v= number of the image in the page's meta tags.
      Author: Rocco Casadei, a.k.a. Roccobot -->
 <meta charset="utf-8">
@@ -30,4 +25,4 @@
 </style>
 <div class="top"><img src="../Icon/Difform-1024.png" alt=""><span class="name">Difform</span></div>
 <div class="tag">See what's changed.</div>
-<div class="shot"><img src="../Screenshots/en/01-side-by-side-light.png" alt=""></div>
+<div class="shot"><img src="../../../roccobot.github.io/Difform/images/01-side-by-side-light.jpg" alt=""></div>

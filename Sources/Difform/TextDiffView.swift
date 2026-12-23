@@ -168,14 +168,14 @@ struct TextDiffView: View {
             onWidthChange: { width in
                 DispatchQueue.main.async { if abs(model.listWidth - width) > 1 { model.listWidth = width } }
             },
-            onDoubleClick: { row, fraction in
+            onDoubleClick: { row, fraction, y in
                 guard row < model.displayItems.count, case .row(let index) = model.displayItems[row].kind else { return false }
                 // A double click edits any line, read-only included (card Uguale); the decision
                 // lives in the core.
                 let open = model.editing.map { (row: $0.rowIndex, side: $0.side == .left ? LineDoubleClick.Side.left : .right) }
                 guard let picked = LineDoubleClick.side(row: index, sideBySide: prefs.viewMode == .blocks,
                                                         fraction: Double(fraction), leftIsEmpty: comparison.rows[index].left.isEmpty,
-                                                        pointed: prefs.viewMode == .blocks ? nil : pointedSide(row: index),
+                                                        pointed: prefs.viewMode == .blocks ? nil : pointedSide(row: index, y: y),
                                                         openEditor: open, freeEditing: model.fullDraft != nil) else { return false }
                 model.editLine(rowIndex: index, side: picked == .left ? .left : .right)
                 return model.editing != nil
@@ -195,11 +195,11 @@ struct TextDiffView: View {
         )
     }
 
-    /// In the unified view, whose lines of a difference the pointer is on; nil on an unchanged line
-    /// and on an open editor.
-    private func pointedSide(row index: Int) -> LineDoubleClick.Side? {
-        guard model.pointerRow == index, comparison.rows[index].kind != .equal, let side = model.pointerSide else { return nil }
-        return side == "right" ? .right : .left
+    /// In the unified view, whose lines of a difference are at this height of its row; nil on an
+    /// unchanged line, which is both files'.
+    private func pointedSide(row index: Int, y: CGFloat) -> LineDoubleClick.Side? {
+        guard comparison.rows[index].kind != .equal, let top = model.unifiedTopOfB[index] else { return nil }
+        return y < top ? .left : .right
     }
 
     private func perform(_ action: RowAction, rowIndex: Int) {
@@ -277,7 +277,7 @@ struct TextDiffView: View {
                                    caretAtStart: model.editing?.caretAtStart ?? false,
                                    onEditorText: { model.editingText = $0 },
                                    perform: { action in perform(action, rowIndex: index) },
-                                   onPointerSide: { side in model.pointerSide = side.map { $0 == .right ? "right" : "left" } },
+                                   onTopOfB: { model.unifiedTopOfB[index] = $0 },
                                    found: paint)
                 }
             }
@@ -696,14 +696,13 @@ struct UnifiedRowView: View {
     var caretAtStart = false
     var onEditorText: (String) -> Void = { _ in }
     var perform: (RowAction) -> Void = { _ in }
-    /// Told whose lines the pointer enters, nil over an editor or an unchanged line.
-    var onPointerSide: (Side?) -> Void = { _ in }
+    /// Told where B's lines of a difference start, from the top of the row.
+    var onTopOfB: (CGFloat) -> Void = { _ in }
     var found: FindPaint = .none
 
     private func editor(_ side: Side) -> some View {
         RowEditor(row: row, comparison: comparison, side: side, metrics: metrics, caretAtStart: caretAtStart,
                   onEditorText: onEditorText, perform: perform)
-            .onHover { inside in if inside { onPointerSide(nil) } }
     }
 
     /// The lines of a difference only on one side: A's come first, then B's.
@@ -722,7 +721,6 @@ struct UnifiedRowView: View {
                     .background(Theme.background(kind, selected: selected))
             }
         }
-        .onHover { inside in if inside { onPointerSide(side) } }
     }
 
     var body: some View {
@@ -737,7 +735,10 @@ struct UnifiedRowView: View {
                          found: found.ranges(text), foundColor: found.color, markerTip: false)
             } else {
                 let highlights = comparison.highlights(of: row)
-                if editingSide == .left { editor(.left) } else { lines(.left, highlights.left) }
+                Group {
+                    if editingSide == .left { editor(.left) } else { lines(.left, highlights.left) }
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onTopOfB($0) }
                 if editingSide == .right { editor(.right) } else { lines(.right, highlights.right) }
             }
         }

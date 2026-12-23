@@ -700,8 +700,9 @@ enum AgentHandler {
             if mods.contains("shift") { flags.insert(.shift) }
             if mods.contains("opt") { flags.insert(.option) }
             let chars = params["characters"] as? String ?? ""
-            // sheet: true sends the key to the sheet on the window (an alert's buttons).
-            let receiver = params["sheet"] as? Bool == true ? c.window?.attachedSheet : c.window
+            // sheet: true sends the key to the sheet on the window, or to the alert that holds the
+            // whole app (an alert's buttons).
+            let receiver = params["sheet"] as? Bool == true ? c.window?.attachedSheet ?? NSApp.modalWindow : c.window
             guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                                windowNumber: receiver?.windowNumber ?? 0, context: nil, characters: chars,
                                                charactersIgnoringModifiers: chars, isARepeat: false, keyCode: UInt16(params["key_code"] as? Int ?? 0)) else {
@@ -711,6 +712,7 @@ enum AgentHandler {
             // sheet's button that has it as its key equivalent, as the keyboard would reach it.
             if params["sheet"] as? Bool == true {
                 func button(in view: NSView) -> NSButton? {
+                    if let b = view as? NSButton, let title = params["button"] as? String { return b.title == title ? b : nil }
                     if let b = view as? NSButton, b.keyEquivalent == chars, b.keyEquivalentModifierMask.intersection(.deviceIndependentFlagsMask) == flags { return b }
                     return view.subviews.lazy.compactMap(button(in:)).first
                 }
@@ -767,6 +769,27 @@ enum AgentHandler {
             let c = try target()
             c.model.toggleEditingLock()
             return ["unlocked": c.model.editingUnlocked]
+
+        case "debug_action" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+            // For tests only: a menu command such as undo: sent to what has the keyboard in the
+            // window, which an app in the background doesn't do from the menu; focus (left or
+            // right, with a line) first puts the caret in that side of free editing.
+            let c = try target()
+            if let side = params["focus"] as? String, let editor = c.model.freeScroll.editor(side == "right" ? .right : .left) as? NSTextView {
+                c.window?.makeFirstResponder(editor)
+                let lines = editor.string.split(separator: "\n", omittingEmptySubsequences: false).prefix(params["line"] as? Int ?? 0)
+                let start = lines.reduce(0) { $0 + $1.utf16.count + 1 }
+                editor.setSelectedRange(NSRange(location: min(start, editor.string.utf16.count), length: 0))
+            }
+            var handled = true
+            if let action = params["action"] as? String {
+                handled = (c.window?.firstResponder ?? c.window)?.tryToPerform(Selector((action)), with: nil) ?? false
+            }
+            try await Task.sleep(for: .milliseconds(300))
+            let undo = c.window?.firstResponder?.undoManager
+            return ["handled": handled, "first_responder": c.window?.firstResponder.map { String(describing: type(of: $0)) } ?? "none",
+                    "can_undo": undo?.canUndo ?? false, "undo_name": undo?.undoActionName ?? "", "grouping": undo?.groupingLevel ?? -1,
+                    "own_undo": undo === c.model.activeUndo]
 
         case "debug_click" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             // For tests only: a double click at a point of the window (from its top-left corner).
@@ -1024,7 +1047,7 @@ enum AgentHandler {
         case "debug_quit" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             // For tests only: quits as Difform › Quit Difform does (AgentQuit, card Cesoie), and
             // says what is left once the answer has gone.
-            DispatchQueue.main.async { NSApp.terminate(nil) }
+            RunLoop.main.perform { MainActor.assumeIsolated { NSApp.terminate(nil) } }
             return ["ok": true]
 
         case "debug_background" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
@@ -1038,7 +1061,8 @@ enum AgentHandler {
         case "debug_close" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             // For tests only: closes as the window's close button does (with its questions).
             let c = try target()
-            DispatchQueue.main.async { c.window?.performClose(nil) }
+            // From the run loop and not from the main queue, which would wait for the question's answer.
+            RunLoop.main.perform { MainActor.assumeIsolated { c.window?.performClose(nil) } }
             return ["ok": true]
 
         default:

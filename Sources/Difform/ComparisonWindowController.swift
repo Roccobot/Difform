@@ -365,8 +365,9 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
         }
     }
 
-    @objc func nextChange(_ sender: Any?) { model.nextChange() }
-    @objc func previousChange(_ sender: Any?) { model.previousChange() }
+    // In free editing the differences are those of the two editors, with the caret in one of them.
+    @objc func nextChange(_ sender: Any?) { model.fullDraft != nil ? model.goToFullDifference(forward: true) : model.nextChange() }
+    @objc func previousChange(_ sender: Any?) { model.fullDraft != nil ? model.goToFullDifference(forward: false) : model.previousChange() }
     @objc func nextNote(_ sender: Any?) { model.goToNote(forward: true) }
     @objc func previousNote(_ sender: Any?) { model.goToNote(forward: false) }
     @objc func swapSides(_ sender: Any?) { model.swap() }
@@ -387,8 +388,11 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
     @objc func findPreviousMatch(_ sender: Any?) { model.findVisible = true; model.findNext(backwards: true) }
 
     @objc func toggleEditingLock(_ sender: Any?) { model.toggleEditingLock() }
-    @objc func copyToLeft(_ sender: Any?) { model.apply(.copyToLeft) }
-    @objc func copyToRight(_ sender: Any?) { model.apply(.copyToRight) }
+    @objc func copyToLeft(_ sender: Any?) { copyDifference(toLeft: true) }
+    @objc func copyToRight(_ sender: Any?) { copyDifference(toLeft: false) }
+    private func copyDifference(toLeft: Bool) {
+        if model.fullDraft != nil { model.copyInFullDraft(toLeft: toLeft) } else { model.apply(toLeft ? .copyToLeft : .copyToRight) }
+    }
     @objc func keepBothAThenB(_ sender: Any?) { model.apply(.keepBothAThenB) }
     @objc func keepBothBThenA(_ sender: Any?) { model.apply(.keepBothBThenA) }
     @objc func editLeft(_ sender: Any?) { model.beginEditingSelected(side: .left) }
@@ -493,19 +497,32 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
         model.left?.url != nil && model.right?.url != nil && !(model.left?.isDirectory ?? false) && !model.holdsSamples
     }
 
+    /// The event under way is an arrow with ⌘ and without ⌃: in a text it moves the caret.
+    private static var movesCaret: Bool {
+        guard let event = NSApp.currentEvent, event.type == .keyDown, (123...126).contains(event.keyCode) else { return false }
+        return event.modifierFlags.contains(.command) && !event.modifierFlags.contains(.control)
+    }
+
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
-        case #selector(nextChange(_:)), #selector(previousChange(_:)), #selector(jumpToLine(_:)),
-             #selector(showFind(_:)), #selector(findNextMatch(_:)), #selector(findPreviousMatch(_:)):
+        case #selector(nextChange(_:)), #selector(previousChange(_:)):
+            return model.textComparison != nil && !(model.fullDraft != nil && Self.movesCaret)
+        case #selector(jumpToLine(_:)), #selector(showFind(_:)), #selector(findNextMatch(_:)), #selector(findPreviousMatch(_:)):
             return model.textComparison != nil
+        // The notes are on the comparison: free editing doesn't show them.
         case #selector(nextNote(_:)), #selector(previousNote(_:)):
-            return model.textComparison != nil && !model.notes.isEmpty
+            return model.textComparison != nil && !model.notes.isEmpty && model.fullDraft == nil
+        case #selector(addNote(_:)), #selector(addNoteLeft(_:)):
+            return model.fullDraft == nil
         case #selector(swapSides(_:)):
             return model.left != nil && model.right != nil
+        // In free editing they copy the difference under the caret, while ⌘← and ⌘→ move the caret.
+        case #selector(copyToLeft(_:)) where model.fullDraft != nil, #selector(copyToRight(_:)) where model.fullDraft != nil:
+            return model.fullCurrent != nil && !Self.movesCaret
         // While a block is being edited, these keys belong to the editor (⌘← moves the caret).
         case #selector(copyToLeft(_:)), #selector(copyToRight(_:)), #selector(keepBothAThenB(_:)),
              #selector(keepBothBThenA(_:)), #selector(editLeft(_:)), #selector(editRight(_:)):
-            return model.textComparison != nil && model.currentChange != nil && model.editing == nil && model.editingUnlocked
+            return model.fullDraft == nil && model.textComparison != nil && model.currentChange != nil && model.editing == nil && model.editingUnlocked
         case #selector(toggleEditingLock(_:)):
             menuItem.title = LF("Change mode (now: %@)", model.editMode.title)
             return model.textComparison != nil

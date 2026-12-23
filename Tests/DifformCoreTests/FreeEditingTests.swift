@@ -29,6 +29,13 @@ struct FreeEditingTests {
         #expect(index.fragment(at: 8).line == 1)
         #expect(FreeEditing.LineIndex("").starts == [0])
         #expect(FreeEditing.LineIndex("a\n").starts == [0, 2])
+        // Read byte by byte or through AppKit's string, the same offsets.
+        let text = "caffè\n🌿 é\r\n\nfine\n"
+        var native = text
+        native.makeContiguousUTF8()
+        let bridged = NSMutableString(string: text) as String
+        #expect(FreeEditing.LineIndex(native).starts == [0, 6, 12, 13, 18])
+        #expect(FreeEditing.LineIndex(bridged).starts == [0, 6, 12, 13, 18])
     }
 
     @MainActor

@@ -76,7 +76,7 @@ extension ComparisonModel {
         // The index is one of the differences on screen, which can be those from before the last
         // edit: the same lines are looked for in the comparison as it is now.
         let shown = textComparison
-        if editing != nil { finishEditing(text: editingText) }
+        applyEditors()
         let moved = isSettling
         // The whole difference, all its rows (Blocchi-01).
         guard let t = settle(), let now = texts,
@@ -100,6 +100,9 @@ extension ComparisonModel {
             b.lines.replaceSubrange(span.right, with: bLines + aLines)
         }
         commit(left: a, right: b, actionName: action.actionName, select: ci)
+        // An agent's change while the person is in free editing: the editors show it, as a step ⌘Z
+        // takes back.
+        if let draft = fullDraft, let texts { fullDraft = FullDraft(texts, generation: draft.generation) }
         return true
     }
 
@@ -632,7 +635,7 @@ extension ComparisonModel {
         guard let url else { return false }
         do {
             ignoreWatchersUntil = Date().addingTimeInterval(1.5)
-            try Self.bytes(of: doc).write(to: url, options: .atomic)
+            try FileWriting.write(Self.bytes(of: doc), to: url)
             if side == .left { texts?.markLeftSaved() } else { texts?.markRightSaved() }
             if source?.url == nil {
                 if side == .left { left = .file(url) } else { right = .file(url) }

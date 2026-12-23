@@ -11,6 +11,9 @@
 # The windows do appear on the screen: run it only with the owner's yes (Rules.md, the tests on
 # the app). The owner's copy must be closed, since the test instance takes the agent endpoint.
 # Afterwards the recent comparisons and the comparison window's frame are put back.
+#
+# With `site` it takes only the four pictures of the site and its link preview, in English, and
+# writes them in the hub's clone next to this one (Difform/images).
 # Author: Rocco Casadei, a.k.a. Roccobot
 set -euo pipefail
 
@@ -51,7 +54,9 @@ shot() {
   done
   [[ $# -gt 0 ]] && shift
   mkdir -p "$folder"
-  env ${env[@]+"${env[@]}"} "$APP" "$a" "$b" --screenshot "$PWD/$folder/$name.png" -language "$language" "$@"
+  [[ "$folder" == /* ]] || folder="$PWD/$folder"
+  # The size of the text is the one the app starts with, not the owner's.
+  env ${env[@]+"${env[@]}"} "$APP" "$a" "$b" --screenshot "$folder/$name.png" -language "$language" -fontSize "${FONT:-14}" "$@"
   echo "$folder/$name.png $(size "$folder/$name.png")"
 }
 
@@ -131,6 +136,25 @@ OSA
   fi
   osascript -e "tell application \"Finder\" to if exists window \"$(basename "$DOCS")\" then close window \"$(basename "$DOCS")\""
 }
+
+if [[ "${1:-}" == "site" ]]; then
+  IMAGES="$PWD/../roccobot.github.io/Difform/images"
+  [[ -d "$IMAGES" ]] || { echo "No $IMAGES." >&2; exit 1; }
+  shots="$(mktemp -d)"
+  # A little larger than the app's own size: the page shows the pictures at half their width.
+  FONT=17
+  shot "$shots" en 01-side-by-side-light -- -appearance light -viewMode blocks -lineByLine NO -diffPalette clear
+  shot "$shots" en 02-side-by-side-dark -- -appearance dark -viewMode blocks -lineByLine NO -diffPalette clear
+  shot "$shots" en 03-line-by-line-light -- -appearance light -viewMode blocks -lineByLine YES -diffPalette clear
+  shot "$shots" en 04-unified-dark -- -appearance dark -viewMode unified -lineByLine NO -diffPalette clear
+  for name in 01-side-by-side-light 02-side-by-side-dark 03-line-by-line-light 04-unified-dark; do
+    sips -Z 1600 "$shots/$name.png" --out "$shots/$name-1600.png" >/dev/null
+    sips -s format jpeg -s formatOptions 88 "$shots/$name-1600.png" --out "$IMAGES/$name.jpg" >/dev/null
+  done
+  rm -r "$shots"
+  Tools/link-preview.sh "$IMAGES/preview.jpg"
+  exit 0
+fi
 
 for pair in "Assets/Screenshots/en en" "Assets/Screenshots/it it"; do
   read -r folder language <<<"$pair"

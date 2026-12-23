@@ -248,6 +248,10 @@ struct FolderDiffView: View {
         }
         .frame(height: 24)
         .background(selected ? Theme.accent.opacity(0.22) : (odd ? Color.primary.opacity(0.03) : .clear))
+        // The colors of a difference cover that tint: the frame says which row the arrows are on.
+        .overlay {
+            if selected { RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.accentText, lineWidth: 1.5).allowsHitTesting(false) }
+        }
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { open(item) }
         .onTapGesture { leaveFilter(); selection = item.id; if item.isDirectory { toggle(item) } }

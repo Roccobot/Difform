@@ -272,6 +272,7 @@ final class ComparisonModel: ObservableObject, Identifiable {
     /// the window doesn't compare two texts, and while new files load.
     var texts: EditedTexts? {
         didSet {
+            typedInDraft = (nil, nil)
             let l = texts?.leftDirty ?? false, r = texts?.rightDirty ?? false
             if leftDirty != l { leftDirty = l }
             if rightDirty != r { rightDirty = r }
@@ -304,11 +305,19 @@ final class ComparisonModel: ObservableObject, Identifiable {
     /// Either side shows a sample file: the comparison itself (references, package, notes) is
     /// never saved, and the pair never goes in the recents.
     var holdsSamples: Bool { SampleFiles.involves(left?.url, right?.url, in: AppController.samplesFolder) }
+    /// Whether the two texts of free editing differ from `texts`, once found out: the title, the
+    /// path bar and the menus all ask at every key.
+    private var typedInDraft: (left: Bool?, right: Bool?)
     /// What is typed in an editor still open (free editing, or a block's) and not applied yet.
     func typed(_ side: Side) -> Bool {
         guard let texts else { return false }
         let document = side == .left ? texts.left : texts.right
-        if let draft = fullDraft { return !document.isShown(by: side == .left ? draft.left : draft.right) }
+        if let draft = fullDraft {
+            if let known = side == .left ? typedInDraft.left : typedInDraft.right { return known }
+            let changed = !document.isShown(by: side == .left ? draft.left : draft.right)
+            if side == .left { typedInDraft.left = changed } else { typedInDraft.right = changed }
+            return changed
+        }
         guard let target = editing, target.side == side, target.range.upperBound <= document.lines.count else { return false }
         return FreeEditing.replacement(of: document.lines[target.range], with: editingText) != nil
     }
@@ -334,6 +343,8 @@ final class ComparisonModel: ObservableObject, Identifiable {
     /// The two whole texts while they are edited in full (the third editing mode).
     @Published var fullDraft: FullDraft? {
         didSet {
+            if fullDraft?.left.sameBytes(as: oldValue?.left ?? "") != true { typedInDraft.left = nil }
+            if fullDraft?.right.sameBytes(as: oldValue?.right ?? "") != true { typedInDraft.right = nil }
             guard fullDraft != oldValue else { return }
             if fullDraft?.generation != oldValue?.generation { typingUndo.removeAllActions() }
             refreshFullKinds()
@@ -980,6 +991,7 @@ final class ComparisonModel: ObservableObject, Identifiable {
     func goToLine(_ line: Int, rightSide: Bool) {
         guard let t = textComparison else { return }
         let target = line - 1
+        if fullDraft != nil { freeScroll.show(line: target, side: rightSide ? .right : .left); return }
         guard let rowIndex = t.rows.firstIndex(where: { (rightSide ? $0.right : $0.left).contains(target) || (rightSide ? $0.right : $0.left).lowerBound > target }) else { return }
         if prefs.collapseUnchanged { expandRun(containing: rowIndex) }
         scrollRequests.send((rowIndex, UnitPoint(x: 0, y: 0.3)))
@@ -1114,6 +1126,9 @@ final class ComparisonModel: ObservableObject, Identifiable {
     /// themselves, for the same menu: the middle of the window is not the middle of the rows when
     /// the minimap or the chat is open. Not published, like `pointerRow`.
     var pointerSide: String?
+    /// In the unified view, where B's lines start inside the row of a difference, by row: a double
+    /// click edits the lines it is on. Not published, like `pointerRow`.
+    var unifiedTopOfB: [Int: CGFloat] = [:]
 
     /// The context menu's note item on a row: a note on the side under the pointer (A when the
     /// view has no sides), as ⌘O and ⌘P make it; a row that has one opens it. It replaced

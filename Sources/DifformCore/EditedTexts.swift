@@ -79,12 +79,45 @@ public struct EditedTexts: Sendable {
     }
 }
 
+extension UnsafeBufferPointer<UInt8> {
+    func sameBytes(as other: Self) -> Bool {
+        guard count == other.count else { return false }
+        guard let a = baseAddress, let b = other.baseAddress, a != b else { return true }
+        return memcmp(a, b, count) == 0
+    }
+}
+
+extension String {
+    /// Written with the same bytes: `==` takes an accent written in two ways for the same.
+    public func sameBytes(as other: String) -> Bool {
+        utf8.withContiguousStorageIfAvailable { a in
+            other.utf8.withContiguousStorageIfAvailable { a.sameBytes(as: $0) } ?? a.elementsEqual(other.utf8)
+        } ?? utf8.elementsEqual(other.utf8)
+    }
+}
+
 extension TextDocument {
     /// The text as an editor shows it: its lines joined by line feeds, none at the end.
     public var editorText: String { lines.joined(separator: "\n") }
 
     /// Whether an editor's text is this document's, without building either again.
     public func isShown(by editorText: String) -> Bool {
+        // Asked at every key of free editing: a text whose bytes are at hand is compared by lines.
+        if let same = editorText.utf8.withContiguousStorageIfAvailable({ typed -> Bool in
+            var at = 0
+            for (i, line) in lines.enumerated() {
+                if i > 0 {
+                    guard at < typed.count, typed[at] == 0x0A else { return false }
+                    at += 1
+                }
+                let count = line.utf8.count
+                guard at + count <= typed.count else { return false }
+                let rest = UnsafeBufferPointer(rebasing: typed[at..<at + count])
+                guard line.utf8.withContiguousStorageIfAvailable({ $0.sameBytes(as: rest) }) ?? line.utf8.elementsEqual(rest) else { return false }
+                at += count
+            }
+            return at == typed.count
+        }) { return same }
         var typed = editorText.utf8.makeIterator()
         for (i, line) in lines.enumerated() {
             if i > 0, typed.next() != 0x0A { return false }

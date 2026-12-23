@@ -174,8 +174,9 @@ public final class FolderComparison: @unchecked Sendable {
 
     private func compareDirectory(relative: String, into parent: FolderItem) -> [FolderItem] {
         if cancel.isCancelled { return [] }
-        guard let l = entries(relative.isEmpty ? leftURL : leftURL.appendingPathComponent(relative), of: parent),
-              let r = entries(relative.isEmpty ? rightURL : rightURL.appendingPathComponent(relative), of: parent) else { return [] }
+        // A folder opened through a symbolic link: the system lists the real one, not the link.
+        guard let l = entries(relative.isEmpty ? leftURL.resolvingSymlinksInPath() : leftURL.appendingPathComponent(relative), of: parent),
+              let r = entries(relative.isEmpty ? rightURL.resolvingSymlinksInPath() : rightURL.appendingPathComponent(relative), of: parent) else { return [] }
         var items: [FolderItem] = []
         items.reserveCapacity(max(l.count, r.count))
         for name in Self.sorted(Set(l.keys).union(r.keys)) {

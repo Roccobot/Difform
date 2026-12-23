@@ -14,7 +14,8 @@ enum Edition {
 
     /// Bookmark options: security-scoped in the sandbox, plain elsewhere.
     static var bookmarkOptions: URL.BookmarkCreationOptions { isAppStore ? [.withSecurityScope] : [] }
-    static var resolveOptions: URL.BookmarkResolutionOptions { isAppStore ? [.withSecurityScope, .withoutUI] : [.withoutUI] }
+    /// Without mounting: reading the recent pairs must not connect to a network disk that is away.
+    static var resolveOptions: URL.BookmarkResolutionOptions { isAppStore ? [.withSecurityScope, .withoutUI, .withoutMounting] : [.withoutUI, .withoutMounting] }
 
     /// Opens the sandbox's door to a file or folder reached through a bookmark, for as long as
     /// the app runs (outside the sandbox there is no door to open).
