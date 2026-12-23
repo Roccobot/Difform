@@ -10,7 +10,7 @@ is using the code to build a product that competes with Difform; the license als
 competing products.
 
 External contributions need Rocco's agreement (a contributor license agreement) to be included
-in the paid Mac App Store edition.
+in the Mac App Store edition.
 
 ## English
 
@@ -85,7 +85,13 @@ Difform enabled. The command uses `--mcp-config` for that session instead of reg
 for all sessions. For the integrated chat, use the separate command shown there.
 
 Other clients can use the JSON in Settings for a session opened for Difform. The connector
-requires the `--session` argument. An old global registration without it exits immediately.
+requires the `--session` argument. A registration without it (a global `claude mcp add`, for
+example) gets an error that says so, and the connector closes. Remove it, then start the session
+with the command in Settings, which looks like this:
+```
+claude mcp remove difform
+claude --mcp-config '{"mcpServers":{"difform":{"command":"/Applications/Difform.app/Contents/Helpers/difform-mcp","args":["--session"]}}}'
+```
 Discovery uses the bundled catalog without waking the app. `start_session` asks the person
 which copy and mode to use. `end_session` closes the connector. If no tool is called for
 two minutes, the helper also exits and Difform closes the local listener once it is idle.
@@ -105,8 +111,8 @@ disponibile con la licenza PolyForm Shield 1.0.0 (`LICENSE.md`, SPDX
 divieto è usare il codice per creare un prodotto che fa concorrenza a Difform; la licenza
 vale anche per i prodotti concorrenti gratuiti.
 
-Un contributo esterno entra nell'edizione a pagamento del Mac App Store solo con
-l'accordo di Rocco (un accordo di licenza del contributore).
+Un contributo esterno entra nell'edizione del Mac App Store solo con l'accordo di Rocco
+(un accordo di licenza del contributore).
 
 ### Funzioni
 - Confronto di testi affiancato e unificato, con le parole cambiate evidenziate.
@@ -148,7 +154,14 @@ l'accordo di Rocco (un accordo di licenza del contributore).
 - In Impostazioni › Integrazioni copia il comando per la sola sessione di Claude Code,
   oppure il JSON per una sessione di un altro client. Il connettore richiede `--session`
   e termina con `end_session` o dopo due minuti senza chiamate. Il server locale di
-  Difform si accende quando serve e si spegne alla fine della sessione.
+  Difform si attiva quando serve e si chiude alla fine della sessione.
+- Una registrazione senza `--session` (un `claude mcp add` globale, per esempio) riceve un errore
+  che lo spiega, e il connettore si chiude. Si toglie, poi si apre la sessione col comando delle
+  Impostazioni, che ha questa forma:
+  ```
+  claude mcp remove difform
+  claude --mcp-config '{"mcpServers":{"difform":{"command":"/Applications/Difform.app/Contents/Helpers/difform-mcp","args":["--session"]}}}'
+  ```
 - Per la chat continua in modalità agente, usa il comando dedicato in Impostazioni ›
   Integrazioni. Quello che scrivi nel pannello
   di Difform arriva da solo alla sessione e l'agente risponde lì, senza passare dal terminale.

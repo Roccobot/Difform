@@ -5,9 +5,6 @@ import Foundation
 public protocol MCPAppLink: AnyObject {
     /// The app's tools and their revision (starting the app if needed).
     func listTools() throws -> (tools: [[String: Any]], revision: String)
-    /// The running app's instructions for the agent, or nil when no app is running (it must not
-    /// start the app: a client connects before it needs Difform).
-    func runningInstructions() -> String?
     /// What the person wrote in agent-mode chat panels since the last time, taken from the app
     /// (empty when the app is not running; it must not start it).
     func pendingChat() -> [(comparisonID: String, messages: [String])]
@@ -56,9 +53,9 @@ public final class MCPSession {
                 // session (the agent-mode chat), when it was started with this server as a channel.
                 "capabilities": ["tools": ["listChanged": true], "experimental": ["claude/channel": [String: Any]()]] as [String: Any],
                 "serverInfo": ["name": "difform", "title": "Difform", "version": AgentAPI.appVersion],
-                // The running app's text when there is one (it names that build's tools),
-                // otherwise the one this helper was built with.
-                "instructions": link.runningInstructions() ?? ToolCatalog.instructions,
+                // The text this helper was built with: a client connects before it needs
+                // Difform, so the app isn't asked for its own.
+                "instructions": ToolCatalog.instructions,
             ] as [String: Any]]
         case "ping":
             return ["jsonrpc": "2.0", "id": id, "result": [String: Any]()]
@@ -86,6 +83,20 @@ public final class MCPSession {
         default:
             return ["jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": "Method not found: \(method)"]]
         }
+    }
+
+    /// What a client reads when it starts the connector without `--session`, as an old permanent
+    /// registration does.
+    public static let missingSession = """
+    Difform's connector starts only with the --session argument, and this registration doesn't have it. \
+    Remove the registration (in Claude Code: claude mcp remove difform) and use the command or the JSON \
+    in Difform's Settings, Integrations.
+    """
+
+    /// The answer to the first request of such a client, or nil for a notification.
+    public static func refusal(to message: [String: Any]) -> [String: Any]? {
+        guard let id = message["id"] else { return nil }
+        return ["jsonrpc": "2.0", "id": id, "error": ["code": -32000, "message": missingSession] as [String: Any]]
     }
 
     /// The content items of a tool's answer: its JSON as text, and, when the app sends a picture

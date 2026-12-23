@@ -29,6 +29,17 @@ struct NotePlacementTests {
         #expect(NotePlacement.shortcut(asked: "right", in: removed) == ("right", 7))
     }
 
+    /// The note on A and the one on B of a row stand over their halves, on one line (the owner's
+    /// 1.11.0 round, B): only side by side, and only that pair.
+    @Test func theNotesOnAAndBShareALine() {
+        #expect(NotePlacement.shareALine(["left", "right"], sideBySide: true))
+        #expect(!NotePlacement.shareALine(["left", "right"], sideBySide: false))
+        #expect(!NotePlacement.shareALine(["left"], sideBySide: true))
+        #expect(!NotePlacement.shareALine(["right"], sideBySide: true))
+        #expect(!NotePlacement.shareALine([nil, "right"], sideBySide: true))
+        #expect(!NotePlacement.shareALine([], sideBySide: true))
+    }
+
     /// One note per side of a row: notes sharing a row and a side are grouped under the first;
     /// notes with no row, or alone on theirs, are left as they are.
     @Test func notesSharingARowAreGrouped() {

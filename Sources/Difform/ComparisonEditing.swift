@@ -660,19 +660,22 @@ extension ComparisonModel {
         if !saved.isEmpty { AppController.shared.openSaved(saved, droppedOn: self) }
         let ok = SupportedFiles.filter(dropped.filter { !saved.contains($0) })
         guard !ok.isEmpty else { return }
-        // The pane decides only where a single file goes in an empty window.
-        // Multiple files always follow the same preferences as the window background.
-        if ok.count == 1, onPane, left == nil, right == nil {
-            accept(urls: ok, preferRight: side == .right)
-        } else if ok.count == 1, left != nil || right != nil {
-            guard fullDraft != nil else { replace(side, with: ok[0], in: window); return }
+        switch DropPlan.decide(files: ok.count, on: side == .left ? .left : .right, onPane: onPane,
+                               left: left != nil, right: right != nil, freeEditing: fullDraft != nil) {
+        case .load(let place):
+            accept(urls: ok, preferRight: place == .right)
+        case .loadBoth:
+            accept(urls: ok)
+        case .replace(let place):
+            replace(place == .left ? .left : .right, with: ok[0], in: window)
+        case .openAlone(let place):
             let file = Source.file(ok[0])
-            openElsewhere(left: side == .left ? file : nil, right: side == .left ? nil : file, from: window)
-        } else if ok.count >= 2, fullDraft != nil || (ok.count == 2 && left != nil && right != nil) {
+            openElsewhere(left: place == .left ? file : nil, right: place == .left ? nil : file, from: window)
+        case .openBoth:
             let (a, b) = Prefs.shared.abAssignment.arrange(ok[0], ok[1])
             openElsewhere(left: .file(a), right: .file(b), from: window)
-        } else {
-            accept(urls: ok)
+        case nil:
+            break
         }
     }
 

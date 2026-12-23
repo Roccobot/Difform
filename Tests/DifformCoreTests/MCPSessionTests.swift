@@ -33,9 +33,6 @@ private final class FakeApp: MCPAppLink {
         return pending
     }
 
-    var instructions: String? = "Instructions of the running app."
-    func runningInstructions() -> String? { revision == nil ? nil : instructions }
-
     var answer: [String: Any]? = nil
     var followed: [String?] = []
     func follow(instance: String?) { followed.append(instance) }
@@ -118,13 +115,26 @@ final class MCPSessionTests: XCTestCase {
         XCTAssertNotNil(experimental?["claude/channel"])
     }
 
-    func testInstructionsComeFromTheRunningApp() {
+    /// A client connects before it needs Difform: the instructions are there with no app running,
+    /// and nothing is asked of it.
+    func testInstructionsNeedNoRunningApp() {
         let app = FakeApp()
-        var result = MCPSession(link: app).handle(request("initialize"))?["result"] as? [String: Any]
-        XCTAssertEqual(result?["instructions"] as? String, "Instructions of the running app.")
         app.revision = nil
-        result = MCPSession(link: app).handle(request("initialize"))?["result"] as? [String: Any]
+        let result = MCPSession(link: app).handle(request("initialize"))?["result"] as? [String: Any]
         XCTAssertEqual(result?["instructions"] as? String, ToolCatalog.instructions)
+        XCTAssertEqual(app.listCalls, 0)
+    }
+
+    /// Revisione-02: a registration without `--session` is told what to do, in the answer to its
+    /// first request, and a notification isn't answered.
+    func testAnOldRegistrationIsToldWhatToDo() {
+        let answer = MCPSession.refusal(to: request("initialize", id: 7))
+        XCTAssertEqual(answer?["id"] as? Int, 7)
+        let message = (answer?["error"] as? [String: Any])?["message"] as? String ?? ""
+        XCTAssertTrue(message.contains("--session"))
+        XCTAssertTrue(message.contains("claude mcp remove difform"))
+        XCTAssertFalse(message.contains("\n"))
+        XCTAssertNil(MCPSession.refusal(to: ["jsonrpc": "2.0", "method": "notifications/initialized"]))
     }
 
     func testInstructionsNameEveryTool() {

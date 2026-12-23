@@ -8,9 +8,20 @@ import Foundation
 /// to this helper itself needs the client to reconnect.
 
 // An old, permanently registered client can still spawn this binary. Without a per-session
-// opt-in it exits immediately, without discovery, polling or contact with the app.
+// opt-in it answers the first request with an error that says what to do, and exits: no
+// discovery, no polling, no contact with the app. A client that asks nothing isn't waited for.
 guard CommandLine.arguments.dropFirst().contains("--session") else {
-    FileHandle.standardError.write(Data("Difform MCP is on demand. Enable --session only in a client session opened for Difform.\n".utf8))
+    FileHandle.standardError.write(Data((MCPSession.missingSession + "\n").utf8))
+    if isatty(STDIN_FILENO) == 0 {
+        DispatchQueue.global().asyncAfter(deadline: .now() + 10) { exit(0) }
+        while let line = readLine(strippingNewline: true) {
+            guard let message = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                  let answer = MCPSession.refusal(to: message),
+                  let data = try? JSONSerialization.data(withJSONObject: answer, options: [.withoutEscapingSlashes]) else { continue }
+            FileHandle.standardOutput.write(data + Data("\n".utf8))
+            break
+        }
+    }
     exit(0)
 }
 
@@ -41,8 +52,6 @@ final class AppLink: MCPAppLink {
         }
         return (tools, revision)
     }
-
-    func runningInstructions() -> String? { nil }
 
     func pendingChat() -> [(comparisonID: String, messages: [String])] {
         guard let endpoint = AgentAPI.readEndpoint(),

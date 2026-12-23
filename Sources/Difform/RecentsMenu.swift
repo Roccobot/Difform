@@ -37,7 +37,7 @@ final class RecentsMenu: NSObject, NSMenuDelegate {
 
     @objc private func clearRecents(_ sender: Any?) { Self.confirmClearing() }
 
-    /// Ask in the comparison window when invoked from the toolbar popover.
+    /// Ask in the comparison window when invoked from the Recents panel.
     @MainActor static func confirmClearing(in parent: NSWindow? = nil) {
         let alert = NSAlert()
         alert.messageText = L("Do you really want to clear the recent comparisons?")

@@ -102,7 +102,7 @@ public enum ToolCatalog {
      "description": "The recent comparisons whose two items are still there, newest first (up to 10), as in File › Recent comparisons.",
      "inputSchema": schema([:])],
     ["name": "open_recent_comparison",
-     "description": "Reopen a file pair, folder pair or saved package by its index in list_recent_comparisons, as in the Recents toolbar popover.",
+     "description": "Reopen a file pair, folder pair or saved package by its index in list_recent_comparisons, as in the Recents panel in the center of the window.",
      "inputSchema": schema(["index": ["type": "integer"]], required: ["index"])],
     ["name": "remove_recent_comparison",
      "description": "Remove one pair from the recent comparisons, by its index in list_recent_comparisons.",
@@ -211,7 +211,7 @@ public enum ToolCatalog {
     load_test_files (the tour's sample files, which open as they ship and can't be saved). A file \
     that can't be loaded leaves the other on its \
     half: list_comparisons says which side and why (left_error, right_error).
-    - Recent comparisons (the Recents toolbar popover): list_recent_comparisons, open_recent_comparison, \
+    - Recent comparisons (the Recents panel in the center of the window): list_recent_comparisons, open_recent_comparison, \
     remove_recent_comparison, \
     clear_recent_comparisons.
     - Moving the view: go_to_difference, go_to_line.

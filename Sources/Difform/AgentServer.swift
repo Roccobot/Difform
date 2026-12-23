@@ -949,7 +949,7 @@ enum AgentHandler {
             guard let path = params["path"] as? String else { throw AgentError("path is required.") }
             return ["ok": Screenshot.write(NSApp.windows.first { $0.title == L("About Difform") }, to: URL(fileURLWithPath: path))]
 
-        case "debug_recents_popover" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
+        case "debug_recents_panel" where ProcessInfo.processInfo.environment["DIFFORM_DEBUG_KEYS"] != nil:
             let c = try target()
             guard let window = c.window else { throw AgentError("No comparison window.") }
             if let show = params["show"] as? Bool, show != (c.recentsPanel != nil) {

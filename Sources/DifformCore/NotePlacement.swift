@@ -41,6 +41,13 @@ public enum NotePlacement {
         return row.left.isEmpty ? ("right", row.right.lowerBound + 1) : ("left", row.left.lowerBound + 1)
     }
 
+    /// Whether the notes above a row, A before B, share one line of cards, each over its half: side
+    /// by side, one on A and one on B. In the unified view, or with a note on no side, each has a
+    /// line of its own.
+    public static func shareALine(_ sides: [String?], sideBySide: Bool) -> Bool {
+        sideBySide && sides.count == 2 && sides[0] == "left" && sides[1] == "right"
+    }
+
     /// ⌘O and ⌘P (Bivio-12): the side ("left" or "right") and line (1-based) a note on the current
     /// difference goes to: always the side asked for (Lato-01, the owner's 1.6.2 round, D; until
     /// then a side with no lines in the row gave the note to the other one, and ⌘O put it on B).

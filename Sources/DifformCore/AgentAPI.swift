@@ -137,32 +137,21 @@ public enum AgentAPI {
         instance.map { "instance:" + $0 } ?? "main"
     }
 
-    private static func instancePIDFile(_ instance: String?) -> URL {
-        supportDirectory(of: instance).appendingPathComponent("instance.pid")
-    }
-
-    private static func activationFile(_ instance: String?) -> URL {
-        supportDirectory(of: instance).appendingPathComponent("agent-activation")
-    }
-
     // The sleeping app publishes only its process ID. No listener or polling timer is needed.
     public static func registerRunningInstance() {
-        let folder = supportDirectory(of: Instance.current)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
-                                                 attributes: [.posixPermissions: 0o700])
-        try? String(getpid()).write(to: instancePIDFile(Instance.current), atomically: true, encoding: .utf8)
+        AgentActivation.register(pid: getpid(), in: supportDirectory(of: Instance.current))
     }
 
     public static func unregisterRunningInstance() {
-        let file = instancePIDFile(Instance.current)
-        if (try? String(contentsOf: file, encoding: .utf8)) == String(getpid()) {
-            try? FileManager.default.removeItem(at: file)
-        }
+        AgentActivation.unregister(pid: getpid(), in: supportDirectory(of: Instance.current))
     }
 
     public static func runningInstance(_ instance: String?) -> Bool {
-        guard let text = try? String(contentsOf: instancePIDFile(instance), encoding: .utf8),
-              let pid = Int32(text), pid > 0 else { return false }
+        runningInstance(in: supportDirectory(of: instance))
+    }
+
+    static func runningInstance(in folder: URL) -> Bool {
+        guard let pid = AgentActivation.registeredPID(in: folder) else { return false }
         let app = NSRunningApplication(processIdentifier: pid)
         return app?.bundleIdentifier == bundleIdentifier && app?.isTerminated == false
     }
@@ -170,11 +159,7 @@ public enum AgentAPI {
     /// The local helper creates this short-lived request before notifying the process. A
     /// distributed notification alone cannot wake the server.
     public static func consumeActivation() -> Bool {
-        let file = activationFile(Instance.current)
-        guard let text = try? String(contentsOf: file, encoding: .utf8),
-              let deadline = Double(text),
-              (try? FileManager.default.removeItem(at: file)) != nil else { return false }
-        return Date().timeIntervalSince1970 < deadline
+        AgentActivation.consumeRequest(in: supportDirectory(of: Instance.current))
     }
 
     public static func ensureRunning(timeout: TimeInterval = 15, tool: String? = nil, byPerson: Bool = false) throws -> Endpoint {
@@ -209,9 +194,8 @@ public enum AgentAPI {
         if let ep = respondingEndpoint(of: instance) { return ep }
 
         let deadline = Date().addingTimeInterval(timeout)
-        let request = activationFile(instance)
-        try String(deadline.timeIntervalSince1970).write(to: request, atomically: true, encoding: .utf8)
-        defer { try? FileManager.default.removeItem(at: request) }
+        try AgentActivation.request(in: folder, until: deadline)
+        defer { AgentActivation.withdrawRequest(in: folder) }
         if !runningInstance(instance) {
             let config = NSWorkspace.OpenConfiguration()
             config.activates = false

@@ -761,7 +761,7 @@ final class ComparisonModel: ObservableObject, Identifiable {
             let above = noteAbove[k] ?? []
             // Side by side, a note on A and one on B share one line of cards, each over its half;
             // one item holds both, named after the note on A.
-            if prefs.viewMode == .blocks, above.count == 2, above[0].side == "left", above[1].side == "right" {
+            if NotePlacement.shareALine(above.map(\.side), sideBySide: prefs.viewMode == .blocks) {
                 notePartners[above[0].id] = above[1].id
                 items.append(DisplayItem(id: Self.noteID(above[0].id), kind: .note(above[0].id)))
             } else {

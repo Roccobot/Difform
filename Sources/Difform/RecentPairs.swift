@@ -101,7 +101,7 @@ final class RecentPairs: ObservableObject {
         save()
     }
 
-    /// Right click › Remove from recents, in the toolbar popover.
+    /// Right click › Remove from recents, in the Recents panel.
     func remove(_ pair: Pair) {
         pairs.removeAll { $0 == pair }
         save()
