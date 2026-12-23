@@ -154,7 +154,7 @@ public enum ToolCatalog {
      "inputSchema": schema(["comparison_id": idProp, "path": ["type": "string", "description": "Absolute path; the extension is added."],
                             "format": ["type": "string", "enum": ["reference", "package"]]], required: ["path"])],
     ["name": "open_saved_comparison",
-     "description": "Open a saved comparison (.dif or .difform). For a .dif whose file is gone, it says which, so you can tell the person.",
+     "description": "Open a saved comparison (.dre or .difform; .dif, the older extension, opens too). For a .dre whose file is gone, it says which, so you can tell the person.",
      "inputSchema": schema(["path": ["type": "string"]], required: ["path"])],
     ["name": "export_files",
      "description": "For a comparison opened from a .difform package: copy its two files to a folder.",
@@ -175,7 +175,7 @@ public enum ToolCatalog {
      "description": "Check for a new version of Difform (the download edition, with Sparkle): Sparkle's window shows the person the outcome, and they choose whether to install. Difform also checks once a day on its own, if they agreed.",
      "inputSchema": schema([:])],
     ["name": "close_comparison",
-     "description": "Close a comparison window. With unsaved edits it refuses: save first, or pass discard_edits true to drop them.",
+     "description": "Close a comparison window. It refuses with unsaved edits (save first), with notes not saved in a comparison file, or while the person is writing a note; pass discard_edits true to drop them all.",
      "inputSchema": schema(["comparison_id": idProp, "discard_edits": ["type": "boolean"]])],
 ]
 

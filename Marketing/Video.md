@@ -34,7 +34,7 @@ spento.
 | 3 | 7-12 | Si preme ↓ più volte: la selezione salta di differenza in differenza, la minimappa segue | *Jump between differences with ↓ ↑* | Zoom sulla minimappa a metà |
 | 4 | 12-16 | ⌘→ copia una riga di A in B; il blocco diventa uguale | *Merge with ⌘← ⌘→* (Unisci con ⌘← ⌘→) | Zoom sulle frecce al centro |
 | 5 | 16-20 | Si apre il confronto di due cartelle grandi: l'animazione, poi l'elenco | *Folders too. 50,000 files in 2 seconds.* (Anche cartelle. 50.000 file in 2 secondi.) | Il caricamento in tempo reale, senza accelerare |
-| 6 | 20-24 | ⌘T: il tema passa da chiaro a scuro; la vista passa a unificata (⌘2) | *Light, dark, side by side, unified.* | Due tagli rapidi |
+| 6 | 20-24 | ⇧⌘T: il tema passa da chiaro a scuro; la vista passa a unificata (⌘2) | *Light, dark, side by side, unified.* | Due tagli rapidi |
 | 7 | 24-27 | Il terminale: `difform a.txt b.txt` apre la finestra | *From Terminal and Git, too.* (Anche dal Terminale e da Git.) | Facoltativo per la versione App Store |
 | 8 | 27-30 | Icona e indirizzo del sito | **Difform** · *Free for macOS* · indirizzo del sito | Si tiene fermo 2 secondi |
 

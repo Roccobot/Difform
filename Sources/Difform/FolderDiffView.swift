@@ -41,6 +41,8 @@ struct FolderDiffView: View {
 
     @State private var expanded: Set<String> = []
     @State private var didAutoExpand = false
+    /// The folders with differences when the list was last filled: only new ones open on their own.
+    @State private var knownChanged: Set<String> = []
     @State private var showDifferent = true
     @State private var showEqual = true
     @State private var showUnmatched = true
@@ -98,9 +100,8 @@ struct FolderDiffView: View {
         .onAppear {
             if !didAutoExpand {
                 didAutoExpand = true
-                if prefs.expandChangedFolders {
-                    expanded = Set(comparison.flattened().filter { $0.0.isDirectory && $0.0.status != .equal }.map { $0.0.id })
-                }
+                if prefs.expandChangedFolders { expanded = changedFolders }
+                knownChanged = changedFolders
             }
             rebuildRows()
         }
@@ -109,6 +110,17 @@ struct FolderDiffView: View {
         .onChange(of: showEqual) { rebuildRows() }
         .onChange(of: showUnmatched) { rebuildRows() }
         .onChange(of: nameFilter) { rebuildRows() }
+        // The same view shows the folders again after a reload or a swap: the rows are the new
+        // comparison's, and a folder that differs only now opens like the others did.
+        .onChange(of: ObjectIdentifier(comparison)) {
+            if prefs.expandChangedFolders { expanded.formUnion(changedFolders.subtracting(knownChanged)) }
+            knownChanged = changedFolders
+            rebuildRows()
+        }
+    }
+
+    private var changedFolders: Set<String> {
+        Set(comparison.flattened().filter { $0.0.isDirectory && $0.0.status != .equal }.map { $0.0.id })
     }
 
     private var filterBar: some View {
@@ -118,7 +130,7 @@ struct FolderDiffView: View {
             Toggle(L("Unmatched"), isOn: $showUnmatched)
             Spacer()
             Button(L("Expand folders with differences")) {
-                expanded = Set(comparison.flattened().filter { $0.0.isDirectory && $0.0.status != .equal }.map { $0.0.id })
+                expanded = changedFolders
             }
             .buttonStyle(.app)
             Button(L("Collapse all")) { expanded = [] }
