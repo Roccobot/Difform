@@ -23,7 +23,7 @@ let package = Package(
         .library(name: "DifformCore", targets: ["DifformCore"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"),
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.1"),
     ],
     targets: [
         // The core is in the Swift 6 language mode, with its data-race checks; the app follows.

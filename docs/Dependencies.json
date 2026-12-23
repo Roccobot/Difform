@@ -1,0 +1,48 @@
+{
+  "_about": "What Difform takes from elsewhere, at which version, and where its new versions appear. check-dependencies.py of roccobot.github.io (.memo/scripts), run from this repo's root, compares the version in use (read where it is set) with the latest published, every Monday too (.github/workflows/dependencies.yml); a newer one is read for what is worth bringing in before it is taken. The versions of GitHub's actions are Dependabot's.",
+  "dependencies": [
+    {
+      "name": "Sparkle",
+      "kind": "linked",
+      "source": "github-release",
+      "repo": "sparkle-project/Sparkle",
+      "resolved": "sparkle",
+      "into": "the full version of the app: it checks for updates, verifies their signature and installs them. The Mac App Store edition links no Sparkle. Package.swift pins the exact version"
+    },
+    {
+      "name": "Wrangler",
+      "kind": "tool",
+      "source": "npm",
+      "package": "wrangler",
+      "manifest": "cloud/feedback/package.json",
+      "in_use": {
+        "file": "cloud/feedback/package.json",
+        "pattern": "\"wrangler\": \"([^\"]+)\""
+      },
+      "into": "the feedback service: it publishes the Worker and runs it locally in the checks. With every update, compatibility_date in cloud/feedback/wrangler.toml is read again: it fixes how the runtime behaves"
+    },
+    {
+      "name": "PGlite",
+      "kind": "tool",
+      "source": "npm",
+      "package": "@electric-sql/pglite",
+      "manifest": "cloud/feedback/package.json",
+      "in_use": {
+        "file": "cloud/feedback/package.json",
+        "pattern": "\"@electric-sql/pglite\": \"([^\"]+)\""
+      },
+      "into": "the feedback service's checks only (the PostgreSQL of the local Supabase)"
+    },
+    {
+      "name": "Playwright (feedback checks)",
+      "kind": "tool",
+      "source": "github-release",
+      "repo": "microsoft/playwright-python",
+      "in_use": {
+        "file": ".github/workflows/feedback-cloud.yml",
+        "pattern": "playwright==([\\d.]+)"
+      },
+      "into": "the feedback page's checks in feedback-cloud.yml (the Python package: its releases do not always match the npm ones)"
+    }
+  ]
+}

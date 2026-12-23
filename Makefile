@@ -186,6 +186,7 @@ appstore: shared
 	if otool -L "$(APPSTORE_APP)/Contents/MacOS/Difform" | grep -q Sparkle; then echo "The App Store edition links Sparkle." >&2; exit 1; fi
 	-/usr/libexec/PlistBuddy -c "Delete :SUFeedURL" "$(APPSTORE_APP)/Contents/Info.plist"
 	-/usr/libexec/PlistBuddy -c "Delete :SUPublicEDKey" "$(APPSTORE_APP)/Contents/Info.plist"
+	-/usr/libexec/PlistBuddy -c "Delete :SUAllowsPackageUpdates" "$(APPSTORE_APP)/Contents/Info.plist"
 	/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.roccobot.macos.difform" "$(APPSTORE_APP)/Contents/Info.plist"
 	-/usr/libexec/PlistBuddy -c "Add :LSApplicationCategoryType string public.app-category.developer-tools" "$(APPSTORE_APP)/Contents/Info.plist"
 	-/usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" "$(APPSTORE_APP)/Contents/Info.plist"

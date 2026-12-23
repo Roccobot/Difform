@@ -42,8 +42,10 @@ PAGE = """<!doctype html>
 </style>
 </head>
 <body>
+<main>
 <h1>{title}</h1>
 {body}
+</main>
 </body>
 </html>
 """

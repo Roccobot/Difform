@@ -99,6 +99,8 @@
 	<string>Copyright 2026 Roccobot. PolyForm Shield 1.0.0.</string>
 	<key>NSSupportsAutomaticTermination</key>
 	<false/>
+	<key>SUAllowsPackageUpdates</key>
+	<false/>
 	<key>SUFeedURL</key>
 	<string>https://roccobot.github.io/Difform/appcast.xml</string>
 	<key>SUPublicEDKey</key>
