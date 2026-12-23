@@ -73,12 +73,19 @@ extension ComparisonModel {
     @discardableResult
     func apply(_ action: MergeAction, change index: Int? = nil) -> Bool {
         guard requireUnlocked() else { return false }
+        // The index is one of the differences on screen, which can be those from before the last
+        // edit: the same lines are looked for in the comparison as it is now.
+        let shown = textComparison
+        if editing != nil { finishEditing(text: editingText) }
+        let moved = isSettling
         // The whole difference, all its rows (Blocchi-01).
-        guard let t = textComparison, let ci = index ?? currentChange, let span = t.span(ofDifference: ci) else {
+        guard let t = settle(), let now = texts,
+              let ci = index.map({ moved ? shown.flatMap { EditedTexts.difference(index!, of: $0, in: t) } : $0 }) ?? currentChange,
+              let span = t.span(ofDifference: ci) else {
             NSSound.beep()
             return false
         }
-        var a = t.left, b = t.right
+        var a = now.left, b = now.right
         let aLines = Array(a.lines[span.left]), bLines = Array(b.lines[span.right])
         switch action {
         case .copyToLeft:
@@ -92,8 +99,7 @@ extension ComparisonModel {
             a.lines.replaceSubrange(span.left, with: bLines + aLines)
             b.lines.replaceSubrange(span.right, with: bLines + aLines)
         }
-        let changedLeft = a.lines != t.left.lines, changedRight = b.lines != t.right.lines
-        commit(left: a, right: b, leftChanged: changedLeft, rightChanged: changedRight, actionName: action.actionName, select: ci)
+        commit(left: a, right: b, actionName: action.actionName, select: ci)
         return true
     }
 
@@ -111,8 +117,8 @@ extension ComparisonModel {
         applyOpenEditor()
         if editMode == .free { applyFullDraft() }
         editMode = mode
-        if mode == .free, let t = textComparison {
-            fullDraft = FullDraft(left: t.left.lines.joined(separator: "\n"), right: t.right.lines.joined(separator: "\n"))
+        if mode == .free, let t = settle() {
+            showInEditors()
             fullSnapshot = FreeEditing.snapshot(of: t)
             // The editors open with the caret at the start of the selected difference's line.
             let row = currentChange.flatMap { rowIndex(ofChange: $0) }.map { t.rows[$0] }
@@ -179,22 +185,33 @@ extension ComparisonModel {
             NSSound.beep()
             return
         }
-        fullDraft = FullDraft(left: out.left, right: out.right)
+        fullDraft = FullDraft(left: out.left, right: out.right, generation: draft.generation)
     }
 
-    /// Writes the whole-file editors' texts into the comparison (one undo step) and closes them;
-    /// keepOpen leaves them open, for saving while editing.
+    /// Writes the whole-file editors' texts into the comparison and closes them; keepOpen leaves
+    /// them open, for saving while editing.
     func applyFullDraft(keepOpen: Bool = false) {
-        guard let draft = fullDraft, let t = textComparison else { fullDraft = nil; return }
-        if !keepOpen { fullDraft = nil }
-        func lines(_ text: String) -> [String] { text.isEmpty ? [] : text.components(separatedBy: "\n") }
-        var a = t.left, b = t.right
-        let newLeft = lines(draft.left), newRight = lines(draft.right)
-        let leftChanged = newLeft != a.lines, rightChanged = newRight != b.lines
-        guard leftChanged || rightChanged else { return }
-        a.lines = newLeft
-        b.lines = newRight
-        commit(left: a, right: b, leftChanged: leftChanged, rightChanged: rightChanged, actionName: L("Edit files"), select: currentChange)
+        guard let draft = fullDraft else { return }
+        if let now = texts, typed(.left) || typed(.right) {
+            let new = now.applying(draftLeft: draft.left, draftRight: draft.right)
+            texts?.set(left: new.left, right: new.right)
+            if keepOpen { recompute() }
+        }
+        if !keepOpen { closeFullEditors() }
+    }
+
+    /// The whole-file editors go away. All that reached the comparison while they were open, by a
+    /// save or by closing them, is one step of Undo.
+    private func closeFullEditors() {
+        fullDraft = nil
+        let base = fullBase
+        fullBase = nil
+        guard let base, let now = texts, !now.left.sameContent(as: base.left) || !now.right.sameContent(as: base.right) else {
+            followFiles()
+            return
+        }
+        registerUndo(left: base.left, right: base.right, select: base.change, actionName: L("Edit files"))
+        recompute(select: currentChange)
     }
 
     /// ⌘↩ in the whole-file editors: apply and go back to the comparison, ready to edit blocks.
@@ -205,9 +222,9 @@ extension ComparisonModel {
         ToastCenter.shared.show(L("Changes applied"), symbol: "checkmark")
     }
 
-    /// Esc in the whole-file editors: forget what was typed there.
+    /// Esc in the whole-file editors: forget what was typed there since the last save.
     func cancelFullEditing() {
-        fullDraft = nil
+        closeFullEditors()
         editMode = returnMode ?? .limited
         returnMode = nil
     }
@@ -227,7 +244,7 @@ extension ComparisonModel {
     /// when A has no lines there, the caret at the start of its first line; ⌘↩ applies it and
     /// goes back to the mode it came from.
     func editSelectedDifferenceFromKeyboard() {
-        guard let t = textComparison, editing == nil, fullDraft == nil, !writingNote, t.changeCount > 0 else { return }
+        guard editing == nil, fullDraft == nil, !writingNote, let t = settle(), t.changeCount > 0 else { return }
         if editMode != .limited {
             returnMode = editMode
             setEditMode(.limited)
@@ -258,11 +275,27 @@ extension ComparisonModel {
     func beginEditing(side: Side, rowIndex: Int) {
         guard requireUnlocked() else { return }
         if editMode == .free { return }
-        guard let t = textComparison, rowIndex < t.rows.count else { return }
+        // Another editor still open is applied first, and the rows on screen can be those from
+        // before the last edit: the row is found again in the comparison as it is now.
+        let shown = textComparison
+        if editing != nil { finishEditing(text: editingText); if !editingUnlocked { return } }
+        let moved = isSettling
+        guard let t = settle(), let rowIndex = moved ? shown.flatMap({ row(rowIndex, side: side, of: $0, in: t) }) : rowIndex,
+              rowIndex < t.rows.count else { return }
         let row = t.rows[rowIndex]
         editingText = (side == .left ? t.left.lines[row.left] : t.right.lines[row.right]).joined(separator: "\n")
         editing = EditTarget(side: side, range: side == .left ? row.left : row.right, rowIndex: rowIndex)
         if let ci = row.changeIndex { currentChange = ci }
+    }
+
+    /// The row that now holds the lines a row of `before` had on a side, a moment and an edit ago.
+    private func row(_ index: Int, side: Side, of before: TextComparison, in now: TextComparison) -> Int? {
+        guard index < before.rows.count else { return nil }
+        let old = side == .left ? before.rows[index].left : before.rows[index].right
+        guard let line = EditedTexts.line(old.lowerBound, from: side == .left ? before.left.lines : before.right.lines,
+                                          to: side == .left ? now.left.lines : now.right.lines) else { return nil }
+        return now.rows.firstIndex { (side == .left ? $0.left : $0.right).contains(line) }
+            ?? now.rows.firstIndex { (side == .left ? $0.left : $0.right).lowerBound == line }
     }
 
     /// A double click on a line (the owner's 1.6.2 round, I): read-only and semi-manual editing are
@@ -273,28 +306,22 @@ extension ComparisonModel {
         guard let t = textComparison, rowIndex < t.rows.count, fullDraft == nil, !writingNote else { return }
         let row = t.rows[rowIndex]
         let side: Side = (asked == .left ? row.left : row.right).isEmpty ? (asked == .left ? .right : .left) : asked
-        var line = (side == .left ? row.left : row.right).lowerBound
-        var index = rowIndex
         if let open = editing {
             if open.rowIndex == rowIndex && open.side == side { return }
-            let typed = editingText.isEmpty ? 0 : editingText.components(separatedBy: "\n").count
             // The open editor is applied without leaving the mode: the next line opens in it.
             let back = returnMode
             returnMode = nil
-            finishEditing(text: editingText)
+            beginEditing(side: side, rowIndex: rowIndex)
             returnMode = back
-            // Lines added or removed above, on the same side, move this one.
-            if open.side == side && open.range.upperBound <= line { line += typed - open.range.count }
-            guard let now = textComparison else { return }
-            let found = now.rows.firstIndex { (side == .left ? $0.left : $0.right).contains(line) }
-                ?? now.rows.firstIndex { (side == .left ? $0.left : $0.right).lowerBound == line }
-            guard let found else { leaveKeyboardEditing(); return }
-            index = found
-        } else if editMode == .locked {
-            returnMode = .locked
-            setEditMode(.limited)
+            if editing == nil { leaveKeyboardEditing() }
+        } else {
+            if editMode == .locked {
+                returnMode = .locked
+                setEditMode(.limited)
+            }
+            beginEditing(side: side, rowIndex: rowIndex)
+            if editing == nil { leaveKeyboardEditing() }
         }
-        beginEditing(side: side, rowIndex: index)
     }
 
     /// A click outside the open editor applies it and, when the lock opened only for it, closes the
@@ -308,11 +335,16 @@ extension ComparisonModel {
 
     /// Edits the selected difference's lines on one side.
     func beginEditingSelected(side: Side) {
+        settle()
         guard let ci = currentChange, let r = rowIndex(ofChange: ci) else { NSSound.beep(); return }
         beginEditing(side: side, rowIndex: r)
     }
 
-    func cancelEditing() { editing = nil; leaveKeyboardEditing() }
+    func cancelEditing() {
+        editing = nil
+        leaveKeyboardEditing()
+        followFiles()
+    }
 
     /// Applies the open editor before an action that closes it: only Esc and Cancel throw the
     /// typed text away (the owner's 1.7.0 screen test: the lock and swapping lost it). The mode
@@ -326,39 +358,45 @@ extension ComparisonModel {
     /// Replaces the edited lines with the editor's text.
     func finishEditing(text: String) {
         defer { leaveKeyboardEditing() }
-        guard let target = editing, let t = textComparison else { editing = nil; return }
+        guard let target = editing else { return }
+        let change = textComparison.flatMap { target.rowIndex < $0.rows.count ? $0.rows[target.rowIndex].changeIndex : nil }
         editing = nil
-        var newLines = text.components(separatedBy: "\n")
-        if text.isEmpty { newLines = [] }
-        var a = t.left, b = t.right
-        if target.side == .left {
-            guard target.range.upperBound <= a.lines.count else { return }
-            if Array(a.lines[target.range]) == newLines { return }
-            a.lines.replaceSubrange(target.range, with: newLines)
-        } else {
-            guard target.range.upperBound <= b.lines.count else { return }
-            if Array(b.lines[target.range]) == newLines { return }
-            b.lines.replaceSubrange(target.range, with: newLines)
+        guard let now = texts else { return }
+        var a = now.left, b = now.right
+        let old = target.side == .left ? a.lines : b.lines
+        guard target.range.upperBound <= old.count, let new = FreeEditing.replacement(of: old[target.range], with: text) else {
+            followFiles()
+            return
         }
-        commit(left: a, right: b, leftChanged: target.side == .left, rightChanged: target.side == .right,
-               actionName: L("Edit text"), select: t.rows[target.rowIndex].changeIndex ?? currentChange)
+        if target.side == .left { a.lines.replaceSubrange(target.range, with: new) } else { b.lines.replaceSubrange(target.range, with: new) }
+        commit(left: a, right: b, actionName: L("Edit text"), select: change ?? currentChange)
     }
 
-    /// Records the change for undo, marks the sides as edited and compares again.
-    private func commit(left a: TextDocument, right b: TextDocument, leftChanged: Bool, rightChanged: Bool, actionName: String, select: Int?) {
-        guard let t = textComparison else { return }
-        let before = (t.left, t.right, leftDirty, rightDirty, currentChange)
-        undoManager?.registerUndo(withTarget: self) { model in
-            MainActor.assumeIsolated {
-                model.restore(left: before.0, right: before.1, leftDirty: before.2, rightDirty: before.3, select: before.4, actionName: actionName)
-            }
-        }
-        undoManager?.setActionName(actionName)
-        if leftChanged { leftDirty = true }
-        if rightChanged { rightDirty = true }
-        recompute(left: a, right: b, select: select)
+    /// The texts after an edit: a step of Undo, and the comparison again.
+    private func commit(left a: TextDocument, right b: TextDocument, actionName: String, select: Int?) {
+        guard let now = texts, !a.sameContent(as: now.left) || !b.sameContent(as: now.right) else { return }
+        // While the whole-file editors are open, all that changes is the one step they leave.
+        if fullDraft == nil { registerUndo(left: now.left, right: now.right, select: currentChange, actionName: actionName) }
+        texts?.set(left: a, right: b)
+        recompute(select: select)
         // In a package too a change waits for ⌘S, with the unsaved dot, as in any document (the
         // owner's choice Pacchetto-01): written at once, it left nothing to save and no mark.
+    }
+
+    private func registerUndo(left: TextDocument, right: TextDocument, select: Int?, actionName: String) {
+        undoManager.registerUndo(withTarget: self) { model in
+            MainActor.assumeIsolated { model.restore(left: left, right: right, select: select, actionName: actionName) }
+        }
+        undoManager.setActionName(actionName)
+    }
+
+    /// Undo and Redo: the texts as they were. Whether they are the files' again is worked out from
+    /// what was last saved, so a step taken back after a save is an edit to save.
+    private func restore(left a: TextDocument, right b: TextDocument, select: Int?, actionName: String) {
+        guard let now = texts else { return }
+        registerUndo(left: now.left, right: now.right, select: currentChange, actionName: actionName)
+        texts?.set(left: a, right: b)
+        recompute(select: select)
     }
 
     /// The .difform package these files belong to, when the comparison was opened from one.
@@ -375,20 +413,22 @@ extension ComparisonModel {
         guard !holdsSamples else { throw AgentError(L("You can't apply changes to the sample files.")) }
         // The notes live only in a package (Bivio-05, the owner's choice Dre-01): a .dre is a link
         // to the two files and nothing more.
-        let kept = notes
         if asPackage {
-            // The package copies the files as they are on disk; edits not saved yet go into the
-            // copies, never into the originals. From here on the window works on the copies.
-            let t = textComparison
+            // The package copies the files as they are on disk; edits not saved yet, or still in an
+            // open editor, go into the copies, never into the originals.
+            applyEditors()
             try PackageComparison.create(at: url, left: a, right: b,
-                                         leftText: leftDirty ? t.map { Self.encode($0.left) } : nil,
-                                         rightText: rightDirty ? t.map { Self.encode($0.right) } : nil,
-                                         notes: kept.map(\.saved))
+                                         leftText: leftDirty ? texts.map { try Self.bytes(of: $0.left) } : nil,
+                                         rightText: rightDirty ? texts.map { try Self.bytes(of: $0.right) } : nil,
+                                         notes: notes.map(\.saved))
+            // From here on the window works on the copies: the same texts, so nothing is read
+            // again, and what is open and what Undo has stay.
             let contents = try PackageComparison.open(url)
-            leftDirty = false
-            rightDirty = false
-            setSides(left: .file(contents.left), right: .file(contents.right))
-            notes = kept
+            left = .file(contents.left)
+            right = .file(contents.right)
+            texts?.markLeftSaved()
+            texts?.markRightSaved()
+            watchFiles()
             RecentPairs.shared.record(left: contents.left, right: contents.right, isFolder: false)
         } else {
             try ReferenceComparison.write(left: a, right: b, to: url)
@@ -404,7 +444,8 @@ extension ComparisonModel {
     /// edits not saved yet, into its copies; a .dre only the two links (Dre-01).
     func updateSavedComparison() throws {
         if let package {
-            if isDirty { _ = save(in: nil) }
+            // Files that could not be written have said why: the notes wait with them.
+            if hasPendingEdits, !save(in: nil) { return }
             try PackageComparison.writeNotes(notes.map(\.saved), to: package)
             markNotesSaved()
             ToastCenter.shared.show(LF("Comparison saved as %@", package.lastPathComponent), symbol: "square.and.arrow.down")
@@ -417,62 +458,39 @@ extension ComparisonModel {
     /// Copies a package's two files to a folder.
     func exportPackage(to folder: URL) throws -> [URL] {
         guard let package else { throw AgentError(L("Only a comparison opened from a .difform package can be exported.")) }
-        if isDirty { _ = save(in: nil) }
+        applyEditors()
+        for text in [leftDirty ? texts?.left : nil, rightDirty ? texts?.right : nil].compactMap({ $0 }) { _ = try Self.bytes(of: text) }
+        if hasPendingEdits, !save(in: nil) { throw AgentError(L("The files couldn't be saved, so they weren't exported.")) }
         let out = try PackageComparison.export(package, to: folder)
         ToastCenter.shared.show(LF("Exported to %@", folder.lastPathComponent), symbol: "square.and.arrow.up")
         return out
-    }
-
-    private func restore(left a: TextDocument, right b: TextDocument, leftDirty ld: Bool, rightDirty rd: Bool, select: Int?, actionName: String) {
-        guard let t = textComparison else { return }
-        let current = (t.left, t.right, leftDirty, rightDirty, currentChange)
-        undoManager?.registerUndo(withTarget: self) { model in
-            MainActor.assumeIsolated {
-                model.restore(left: current.0, right: current.1, leftDirty: current.2, rightDirty: current.3, select: current.4, actionName: actionName)
-            }
-        }
-        undoManager?.setActionName(actionName)
-        leftDirty = ld
-        rightDirty = rd
-        recompute(left: a, right: b, select: select)
     }
 
     // MARK: Find and replace, encodings and line endings
 
     /// Replaces every match in A, B or both (regular expressions use $1, $2... for groups).
     func replaceAll() {
-        guard requireUnlocked(), let t = textComparison, let re = findExpression else { return }
+        guard requireUnlocked(), let re = findExpression else { return }
+        if editing != nil { finishEditing(text: editingText) }
+        guard let now = texts else { return }
         let template = findRegex ? replaceText : NSRegularExpression.escapedTemplate(for: replaceText)
         var count = 0
-        // In free editing the replacement goes into the two editors' texts, which Apply writes.
-        if editMode == .free, let draft = fullDraft {
-            func replacedText(_ text: String) -> String {
-                let range = NSRange(location: 0, length: (text as NSString).length)
-                count += re.numberOfMatches(in: text, range: range)
-                return re.stringByReplacingMatches(in: text, range: range, withTemplate: template)
-            }
-            let left = replaceTarget != .right ? replacedText(draft.left) : draft.left
-            let right = replaceTarget != .left ? replacedText(draft.right) : draft.right
-            guard count > 0 else { ToastCenter.shared.show(L("No results"), symbol: "magnifyingglass"); return }
-            fullDraft = FullDraft(left: left, right: right)
-            ToastCenter.shared.show(count == 1 ? L("1 replacement") : LF("%d replacements", count), symbol: "arrow.2.squarepath")
-            return
-        }
-        func replaced(_ doc: TextDocument) -> TextDocument {
-            var d = doc
-            let text = doc.lines.joined(separator: "\n")
+        func replaced(_ text: String) -> String {
             let range = NSRange(location: 0, length: (text as NSString).length)
             count += re.numberOfMatches(in: text, range: range)
-            let out = re.stringByReplacingMatches(in: text, range: range, withTemplate: template)
-            d.lines = out.isEmpty ? [] : out.components(separatedBy: "\n")
-            return d
+            return re.stringByReplacingMatches(in: text, range: range, withTemplate: template)
         }
-        let doLeft = replaceTarget != .right, doRight = replaceTarget != .left
-        let a = doLeft ? replaced(t.left) : t.left
-        let b = doRight ? replaced(t.right) : t.right
+        // In free editing the replacement goes into the two editors' texts, which Apply writes.
+        let from = fullDraft ?? FullDraft(now)
+        let left = replaceTarget != .right ? replaced(from.left) : from.left
+        let right = replaceTarget != .left ? replaced(from.right) : from.right
         guard count > 0 else { ToastCenter.shared.show(L("No results"), symbol: "magnifyingglass"); return }
-        commit(left: a, right: b, leftChanged: a.lines != t.left.lines, rightChanged: b.lines != t.right.lines,
-               actionName: L("Replace all"), select: currentChange)
+        if fullDraft != nil {
+            fullDraft = FullDraft(left: left, right: right, generation: from.generation)
+        } else {
+            let new = now.applying(draftLeft: left, draftRight: right)
+            commit(left: new.left, right: new.right, actionName: L("Replace all"), select: currentChange)
+        }
         ToastCenter.shared.show(count == 1 ? L("1 replacement") : LF("%d replacements", count), symbol: "arrow.2.squarepath")
     }
 
@@ -480,26 +498,66 @@ extension ComparisonModel {
 
     /// Changes how a side is written when saved: its encoding or its line endings.
     func setFormat(_ side: Side, encoding: String? = nil, lineEnding: TextDocument.LineEnding? = nil) {
-        guard requireUnlocked(), let t = textComparison else { return }
-        var a = t.left, b = t.right
+        guard requireUnlocked() else { return }
+        applyEditors()
+        guard let now = texts else { return }
+        var a = now.left, b = now.right
         func apply(_ d: inout TextDocument) {
             if let encoding { d.encodingName = encoding }
             if let lineEnding { d.lineEnding = lineEnding }
         }
         if side == .left { apply(&a) } else { apply(&b) }
-        commit(left: a, right: b, leftChanged: side == .left, rightChanged: side == .right,
-               actionName: encoding != nil ? L("Change encoding") : L("Change line endings"), select: currentChange)
+        commit(left: a, right: b, actionName: encoding != nil ? L("Change encoding") : L("Change line endings"), select: currentChange)
     }
 
     // MARK: Saving
+
+    /// What is typed in an editor still open goes in the texts, before they are saved or written
+    /// another way. The whole-file editors stay open, a block's closes.
+    func applyEditors() {
+        if editing != nil { finishEditing(text: editingText) }
+        applyFullDraft(keepOpen: true)
+    }
+
+    /// A text's bytes as they go in its file, or an error the person can read.
+    static func bytes(of text: TextDocument) throws -> Data {
+        do { return try text.encoded() } catch let error as TextEncodeError {
+            throw AgentError(LF("%@ can't be saved as %@.", text.title, error.encoding) + " " + reason(error))
+        }
+    }
+
+    private static func reason(_ error: TextEncodeError) -> String {
+        LF("Line %d has the character '%@', which this encoding doesn't have.", error.line, error.character)
+    }
+
+    /// The sides whose text has a character their old encoding can't write become UTF-8 when the
+    /// person says so; false when they would rather not save.
+    private func settleEncodings(_ sides: [Side]) -> Bool {
+        for side in sides {
+            guard let now = texts else { return true }
+            let text = side == .left ? now.left : now.right
+            do { _ = try text.encoded() } catch let error as TextEncodeError {
+                let alert = NSAlert()
+                alert.messageText = LF("%@ can't be saved as %@.", text.title, error.encoding)
+                alert.informativeText = Self.reason(error)
+                alert.addButton(withTitle: L("Save as UTF-8"))
+                alert.addButton(withTitle: L("Cancel"))
+                guard alert.runModal() == .alertFirstButtonReturn else { return false }
+                var other = text
+                other.encodingName = Self.encodings[0]
+                commit(left: side == .left ? other : now.left, right: side == .left ? now.right : other,
+                       actionName: L("Change encoding"), select: currentChange)
+            } catch { continue }
+        }
+        return true
+    }
 
     /// Writes the edited sides. Texts without a file ask where to save them.
     /// Returns false when something could not be written (or the person cancelled).
     @discardableResult
     func save(in window: NSWindow?, only side: Side? = nil) -> Bool {
-        // Free editing saves what is typed and stays open.
-        if fullDraft != nil { applyFullDraft(keepOpen: true) }
-        guard let t = textComparison else { return true }
+        applyEditors()
+        guard texts != nil else { return true }
         var ok = true
         // The sample files stay as they ship (owner's 1.8.0 notes, B): their side is left out, and
         // a save with nothing else to write says so in a toast (owner's 1.10.0 notes, A).
@@ -508,8 +566,9 @@ extension ComparisonModel {
             refuseSampleSave()
             return false
         }
-        if savesLeft { ok = write(t.left, source: left, side: .left, window: window) && ok }
-        if savesRight { ok = write(t.right, source: right, side: .right, window: window) && ok }
+        guard settleEncodings([savesLeft ? .left : nil, savesRight ? .right : nil].compactMap { $0 }) else { return false }
+        if savesLeft { ok = write(.left, window: window) && ok }
+        if savesRight { ok = write(.right, window: window) && ok }
         // Each save of a package's files is a step of its history.
         // A history that can't be written is said, never skipped in silence (the 1.8.0 review).
         if ok, savesLeft || savesRight, let package {
@@ -560,7 +619,9 @@ extension ComparisonModel {
             || (rightDirty && side != .left && SampleFiles.isSample(right?.url, in: folder))
     }
 
-    private func write(_ doc: TextDocument, source: Source?, side: Side, window: NSWindow?) -> Bool {
+    private func write(_ side: Side, window: NSWindow?) -> Bool {
+        guard let doc = side == .left ? texts?.left : texts?.right else { return true }
+        let source = side == .left ? left : right
         var url = source?.url
         if url == nil {
             let panel = NSSavePanel()
@@ -571,13 +632,11 @@ extension ComparisonModel {
         guard let url else { return false }
         do {
             ignoreWatchersUntil = Date().addingTimeInterval(1.5)
-            try Self.encode(doc).write(to: url, options: .atomic)
-            if side == .left {
-                leftDirty = false
-                if source?.url == nil { left = .file(url) }
-            } else {
-                rightDirty = false
-                if source?.url == nil { right = .file(url) }
+            try Self.bytes(of: doc).write(to: url, options: .atomic)
+            if side == .left { texts?.markLeftSaved() } else { texts?.markRightSaved() }
+            if source?.url == nil {
+                if side == .left { left = .file(url) } else { right = .file(url) }
+                watchFiles()
             }
             // A pasted text saved is a file now: its backup goes to the Trash.
             if source?.isPasted == true { releaseUnusedBackups() }
@@ -586,18 +645,6 @@ extension ComparisonModel {
             let alert = NSAlert(error: error)
             if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
             return false
-        }
-    }
-
-    /// The text in the encoding, line endings and final newline it was read with.
-    nonisolated static func encode(_ doc: TextDocument) -> Data {
-        let text = doc.text
-        switch doc.encodingName {
-        case "UTF-8 (BOM)": return Data([0xEF, 0xBB, 0xBF]) + Data(text.utf8)
-        case "UTF-16": return text.data(using: .utf16) ?? Data(text.utf8)
-        case "Windows Latin 1": return text.data(using: .windowsCP1252) ?? Data(text.utf8)
-        case "Mac OS Roman": return text.data(using: .macOSRoman) ?? Data(text.utf8)
-        default: return Data(text.utf8)
         }
     }
 
@@ -662,18 +709,28 @@ extension ComparisonModel {
 
     /// Loads a file on one side, dropping that side's edits; edits on the other side stay.
     func putFile(_ url: URL, on side: Side) {
-        if side == .left { leftDirty = false } else { rightDirty = false }
-        let otherDirty = side == .left ? rightDirty : leftDirty
-        // With edits still open on the other side, its text in memory is kept and only the new
+        // A block open on this side goes with its text; one on the other side is applied.
+        if let open = editing { if open.side == side { cancelEditing() } else { finishEditing(text: editingText) } }
+        // With edits not saved on the other side, its text in memory is kept and only the new
         // file is read; otherwise both are read again.
-        if otherDirty, let t = textComparison, let doc = try? TextLoader.load(url: url) {
-            if side == .left {
-                left = .file(url)
-                recompute(left: doc, right: t.right)
-            } else {
-                right = .file(url)
-                recompute(left: t.left, right: doc)
+        if side == .left ? rightDirty : leftDirty, !Source.file(url).isDirectory {
+            let doc: TextDocument
+            do { doc = try TextLoader.load(url: url) } catch {
+                // The other side's edits are worth more than a file that can't be shown.
+                let alert = NSAlert()
+                alert.messageText = (error as? TextLoadError).map(Self.message) ?? error.localizedDescription
+                alert.runModal()
+                return
             }
+            if side == .left { left = .file(url); texts?.loadLeft(doc) } else { right = .file(url); texts?.loadRight(doc) }
+            // It is another comparison now: no step to take back, no note on the lines of before,
+            // and not the one in the .dre.
+            undoManager.removeAllActions(withTarget: self)
+            savedReference = nil
+            notes.removeAll()
+            markNotesSaved()
+            watchFiles()
+            recompute()
             releaseUnusedBackups()
             return
         }
@@ -684,14 +741,13 @@ extension ComparisonModel {
     func resetToStart() {
         // The pasted texts go with what the window showed (their question was asked).
         discardAllBackups()
-        leftDirty = false
-        rightDirty = false
+        returnMode = nil
         editing = nil
         // A whole-file draft (free editing) ends with the window's files: left behind, its bar
         // would show again on the next start screen.
         backupTask?.cancel()
         fullDraft = nil
-        returnMode = nil
+        fullBase = nil
         editMode = .locked
         label = nil
         agentActivity = nil
@@ -699,16 +755,17 @@ extension ComparisonModel {
         agentFocus = nil
         findVisible = false
         findText = ""
-        undoManager?.removeAllActions(withTarget: self)
         setSides(left: nil, right: nil)
+        // The comparison is over, though the window stays: git difftool goes on to the next file.
+        tellClosed()
     }
 
     /// Forgets the edits and reads the files again.
     func revert() {
-        leftDirty = false
-        rightDirty = false
-        editing = nil
-        undoManager?.removeAllActions(withTarget: self)
+        if editing != nil { cancelEditing() }
+        // With no texts in memory the whole-file editors, if open, take the files' too.
+        texts = nil
+        undoManager.removeAllActions(withTarget: self)
         reload(keepPosition: true)
     }
 }

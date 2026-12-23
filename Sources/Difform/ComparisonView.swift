@@ -383,13 +383,17 @@ struct PathBarView: View {
                         Button(L("Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                     }
                     .tip(url.path)
-                    if model.unsaved(sideID) { UnsavedDot() }
-                    if dirty { SaveSideButton(side: sideID) { model.save(in: NSApp.keyWindow, only: sideID) } }
+                    if dirty {
+                        UnsavedDot()
+                        SaveSideButton(side: sideID) { model.save(in: NSApp.keyWindow, only: sideID) }
+                    }
                 } else {
                     Image(systemName: source.isPasted ? PasteSymbol.name : "doc.plaintext").foregroundStyle(Theme.secondaryText).font(.system(size: 11))
                     Text(source.title).lineLimit(1)
-                    if model.unsaved(sideID) { UnsavedDot() }
-                    if dirty { SaveSideButton(side: sideID) { model.save(in: NSApp.keyWindow, only: sideID) } }
+                    if dirty {
+                        UnsavedDot()
+                        SaveSideButton(side: sideID) { model.save(in: NSApp.keyWindow, only: sideID) }
+                    }
                 }
             }
             Spacer(minLength: 0)

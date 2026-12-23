@@ -83,6 +83,17 @@ enum ComparisonState {
 struct FullDraft: Equatable {
     var left: String
     var right: String
+    /// Goes up when the texts are replaced as a whole (the sides swapped, the files read again):
+    /// the editors then show the new ones as they are, not as an edit ⌘Z would take back.
+    var generation = 0
+
+    init(left: String, right: String, generation: Int = 0) {
+        self.left = left; self.right = right; self.generation = generation
+    }
+
+    init(_ texts: EditedTexts, generation: Int = 0) {
+        self.init(left: texts.left.editorText, right: texts.right.editorText, generation: generation)
+    }
 }
 
 final class ViewportState: ObservableObject {
@@ -256,13 +267,32 @@ final class ComparisonModel: ObservableObject, Identifiable {
     /// The same rows as findMatches, for the rows that ask while they draw.
     private(set) var findMatchSet: Set<Int> = []
     @Published var label: String?
+    /// The two texts as they are now, edits included: every edit, save and swap starts from these,
+    /// never from `textComparison`, which for a moment still holds the texts of before. Nil when
+    /// the window doesn't compare two texts, and while new files load.
+    var texts: EditedTexts? {
+        didSet {
+            let l = texts?.leftDirty ?? false, r = texts?.rightDirty ?? false
+            if leftDirty != l { leftDirty = l }
+            if rightDirty != r { rightDirty = r }
+        }
+    }
     /// Sides changed in Difform and not saved yet.
-    @Published var leftDirty = false
-    @Published var rightDirty = false
+    @Published private(set) var leftDirty = false
+    @Published private(set) var rightDirty = false
+    /// The comparison of `texts` being computed, while the window shows the one before: the
+    /// difference to select when it arrives, and whether to scroll to it.
+    private var comparing: (change: Int?, scroll: Bool)?
     /// The block being edited by hand, if any.
-    @Published var editing: EditTarget?
-    /// The window's undo manager, for edits and merges.
-    weak var undoManager: UndoManager?
+    @Published var editing: EditTarget? { didSet { if editing != oldValue { typingUndo.removeAllActions() } } }
+    /// The steps on the comparison that Undo takes back: merges, blocks edited, a swap.
+    let undoManager = UndoManager()
+    /// What is typed in an open editor, a block's or the whole files', has steps of its own, which
+    /// end with the editor: it goes in the comparison as one step. Mixed with the others, they
+    /// would bring back texts the editor no longer shows.
+    let typingUndo = UndoManager()
+    /// The one ⌘Z acts on now.
+    var activeUndo: UndoManager { editing != nil || fullDraft != nil ? typingUndo : undoManager }
     /// Saving writes the files, which the watchers would report as outside changes.
     var ignoreWatchersUntil = Date.distantPast
     var isDirty: Bool { leftDirty || rightDirty }
@@ -274,21 +304,22 @@ final class ComparisonModel: ObservableObject, Identifiable {
     /// Either side shows a sample file: the comparison itself (references, package, notes) is
     /// never saved, and the pair never goes in the recents.
     var holdsSamples: Bool { SampleFiles.involves(left?.url, right?.url, in: AppController.samplesFolder) }
-    /// Edits that a save would write, so the ones that are marked and asked about: every side's
-    /// but a sample file's.
-    func pending(_ side: Side) -> Bool { ((side == .left ? leftDirty : rightDirty) || isPasted(side)) && !isSample(side) }
-    var hasPendingEdits: Bool { pending(.left) || pending(.right) }
-    /// A side whose text differs from its file: edits not saved, or free editing not applied yet.
-    /// The path bar marks it after the file's name (the owner's 1.7.0 screen test).
-    func unsaved(_ side: Side) -> Bool {
-        if isSample(side) { return false }
-        // A pasted text is not saved until the person saves it.
-        if isPasted(side) { return true }
-        if side == .left ? leftDirty : rightDirty { return true }
-        guard let draft = fullDraft, let t = textComparison else { return false }
-        return side == .left ? draft.left != t.left.lines.joined(separator: "\n")
-                             : draft.right != t.right.lines.joined(separator: "\n")
+    /// What is typed in an editor still open (free editing, or a block's) and not applied yet.
+    func typed(_ side: Side) -> Bool {
+        guard let texts else { return false }
+        let document = side == .left ? texts.left : texts.right
+        if let draft = fullDraft { return !document.isShown(by: side == .left ? draft.left : draft.right) }
+        guard let target = editing, target.side == side, target.range.upperBound <= document.lines.count else { return false }
+        return FreeEditing.replacement(of: document.lines[target.range], with: editingText) != nil
     }
+    /// A side whose text differs from its file: edits not saved, or typed and not applied yet.
+    /// A save would write it, so it is marked (the path bar, after the file's name: the owner's
+    /// 1.7.0 screen test) and asked about before the window or the app closes. A pasted text is not
+    /// saved until the person saves it; a sample file never is.
+    func pending(_ side: Side) -> Bool {
+        ((side == .left ? leftDirty : rightDirty) || isPasted(side) || typed(side)) && !isSample(side)
+    }
+    var hasPendingEdits: Bool { pending(.left) || pending(.right) }
     /// Files open read-only; the lock in the toolbar allows editing them.
     @Published var editMode: EditMode = .locked {
         // Into free editing or out of it, the search moves between the editors and the rows.
@@ -304,6 +335,7 @@ final class ComparisonModel: ObservableObject, Identifiable {
     @Published var fullDraft: FullDraft? {
         didSet {
             guard fullDraft != oldValue else { return }
+            if fullDraft?.generation != oldValue?.generation { typingUndo.removeAllActions() }
             refreshFullKinds()
             // What is typed reaches the pasted texts' backups about a second after the last key.
             scheduleBackups()
@@ -314,6 +346,9 @@ final class ComparisonModel: ObservableObject, Identifiable {
             }
         }
     }
+    /// The texts the whole-file editors opened on, and the difference selected then: once they
+    /// close, Undo goes back to these in one step.
+    var fullBase: (left: TextDocument, right: TextDocument, change: Int?)?
     /// The comparison of the whole-file editors, a moment after the typing stops: each line's
     /// kind (G), the differences, the counts and the scale the two editors share.
     @Published var fullSnapshot = FreeEditing.Snapshot() { didSet { freeScroll.snapshot = fullSnapshot; updateFullCurrent() } }
@@ -430,10 +465,20 @@ final class ComparisonModel: ObservableObject, Identifiable {
 
     // MARK: Loading
 
+    /// New files or texts in the window: nothing of the comparison before stays, neither its edits
+    /// nor its notes, saved or not, nor the .dre it came from (a comparison of other files saved
+    /// with ⇧⌘S would take its place in there; who opens a .dre says so afterwards).
     func setSides(left: Source?, right: Source?) {
+        if editing != nil { cancelEditing() }
         self.left = left
         self.right = right
+        texts = nil
+        comparing = nil
+        fileChanged = false
+        undoManager.removeAllActions(withTarget: self)
+        savedReference = nil
         notes.removeAll()
+        savedNotes = []
         currentChange = nil
         // A comparison with a pasted text on at least one side opens in free editing, as
         // Settings says (the owner's 1.13.0 choice, also when the other side is a file).
@@ -456,6 +501,43 @@ final class ComparisonModel: ObservableObject, Identifiable {
         }
     }
 
+    /// An editor whose text the files read again must not touch: something is typed there, or it
+    /// is open on a block, whose place in the file is known by its lines.
+    private var holdsEditor: Bool { editing != nil || typed(.left) || typed(.right) }
+    /// A file changed elsewhere while an editor held it: it is read once the editor closes.
+    private var fileChanged = false
+
+    /// Follows the two files: a change made elsewhere shows at once, but edits not saved yet win.
+    func watchFiles() {
+        watchers = [left, right].compactMap { $0?.url }.map { url in
+            FileWatcher(url: url) { [weak self] in
+                guard let self, !self.isDirty, Date() > self.ignoreWatchersUntil else { return }
+                self.announceOutsideChange(url)
+                if self.holdsEditor { self.fileChanged = true } else { self.reloadSoon() }
+            }
+        }
+    }
+
+    /// An editor closed and left the texts as they were: a file changed meanwhile is read now.
+    func followFiles() {
+        if fileChanged, !isDirty, !holdsEditor { reloadSoon() }
+    }
+
+    /// Puts the texts as they are now in the whole-file editors: they open, or the files were read
+    /// again. Undo goes back to these.
+    func showInEditors() {
+        guard let texts else {
+            // The files can't be read any more: there is nothing to edit.
+            fullDraft = nil
+            fullBase = nil
+            editMode = returnMode ?? .limited
+            returnMode = nil
+            return
+        }
+        fullBase = (texts.left, texts.right, currentChange)
+        fullDraft = FullDraft(texts, generation: (fullDraft?.generation ?? 0) + 1)
+    }
+
     private var reloadPending = false
     func reloadSoon() {
         guard !reloadPending else { return }
@@ -468,15 +550,18 @@ final class ComparisonModel: ObservableObject, Identifiable {
 
     func reload(keepPosition: Bool = false) {
         // With unsaved edits the texts in memory are the ones to compare, not the files.
-        if isDirty, let t = textComparison {
-            recompute(left: t.left, right: t.right)
+        if isDirty {
+            recompute()
             return
         }
         loadTask?.cancel()
         loadCancel?.cancel()
-        watchers.removeAll()
+        fileChanged = false
         guard let left, let right else {
+            watchers.removeAll()
             stopLoading()
+            texts = nil
+            comparing = nil
             state = .empty
             rebuildDisplay()
             return
@@ -484,16 +569,7 @@ final class ComparisonModel: ObservableObject, Identifiable {
         if !keepPosition { beginLoading() }
         let options = prefs.diffOptions
         let folderOptions = prefs.folderOptions
-        for source in [left, right] {
-            if let url = source.url {
-                watchers.append(FileWatcher(url: url) { [weak self] in
-                    // Edits not saved yet win over changes made to the file elsewhere.
-                    guard let self, !self.isDirty, Date() > self.ignoreWatchersUntil else { return }
-                    self.announceOutsideChange(url)
-                    self.reloadSoon()
-                })
-            }
-        }
+        watchFiles()
         let previousChange = currentChange
         let cancel = CancelFlag()
         loadCancel = cancel
@@ -515,7 +591,18 @@ final class ComparisonModel: ObservableObject, Identifiable {
             }
             self.stopLoading()
             self.loadProgress = nil
+            // Something was opened or typed while the files were read: it stays, and the files as
+            // they are now are read once it is let go.
+            if self.texts != nil, self.holdsEditor {
+                self.fileChanged = true
+                self.recompute()
+                return
+            }
+            self.comparing = nil
+            self.texts = result.textComparisonValue.map { EditedTexts(left: $0.left, right: $0.right) }
             self.state = result
+            // The files read again go in the open editors too.
+            if self.fullDraft != nil { self.showInEditors() }
             self.changeTick += 1
             if let lu = left.url, let ru = right.url {
                 switch result {
@@ -795,21 +882,34 @@ final class ComparisonModel: ObservableObject, Identifiable {
     }
 
     func swap() {
+        // A block's editor is applied first; free editing goes on, each text with its file.
         applyOpenEditor()
-        let a = left
-        left = right
-        right = a
-        (leftDirty, rightDirty) = (rightDirty, leftDirty)
+        exchangeSides()
+    }
+
+    /// A becomes B, with everything that is about one side: text, edits, notes, what is typed. A
+    /// step of Undo like the edits, so undoing one made before the swap finds its side again.
+    private func exchangeSides() {
+        (left, right) = (right, left)
         notes = notes.map { note in
             var n = note
             if n.side == "left" { n.side = "right" } else if n.side == "right" { n.side = "left" }
             return n
         }
-        if isDirty, let t = textComparison {
-            recompute(left: t.right, right: t.left)
-        } else {
-            reload(keepPosition: true)
+        guard texts != nil else { reload(keepPosition: true); return }
+        texts?.swap()
+        if let draft = fullDraft {
+            // The editors' own steps are about the text each one had: they end here.
+            fullBase = fullBase.map { ($0.right, $0.left, $0.change) }
+            fullCaret = nil
+            fullDraft = FullDraft(left: draft.right, right: draft.left, generation: draft.generation + 1)
         }
+        undoManager.registerUndo(withTarget: self) { model in
+            MainActor.assumeIsolated { model.exchangeSides() }
+        }
+        undoManager.setActionName(L("Swap A and B"))
+        recompute()
+        if let a = left?.url, let b = right?.url { RecentPairs.shared.record(left: a, right: b, isFolder: false) }
     }
 
     /// Says which app changed a file. macOS doesn't tell, so it's the app in front at that
@@ -823,21 +923,44 @@ final class ComparisonModel: ObservableObject, Identifiable {
         ToastCenter.shared.show(LF("%@ modified by %@", url.lastPathComponent, app), symbol: "arrow.triangle.2.circlepath")
     }
 
-    /// Compares two texts already in memory (after an edit, a merge or a swap).
-    func recompute(left a: TextDocument, right b: TextDocument, select: Int? = nil) {
+    /// Compares the texts in memory again (after an edit, a merge or a swap). The window keeps the
+    /// comparison it shows until the new one is ready.
+    func recompute(select: Int? = nil) {
+        guard let now = texts else { return }
         loadTask?.cancel()
+        loadCancel?.cancel()
         let options = prefs.diffOptions
-        let previous = select ?? currentChange
+        comparing = (select ?? currentChange, select != nil)
         loadTask = Task { [weak self] in
-            let t = await Task.detached(priority: .userInitiated) { TextComparison(left: a, right: b, options: options) }.value
+            let t = await Task.detached(priority: .userInitiated) { TextComparison(left: now.left, right: now.right, options: options) }.value
             guard let self, !Task.isCancelled else { return }
-            self.state = .text(t)
-            self.changeTick += 1
-            if let p = previous, t.changeCount > 0 { self.currentChange = min(p, t.changeCount - 1) } else { self.currentChange = nil }
-            self.rebuildDisplay()
-            if let c = self.currentChange, select != nil { self.select(change: c) }
+            self.show(t)
         }
     }
+
+    private func show(_ t: TextComparison) {
+        let wanted = comparing
+        comparing = nil
+        state = .text(t)
+        changeTick += 1
+        if let p = wanted?.change, t.changeCount > 0 { currentChange = min(p, t.changeCount - 1) } else { currentChange = nil }
+        rebuildDisplay()
+        if let c = currentChange, wanted?.scroll == true { select(change: c) }
+    }
+
+    /// The comparison of the texts as they are now, for an action that works on its rows or its
+    /// differences: when the last edit is still being compared it is finished here, at once, so
+    /// two quick actions never both start from the texts of before.
+    @discardableResult
+    func settle() -> TextComparison? {
+        guard comparing != nil, let now = texts else { return textComparison }
+        loadTask?.cancel()
+        show(TextComparison(left: now.left, right: now.right, options: prefs.diffOptions))
+        return textComparison
+    }
+
+    /// The window still shows the comparison from before the last edit.
+    var isSettling: Bool { comparing != nil }
 
     /// Scrolls so the given 1-based line of side A (or B) is visible.
     func goToLine(_ line: Int, rightSide: Bool) {
@@ -1046,6 +1169,12 @@ final class ComparisonModel: ObservableObject, Identifiable {
         // Texts pasted and never saved go to the Trash with the window (the person said no, or
         // saved them elsewhere).
         discardAllBackups()
+        tellClosed()
+    }
+
+    /// Whoever waits for this comparison to be closed (git difftool, an agent) goes on: the window
+    /// closed, or went back to the start screen.
+    func tellClosed() {
         let callbacks = onClose
         onClose.removeAll()
         callbacks.forEach { $0() }

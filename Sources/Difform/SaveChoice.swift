@@ -12,7 +12,8 @@ enum SaveChoice {
     /// (the owner's 1.7.0 round, 15): a yellow button saves the files alone.
     static func present(on window: NSWindow, title: String = L("Save the comparison"),
                         subtitle: String = L("Two ways to keep it. Either one opens again with a double click."),
-                        closeAnyway: (() -> Void)? = nil, saveFiles: (() -> Void)? = nil, choose: @escaping (Bool) -> Void) {
+                        closeAnyway: (() -> Void)? = nil, saveFiles: (() -> Void)? = nil, cancelled: @escaping () -> Void = {},
+                        choose: @escaping (Bool) -> Void) {
         let sheet = NSWindow(contentRect: .zero, styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
         sheet.titlebarAppearsTransparent = true
         sheet.titleVisibility = .hidden
@@ -30,7 +31,7 @@ enum SaveChoice {
             guard let window, let sheet else { return }
             window.endSheet(sheet)
             // The save panel opens once this sheet has gone.
-            if let picked { DispatchQueue.main.async { choose(picked) } }
+            if let picked { DispatchQueue.main.async { choose(picked) } } else { cancelled() }
         })
         sheet.contentViewController = host
         sheet.setContentSize(host.view.fittingSize)

@@ -102,7 +102,8 @@ public struct TextDocument: Sendable {
         case .cr: sep = "\r"
         default: sep = "\n"
         }
-        return lines.joined(separator: sep) + (endsWithNewline ? sep : "")
+        // With every line deleted nothing is left, not even the final newline.
+        return lines.joined(separator: sep) + (endsWithNewline && !lines.isEmpty ? sep : "")
     }
 
     private var mixedText: String {

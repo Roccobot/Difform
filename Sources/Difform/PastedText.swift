@@ -248,10 +248,10 @@ extension ComparisonModel {
             pendingReplacement = replacement
             if let held = previous?.pastedBackup { heldBackups.insert(held) }
             let id = replacement.id
-            undoManager?.registerUndo(withTarget: replacement.token) { [weak self] _ in
+            undoManager.registerUndo(withTarget: replacement.token) { [weak self] _ in
                 MainActor.assumeIsolated { self?.undoReplacement(id, fromUndoManager: true) }
             }
-            undoManager?.setActionName(source == nil ? L("Clear") : L("Replace"))
+            undoManager.setActionName(source == nil ? L("Clear") : L("Replace"))
             let letter = side == .left ? "A" : "B"
             ToastCenter.shared.show(source == nil ? LF("%@ cleared", letter) : LF("The content of %@ was replaced", letter),
                                     symbol: source == nil ? "xmark" : "arrow.2.squarepath", seconds: 5, actionTitle: L("Undo"),
@@ -265,7 +265,7 @@ extension ComparisonModel {
     func undoReplacement(_ id: UUID, fromUndoManager: Bool) {
         guard let pending = pendingReplacement, pending.id == id else { return }
         pendingReplacement = nil
-        if !fromUndoManager { undoManager?.removeAllActions(withTarget: pending.token) }
+        if !fromUndoManager { undoManager.removeAllActions(withTarget: pending.token) }
         if let held = pending.previous?.pastedBackup { heldBackups.remove(held) }
         if pending.side == .left { setSides(left: pending.previous, right: right) } else { setSides(left: left, right: pending.previous) }
         ToastCenter.shared.show(L("Undone"), symbol: "arrow.uturn.backward")
@@ -275,7 +275,7 @@ extension ComparisonModel {
     func finishReplacement(_ id: UUID) {
         guard let pending = pendingReplacement, pending.id == id else { return }
         pendingReplacement = nil
-        undoManager?.removeAllActions(withTarget: pending.token)
+        undoManager.removeAllActions(withTarget: pending.token)
         if let held = pending.previous?.pastedBackup { heldBackups.remove(held) }
         releaseUnusedBackups()
     }
@@ -294,7 +294,7 @@ extension ComparisonModel {
     func discardAllBackups() {
         if let pending = pendingReplacement {
             pendingReplacement = nil
-            undoManager?.removeAllActions(withTarget: pending.token)
+            undoManager.removeAllActions(withTarget: pending.token)
         }
         heldBackups.removeAll()
         for url in ownedBackups { PastedStore.shared.discard(url) }
@@ -308,8 +308,8 @@ extension ComparisonModel {
             let text: String
             if let draft = fullDraft {
                 text = side == .left ? draft.left : draft.right
-            } else if let t = textComparison {
-                text = (side == .left ? t.left : t.right).text
+            } else if let texts {
+                text = (side == .left ? texts.left : texts.right).text
             } else {
                 text = original
             }

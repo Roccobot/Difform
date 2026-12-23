@@ -372,7 +372,6 @@ enum AgentHandler {
             }
             c.model.apply(action, change: index)
             activity(c, action.actionName)
-            try await Task.sleep(for: .milliseconds(200))
             try await waitForResult(c.model)
             var out = describe(c.model)
             out["unsaved"] = c.model.isDirty
@@ -394,11 +393,16 @@ enum AgentHandler {
             let sides: [String: Side?] = ["both": nil, "left": .left, "right": .right]
             let name = params["side"] as? String ?? "both"
             guard let side = sides[name] else { throw AgentError("side must be both, left or right.") }
-            let needsFile = (side != .right && c.model.leftDirty && c.model.left?.url == nil)
-                || (side != .left && c.model.rightDirty && c.model.right?.url == nil)
+            let needsFile = (side != .right && c.model.pending(.left) && c.model.left?.url == nil)
+                || (side != .left && c.model.pending(.right) && c.model.right?.url == nil)
             if needsFile { throw AgentError("A side to save is a text with no file: the person has to choose where to save it.") }
             if c.model.writesSamples(only: side) { throw AgentError("The sample files can't be changed: they stay as they ship, and their comparison isn't saved either.") }
+            // An encoding that lacks a character is said to the agent, not asked to the person.
+            c.model.applyEditors()
+            if side != .right, c.model.leftDirty, let text = c.model.texts?.left { _ = try ComparisonModel.bytes(of: text) }
+            if side != .left, c.model.rightDirty, let text = c.model.texts?.right { _ = try ComparisonModel.bytes(of: text) }
             guard c.model.save(in: c.window, only: side) else { throw AgentError("Saving failed.") }
+            try await waitForResult(c.model)
             activity(c, side == nil ? L("Both files updated") : (side == .left ? L("File A updated") : L("File B updated")))
             var out = describe(c.model)
             out["unsaved"] = c.model.isDirty
@@ -647,7 +651,6 @@ enum AgentHandler {
             c.model.pasteText(text, origin: origin)
             activity(c, L("pasted a text"))
             try await waitForResult(c.model)
-            try await Task.sleep(for: .milliseconds(300))
             var out = describe(c.model)
             out["edit_mode"] = c.model.editMode.rawValue
             return out
@@ -664,7 +667,6 @@ enum AgentHandler {
             c.model.putFile(url, on: side)
             activity(c, LF("loaded %@ on %@", url.lastPathComponent, side == .left ? "A" : "B"))
             try await waitForResult(c.model)
-            try await Task.sleep(for: .milliseconds(300))
             return describe(c.model)
 
         case "list_recent_comparisons":
@@ -773,7 +775,7 @@ enum AgentHandler {
                     "free_caret": c.model.fullCaret.map { "\($0.side) \($0.line)" } ?? "none",
                     "free_current": c.model.fullCurrent ?? -1,
                     "mode": c.model.editMode.rawValue,
-                    "unsaved_a": c.model.unsaved(.left), "unsaved_b": c.model.unsaved(.right),
+                    "unsaved_a": c.model.pending(.left), "unsaved_b": c.model.pending(.right),
                     "notes_unsaved": c.model.notesUnsaved, "free_draft": c.model.fullDraft != nil,
                     "window_edited": c.window?.isDocumentEdited ?? false, "window_title": c.window?.title ?? "",
                     "free_viewport": [c.model.freeScroll.viewport.offset, c.model.freeScroll.viewport.visible, c.model.freeScroll.viewport.content]]
@@ -824,7 +826,7 @@ enum AgentHandler {
             let side: Side = (params["side"] as? String) == "right" ? .right : .left
             if let text = params["commit"] as? String {
                 c.model.finishEditing(text: text)
-                try await Task.sleep(for: .milliseconds(300))
+                try await waitForResult(c.model)
             } else {
                 let row = params["row"] as? Int ?? 0
                 guard row >= 0, row < (c.model.textComparison?.rows.count ?? 0) else { throw AgentError("row out of range") }
@@ -862,8 +864,17 @@ enum AgentHandler {
             let c = try target()
             // Unsaved edits are never dropped silently: the agent saves first, or says to discard.
             // The sample files' edits can't be saved, so they go with the window.
-            if c.model.hasPendingEdits && params["discard_edits"] as? Bool != true {
-                throw AgentError("This comparison has unsaved edits: call save first, or close_comparison with discard_edits true to drop them.")
+            if params["discard_edits"] as? Bool != true {
+                if c.model.hasPendingEdits {
+                    throw AgentError("This comparison has unsaved edits: call save first, or close_comparison with discard_edits true to drop them.")
+                }
+                // Notes live only in a saved comparison, and one being written isn't among them yet.
+                if c.model.writingNote {
+                    throw AgentError("The person is writing a note in this comparison: ask them before closing it, or pass discard_edits true to drop the note.")
+                }
+                if c.model.notesUnsaved {
+                    throw AgentError("This comparison has notes that aren't saved: ask the person to save the comparison, or pass discard_edits true to drop them.")
+                }
             }
             c.window?.close()
             return ["ok": true]
@@ -1075,7 +1086,7 @@ enum AgentHandler {
 
     static func waitForResult(_ model: ComparisonModel) async throws {
         for _ in 0..<600 {
-            if !model.isLoading { return }
+            if !model.isLoading, !model.isSettling { return }
             try await Task.sleep(for: .milliseconds(50))
         }
         throw AgentError("The comparison is still running.")

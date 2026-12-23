@@ -49,8 +49,30 @@ public enum FreeEditing {
     }
 
     /// An editor's text as lines: the editors join them with line feeds and add none at the end.
+    /// A text pasted from another program can bring its own line endings (CRLF, CR): they end a
+    /// line like the others and never stay inside it, where saving would write them twice.
     public static func lines(_ text: String) -> [String] {
-        text.isEmpty ? [] : text.components(separatedBy: "\n")
+        var out: [String] = []
+        if text.isEmpty { return out }
+        let utf8 = text.utf8
+        var start = utf8.startIndex, i = utf8.startIndex
+        while i != utf8.endIndex {
+            let byte = utf8[i]
+            guard byte == 0x0A || byte == 0x0D else { i = utf8.index(after: i); continue }
+            out.append(String(text[start..<i]))
+            i = utf8.index(after: i)
+            if byte == 0x0D, i != utf8.endIndex, utf8[i] == 0x0A { i = utf8.index(after: i) }
+            start = i
+        }
+        out.append(String(text[start..<utf8.endIndex]))
+        return out
+    }
+
+    /// What an editor opened on some lines makes of them, or nil when they are still as they were:
+    /// a blank line opened and closed stays, though its editor is empty.
+    public static func replacement(of lines: ArraySlice<String>, with typed: String) -> [String]? {
+        if lines.joined(separator: "\n").utf8.elementsEqual(typed.utf8) { return nil }
+        return Self.lines(typed)
     }
 
     public static func comparison(left: String, right: String, options: DiffOptions) -> TextComparison {

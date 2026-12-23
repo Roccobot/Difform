@@ -95,7 +95,6 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
         model.documentFocusRequests
             .sink { [weak self] in self?.focusDocument() }
             .store(in: &cancellables)
-        model.undoManager = window.undoManager
         NotesIntro.shared.$visible
             .receive(on: DispatchQueue.main)
             .sink { [weak self] on in self?.toolbarDelegate.highlightSave(on) }
@@ -145,7 +144,7 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
         window.title = model.notesUnsaved ? model.title + " \u{2022}" : model.title
         window.subtitle = model.subtitle
         window.representedURL = model.left?.url
-        window.isDocumentEdited = model.unsaved(.left) || model.unsaved(.right) || model.notesUnsaved
+        window.isDocumentEdited = model.hasPendingEdits || model.notesUnsaved
         toolbarDelegate.refreshLock()
     }
 
@@ -153,60 +152,17 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
         AppController.shared.openComparison(left: .file(a), right: .file(b), tabbedWith: window)
     }
 
-    /// Unsaved edits: save them, leave them, or keep the window open.
+    /// What is not saved is asked about first: save it, leave it, or keep the window open.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        // Notes not saved in a .difform (Bivio-20, Dre-01): save the comparison, or close and lose
-        // them. The text files are another matter, asked about afterwards.
-        if model.notesUnsaved && !notesCloseConfirmed && !AppController.shared.isTerminating {
-            guard sender.attachedSheet == nil else { return false }
-            // A package already: save the notes there, as the edits are. A .dre keeps no notes, so
-            // it gets the choice below, which offers the package alone.
-            if let saved = model.package {
-                let alert = NSAlert()
-                alert.messageText = LF("Do you want to save the notes in %@?", saved.lastPathComponent)
-                alert.informativeText = L("If you don't save them, the notes added or changed will be lost.")
-                alert.addButton(withTitle: L("Save"))
-                alert.addButton(withTitle: L("Cancel"))
-                alert.addButton(withTitle: L("Don't save"))
-                alert.beginSheetModal(for: sender) { [weak self, weak sender] response in
-                    guard let self, let sender else { return }
-                    switch response {
-                    case .alertFirstButtonReturn:
-                        do { try self.model.updateSavedComparison() } catch { NSAlert(error: error).beginSheetModal(for: sender); return }
-                    case .alertThirdButtonReturn: self.notesCloseConfirmed = true
-                    default: return
-                    }
-                    DispatchQueue.main.async { sender.performClose(nil) }
-                }
-                return false
+        if closeConfirmed {
+            closeConfirmed = false
+        } else if model.notesUnsaved {
+            confirmNotes(sender) { [weak self, weak sender] confirmed in
+                guard confirmed, let self, let sender else { return }
+                self.closeConfirmed = true
+                sender.performClose(nil)
             }
-            // One sheet for the notes and, when there are any, the pending edits (the owner's 1.7.0
-            // round, 15): Don't save drops both, Save the files only writes the edits and drops the
-            // notes, the package keeps both in its copies.
-            let dirty = model.hasPendingEdits
-            SaveChoice.present(on: sender, title: L("Do you want to close the files?"),
-                               subtitle: dirty
-                                   ? L("There are pending changes: choose whether to apply them. Also, notes aren't stored in your documents: save the comparison as a package to keep them.")
-                                   : L("The notes won't be saved.\nSave the comparison as a package to keep them."),
-                               closeAnyway: { [weak self, weak sender] in
-                                   self?.notesCloseConfirmed = true
-                                   self?.discardConfirmed = true
-                                   DispatchQueue.main.async { sender?.performClose(nil) }
-                               },
-                               saveFiles: dirty ? { [weak self, weak sender] in
-                                   guard let self, let sender else { return }
-                                   DispatchQueue.main.async {
-                                       guard self.model.save(in: sender) else { return }
-                                       self.notesCloseConfirmed = true
-                                       sender.performClose(nil)
-                                   }
-                               } : nil) { [weak self] asPackage in self?.saveComparison(asPackage: asPackage, thenClose: true) }
             return false
-        }
-        notesCloseConfirmed = false
-        // The sheet above already asked about the edits.
-        if discardConfirmed {
-            discardConfirmed = false
         } else {
             guard confirmDiscard(sender) else { return false }
         }
@@ -217,6 +173,63 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
             return false
         }
         return true
+    }
+
+    /// The questions about the notes, and then the edits, are answered: the window can close.
+    private var closeConfirmed = false
+
+    /// Notes not saved in a .difform (Bivio-20, Dre-01): save the comparison, or lose them. The text
+    /// files' edits are another matter, asked about in the same sheet or in the next one. `done`
+    /// gets false when the person changes their mind or something could not be written.
+    func confirmNotes(_ sender: NSWindow, done: @escaping (Bool) -> Void) {
+        guard sender.attachedSheet == nil else { done(false); return }
+        // A sheet has gone before whatever follows it opens or closes the window.
+        let after: (@escaping () -> Void) -> Void = { step in DispatchQueue.main.async { step() } }
+        // A package already: save the notes there, as the edits are. A .dre keeps no notes, so
+        // it gets the choice below, which offers the package alone.
+        if let saved = model.package {
+            let alert = NSAlert()
+            alert.messageText = LF("Do you want to save the notes in %@?", saved.lastPathComponent)
+            alert.informativeText = L("If you don't save them, the notes added or changed will be lost.")
+            alert.addButton(withTitle: L("Save"))
+            alert.addButton(withTitle: L("Cancel"))
+            alert.addButton(withTitle: L("Don't save"))
+            alert.beginSheetModal(for: sender) { [weak self, weak sender] response in
+                after {
+                    guard let self, let sender else { return }
+                    switch response {
+                    case .alertFirstButtonReturn:
+                        do { try self.model.updateSavedComparison() } catch {
+                            NSAlert(error: error).beginSheetModal(for: sender)
+                            done(false)
+                            return
+                        }
+                        done(!self.model.notesUnsaved && self.confirmDiscard(sender))
+                    case .alertThirdButtonReturn: done(self.confirmDiscard(sender))
+                    default: done(false)
+                    }
+                }
+            }
+            return
+        }
+        // One sheet for the notes and, when there are any, the pending edits (the owner's 1.7.0
+        // round, 15): Don't save drops both, Save the files only writes the edits and drops the
+        // notes, the package keeps both in its copies (the original files are never changed).
+        let dirty = model.hasPendingEdits
+        SaveChoice.present(on: sender, title: L("Do you want to close the files?"),
+                           subtitle: dirty
+                               ? L("There are pending changes: choose whether to apply them. Also, notes aren't stored in your documents: save the comparison as a package to keep them.")
+                               : L("The notes won't be saved.\nSave the comparison as a package to keep them."),
+                           closeAnyway: { after { done(true) } },
+                           saveFiles: dirty ? { [weak self, weak sender] in
+                               after {
+                                   guard let self, let sender else { return }
+                                   done(self.model.save(in: sender))
+                               }
+                           } : nil,
+                           cancelled: { done(false) }) { [weak self] asPackage in
+            self?.saveComparison(asPackage: asPackage) { saved in after { done(saved) } }
+        }
     }
 
     /// Unsaved edits: save them, leave them, or keep the window as it is. The sample files' edits
@@ -260,6 +273,9 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
         default: return false
         }
     }
+
+    /// ⌘Z in the window: the steps on the comparison, or those of the editor that is open.
+    func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager? { model.activeUndo }
 
     /// The order of use that ⌥⇥ follows (Bivio-04).
     func windowDidBecomeKey(_ notification: Notification) {
@@ -405,14 +421,9 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
         SaveChoice.present(on: window) { [weak self] asPackage in self?.saveComparison(asPackage: asPackage) }
     }
 
-    /// Set once the person chose to close a comparison with unsaved notes, or saved them.
-    private var notesCloseConfirmed = false
-    /// Set once the closing sheet has settled the pending edits too: dropped, or kept in a package
-    /// whose copies have them (the original files are never changed).
-    private var discardConfirmed = false
-
-    private func saveComparison(asPackage: Bool, thenClose: Bool = false) {
-        guard let window else { return }
+    /// The save panel, then the file; `done` says whether it was written.
+    private func saveComparison(asPackage: Bool, done: @escaping (Bool) -> Void = { _ in }) {
+        guard let window else { done(false); return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = model.title.replacingOccurrences(of: " | ", with: " - ")
         panel.message = asPackage
@@ -420,14 +431,14 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
             : L("Save references to the two files.")
         panel.allowedContentTypes = [.init(filenameExtension: asPackage ? PackageComparison.fileExtension : ReferenceComparison.fileExtension)!]
         panel.beginSheetModal(for: window) { [weak self] response in
-            guard response == .OK, let url = panel.url, let self else { return }
+            guard response == .OK, let url = panel.url, let self else { done(false); return }
             do {
                 try self.model.saveComparison(to: url, asPackage: asPackage)
-                if thenClose {
-                    if asPackage { self.discardConfirmed = true }
-                    DispatchQueue.main.async { window.performClose(nil) }
-                }
-            } catch { NSAlert(error: error).beginSheetModal(for: window) }
+                done(true)
+            } catch {
+                NSAlert(error: error).beginSheetModal(for: window)
+                done(false)
+            }
         }
     }
 
@@ -518,7 +529,7 @@ final class ComparisonWindowController: NSWindowController, NSWindowDelegate, NS
         case #selector(saveDocument(_:)):
             return model.textComparison != nil && model.editing == nil && (!model.holdsSamples || model.hasPendingEdits)
         case #selector(revertDocumentToSaved(_:)):
-            return model.isDirty && model.editing == nil
+            return (model.isDirty || model.typed(.left) || model.typed(.right)) && model.editing == nil
         case #selector(paste(_:)):
             return model.canPaste(from: .general)
         default:

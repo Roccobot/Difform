@@ -5,21 +5,29 @@ import SwiftUI
 /// The editor that replaces a block's lines while they are edited by hand: plain text,
 /// no smart quotes or dashes, ⌘↩ applies and Esc cancels.
 struct InlineEditor: View {
-    let initialText: String
     let lineCount: Int
     let metrics: TextMetrics
-    var language: SyntaxLanguage? = nil
-    var side: Side? = nil
+    let language: SyntaxLanguage?
+    let side: Side?
     /// The edited block's own edge color, for the frame and the round Apply button.
-    var tint: Color = Theme.accent
+    let tint: Color
     /// The caret starts at the beginning instead of the end.
-    var caretAtStart = false
+    let caretAtStart: Bool
     /// Told the text at every change, so the status bar's Apply can write it.
-    var onTextChange: (String) -> Void = { _ in }
+    let onTextChange: (String) -> Void
     let commit: (String) -> Void
     let cancel: () -> Void
 
-    @State private var text: String = ""
+    @State private var text: String
+
+    init(initialText: String, lineCount: Int, metrics: TextMetrics, language: SyntaxLanguage? = nil, side: Side? = nil,
+         tint: Color = Theme.accent, caretAtStart: Bool = false, onTextChange: @escaping (String) -> Void = { _ in },
+         commit: @escaping (String) -> Void, cancel: @escaping () -> Void) {
+        self.lineCount = lineCount; self.metrics = metrics; self.language = language; self.side = side
+        self.tint = tint; self.caretAtStart = caretAtStart
+        self.onTextChange = onTextChange; self.commit = commit; self.cancel = cancel
+        _text = State(initialValue: initialText)
+    }
 
     var body: some View {
         // Cancel and Apply, with the keys that do the same, are in the window's status bar; Apply
@@ -46,7 +54,6 @@ struct InlineEditor: View {
                 .padding(5)
             }
             .padding(6)
-            .onAppear { text = initialText }
             .onChange(of: text) { _, new in onTextChange(new) }
     }
 }
@@ -55,6 +62,10 @@ struct InlineEditor: View {
 /// change code and data.
 struct PlainTextEditor: NSViewRepresentable {
     @Binding var text: String
+    /// When it goes up the text is another one, shown as it is. While it stays the same, a text
+    /// changed from outside (a difference copied, Replace all) is an edit like typing it: ⌘Z takes
+    /// it back.
+    var generation = 0
     let font: NSFont
     var language: SyntaxLanguage? = nil
     var side: Side? = nil
@@ -353,11 +364,15 @@ struct PlainTextEditor: NSViewRepresentable {
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: PlainTextEditor
-        init(_ parent: PlainTextEditor) { self.parent = parent }
+        /// The generation of the text on screen.
+        var generation: Int
+        /// The text is being changed to the one the model has: nothing to tell it.
+        var following = false
+        init(_ parent: PlainTextEditor) { self.parent = parent; generation = parent.generation }
         func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? KeyTextView else { return }
             view.measureLines()
-            parent.text = view.string
+            if !following { parent.text = view.string }
             view.highlight()
         }
 
@@ -444,18 +459,48 @@ struct PlainTextEditor: NSViewRepresentable {
         guard let view = scroll.documentView as? KeyTextView else { return }
         view.onCommit = onCommit
         view.onCancel = onCancel
-        if view.string != text {
-            // A copy with ⌃⌘← or ⌃⌘→ changes the text from outside: the caret stays where it was.
+        let coordinator = context.coordinator
+        if !view.string.utf8.elementsEqual(text.utf8) {
+            // The text changes from outside: the caret stays where it was.
             let caret = view.selectedRange()
-            view.string = text
-            view.measureLines()
-            view.highlight()
+            view.breakUndoCoalescing()
+            coordinator.following = true
+            if editable, coordinator.generation == generation {
+                let edit = Self.difference(from: view.string as NSString, to: text as NSString)
+                if view.shouldChangeText(in: edit.range, replacementString: edit.new) {
+                    view.replaceCharacters(in: edit.range, with: edit.new)
+                    view.didChangeText()
+                }
+                view.breakUndoCoalescing()
+            } else {
+                view.string = text
+                view.measureLines()
+                view.highlight()
+            }
+            coordinator.following = false
             view.setSelectedRange(NSRange(location: min(caret.location, (text as NSString).length), length: 0))
         }
+        coordinator.generation = generation
         if view.font != font { view.font = font }
         if scroll.hasVerticalScroller != showsScroller { scroll.hasVerticalScroller = showsScroller }
         if let lineKinds { view.lineKinds = lineKinds }
         view.lineGaps = lineGaps
+    }
+}
+
+extension PlainTextEditor {
+    /// The one stretch that turns a text into another: what is between the parts they share at the
+    /// start and at the end, never through the middle of a character.
+    static func difference(from old: NSString, to new: NSString) -> (range: NSRange, new: String) {
+        let shorter = min(old.length, new.length)
+        var top = 0
+        while top < shorter, old.character(at: top) == new.character(at: top) { top += 1 }
+        var bottom = 0
+        while bottom < shorter - top, old.character(at: old.length - 1 - bottom) == new.character(at: new.length - 1 - bottom) { bottom += 1 }
+        if top > 0, UTF16.isLeadSurrogate(old.character(at: top - 1)) { top -= 1 }
+        if bottom > 0, UTF16.isTrailSurrogate(old.character(at: old.length - bottom)) { bottom -= 1 }
+        return (NSRange(location: top, length: old.length - top - bottom),
+                new.substring(with: NSRange(location: top, length: new.length - top - bottom)))
     }
 }
 
@@ -510,7 +555,7 @@ struct FullFileEditorView: View {
     }
 
     private func editor(_ side: Side, metrics: TextMetrics) -> some View {
-        PlainTextEditor(text: binding(side), font: metrics.font,
+        PlainTextEditor(text: binding(side), generation: model.fullDraft?.generation ?? 0, font: metrics.font,
                         language: prefs.syntaxColors ? SyntaxLanguage.forFile(side == .left ? comparison.left.title : comparison.right.title) : nil,
                         side: side, caretAtEnd: false, takesFocus: side == .left,
                         caretLine: side == .left ? model.fullCaretLines.0 : model.fullCaretLines.1,

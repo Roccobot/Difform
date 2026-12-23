@@ -172,20 +172,45 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     private(set) var isTerminating = false
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        let dirty = controllers.filter { $0.model.hasPendingEdits }
-        if !dirty.isEmpty, background != nil { comeForward() }
-        for c in dirty {
-            c.window?.makeKeyAndOrderFront(nil)
-            if let w = c.window, !c.confirmDiscard(w) { return .terminateCancel }
+        // Edits and notes not saved are asked about, a window at a time, as when it closes.
+        let unsaved = controllers.filter { $0.model.hasPendingEdits || $0.model.notesUnsaved }
+        if !unsaved.isEmpty, background != nil { comeForward() }
+        guard unsaved.contains(where: { $0.model.notesUnsaved }) else {
+            for c in unsaved {
+                c.window?.makeKeyAndOrderFront(nil)
+                if let w = c.window, !c.confirmDiscard(w) { return .terminateCancel }
+            }
+            return quits() ? .terminateNow : .terminateCancel
         }
-        // The person quits while an agent has work going: it may finish in the background
-        // (AgentQuit, card Cesoie).
+        // The question about the notes is a sheet, whose answer comes later.
+        DispatchQueue.main.async { [weak self] in
+            self?.confirmQuitting(unsaved[...]) { confirmed in
+                sender.reply(toApplicationShouldTerminate: confirmed && (self?.quits() ?? true))
+            }
+        }
+        return .terminateLater
+    }
+
+    private func confirmQuitting(_ waiting: ArraySlice<ComparisonWindowController>, done: @escaping (Bool) -> Void) {
+        guard let c = waiting.first else { done(true); return }
+        let next: (Bool) -> Void = { [weak self] confirmed in
+            guard confirmed, let self else { done(false); return }
+            self.confirmQuitting(waiting.dropFirst(), done: done)
+        }
+        guard let window = c.window else { next(true); return }
+        window.makeKeyAndOrderFront(nil)
+        if c.model.notesUnsaved { c.confirmNotes(window, done: next) } else { next(c.confirmDiscard(window)) }
+    }
+
+    /// Nothing is left to ask: Difform quits, unless an agent has work going, which it may finish in
+    /// the background (AgentQuit, card Cesoie).
+    private func quits() -> Bool {
         if !Edition.isAppStore, !screenshotMode, background == nil, AgentQuit.onQuit(agentWork) == .finishInBackground {
             finishInBackground()
-            return .terminateCancel
+            return false
         }
         isTerminating = true
-        return .terminateNow
+        return true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
